@@ -316,6 +316,28 @@ class AnnealingTracePointView(BaseModel):
     invalid: int = Field(ge=0)
 
 
+class GeneticTracePointView(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    stage: Literal["initialization", "generation"]
+    generation: int = Field(ge=0)
+    evaluations: int = Field(ge=1)
+    elapsed_ms: int = Field(ge=0)
+    population_size: int = Field(ge=1)
+    best_objective: float
+    mean_objective: float
+    worst_objective: float
+    objective_variance: float | None = Field(
+        description="Population variance in squared score units"
+    )
+    diversity_deg: float = Field(
+        ge=0, description="Mean pairwise RMS wrapped movable torsion difference"
+    )
+    offspring: int = Field(ge=0)
+    invalid: int = Field(ge=0)
+    duplicate_genotypes: int = Field(ge=0)
+
+
 class AnalysisSourceView(BaseModel):
     method_version: str
     structure_artifact_id: UUID
@@ -343,6 +365,7 @@ class RunAnalysisView(BaseModel):
     residues: list[RunResidueView]
     validation: GeometryReportView | None
     trace: list[AnnealingTracePointView] | None
+    genetic_trace: list[GeneticTracePointView] | None = None
     radius_of_gyration_angstrom: float
     contacts: list[BackboneContactView]
     hydrogen_bonds: list[BackboneHydrogenBondView] | None

@@ -15,6 +15,7 @@ from proteinlab.backend.schemas import (
     ApiProblem,
     BackboneContactView,
     BackboneHydrogenBondView,
+    GeneticTracePointView,
     GeometryReportView,
     RamachandranView,
     RunAnalysisView,
@@ -23,8 +24,10 @@ from proteinlab.backend.schemas import (
 )
 from proteinlab.engine import chemistry, diagnostics, ramachandran
 from proteinlab.engine.backbone_io import read_mmcif_backbone, read_pdb_backbone
+from proteinlab.engine.backbone_result import MMCIF_SCHEMA, PDB_SCHEMA
 from proteinlab.engine.contracts import ArtifactKind, Representation, RunSnapshot
 from proteinlab.engine.energy_data import score_parameters
+from proteinlab.engine.ga_solver import GA_SUMMARY_SCHEMA
 from proteinlab.engine.geometry import (
     BACKBONE_ATOMS,
     BACKBONE_ELEMENTS,
@@ -32,9 +35,11 @@ from proteinlab.engine.geometry import (
     extract_torsions,
     optional_degrees,
 )
+from proteinlab.engine.sa_solver import SA_SUMMARY_SCHEMA
 
 MAX_ANALYSIS_ARTIFACT_BYTES = 512 * 1024
-TRACE_ADAPTER = TypeAdapter(list[AnnealingTracePointView])
+ANNEALING_TRACE_ADAPTER = TypeAdapter(list[AnnealingTracePointView])
+GENETIC_TRACE_ADAPTER = TypeAdapter(list[GeneticTracePointView])
 
 
 def read_artifact(runs: Runs, artifact: Artifact) -> str:
@@ -63,9 +68,10 @@ def run_analysis(runs: Runs, run_id: UUID) -> RunAnalysisView:
             (artifact.kind, artifact.format, artifact.schema_version): artifact
             for artifact in run.result.artifacts
         }
-    pdb_artifact = artifacts.get((ArtifactKind.STRUCTURE, "pdb", "fixed-backbone-pdb-v1"))
-    mmcif_artifact = artifacts.get((ArtifactKind.STRUCTURE, "mmcif", "fixed-backbone-mmcif-v1"))
-    summary_artifact = artifacts.get((ArtifactKind.METRICS, "json", "sa-summary-trace-v1"))
+    pdb_artifact = artifacts.get((ArtifactKind.STRUCTURE, "pdb", PDB_SCHEMA))
+    mmcif_artifact = artifacts.get((ArtifactKind.STRUCTURE, "mmcif", MMCIF_SCHEMA))
+    summary_schema = {"sa": SA_SUMMARY_SCHEMA, "ga": GA_SUMMARY_SCHEMA}.get(snapshot.algorithm_id)
+    summary_artifact = artifacts.get((ArtifactKind.METRICS, "json", summary_schema))
     if pdb_artifact is None:
         raise ApiProblem(
             409, "analysis_unavailable", "No supported saved backbone PDB is available"
@@ -142,10 +148,15 @@ def describe_run(
                 summary = artifact_summary
         except (ArtifactUnavailable, ValueError):
             pass
+    trace = genetic_trace = None
     try:
-        trace = TRACE_ADAPTER.validate_python(summary["trace"])
+        if snapshot.algorithm_id == "sa":
+            trace = ANNEALING_TRACE_ADAPTER.validate_python(summary["trace"])
+        elif snapshot.algorithm_id == "ga":
+            genetic_trace = GENETIC_TRACE_ADAPTER.validate_python(summary["trace"])
     except (KeyError, ValueError):
-        trace = None
+        pass
+    if trace is None and genetic_trace is None:
         unavailable["trace"] = "No verified optimizer trace is available."
     try:
         validation = GeometryReportView.model_validate(summary["fixed_backbone_geometry"])
@@ -190,6 +201,7 @@ def describe_run(
         residues=sites,
         validation=validation,
         trace=trace,
+        genetic_trace=genetic_trace,
         radius_of_gyration_angstrom=diagnostics.alpha_carbon_radius_of_gyration(alpha_carbons),
         contacts=[
             BackboneContactView.model_validate(contact)
