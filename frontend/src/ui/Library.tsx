@@ -13,7 +13,9 @@ const tabs = [
 
 const pageSize = 50;
 
-function RunHistory({ entry, navigate }: { entry: EntryView; navigate: Navigate }) {
+export function RunHistory({ entry, navigate, currentRunId }: {
+  entry: EntryView; navigate: Navigate; currentRunId?: string;
+}) {
   const [offset, setOffset] = useState(0);
   const path = resourcePath(apiRoutes.listEntryRuns.path, "entry_id", entry.id);
   const { resource, retry } = useResource<RunView[]>(path + "?limit=" + pageSize + "&offset=" + offset);
@@ -29,9 +31,13 @@ function RunHistory({ entry, navigate }: { entry: EntryView; navigate: Navigate 
       <ul className="run-list">
         {resource.data.map((run) => (
           <li key={run.id}>
-            <AppLink className="text-action run-link" href={"/workspace/" + run.id} navigate={navigate}>
-              <span>{run.snapshot.algorithm_id} · {run.snapshot.implementation_version}</span>
+            <AppLink className="text-action run-link" href={"/workspace/" + run.id} navigate={navigate}
+              aria-current={run.id === currentRunId ? "page" : undefined}>
+              <span>{run.snapshot.algorithm_id} · {new Date(run.created_at).toLocaleString()}</span>
               <span className="muted run-status">{run.status}</span>
+              {run.result?.objective && <span className="muted">
+                {run.result.objective.total.toLocaleString(undefined, { maximumSignificantDigits: 4 })} reduced
+              </span>}
             </AppLink>
           </li>
         ))}
