@@ -403,6 +403,7 @@ export type Objective = {
 
 export type PreviewRequest = {
   "sequence": string;
+  "representation"?: "backbone" | "heavy_atom";
 };
 
 export type PreviewResidueView = {
@@ -415,12 +416,13 @@ export type PreviewResidueView = {
   "psi_deg": (number | null);
   "omega_deg": (number | null);
   "ramachandran": (RamachandranView | null);
+  "atoms": Array<RunAtomView>;
 };
 
 export type PreviewView = {
   "sequence": string;
   "kind": "initial";
-  "representation": "backbone";
+  "representation": "backbone" | "heavy_atom";
   "format": "pdb";
   "pdb": string;
   "residues": Array<PreviewResidueView>;
@@ -428,6 +430,9 @@ export type PreviewView = {
   "geometry_version": string;
   "ramachandran_version": string;
   "validation": GeometryReportView;
+  "atomic_bonds"?: (Array<AtomicBondView> | null);
+  "atomic_version"?: (string | null);
+  "heavy_unavailable"?: ("proline_ring_closure" | null);
 };
 
 export type RamachandranView = {

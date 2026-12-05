@@ -221,6 +221,7 @@ class ChemistryCatalogueView(BaseModel):
 
 class PreviewRequest(RequestModel):
     sequence: str = Field(max_length=16384)
+    representation: Literal["backbone", "heavy_atom"] = "backbone"
 
 
 class RamachandranView(BaseModel):
@@ -229,6 +230,19 @@ class RamachandranView(BaseModel):
     category: Category
     contour: float
     region: ContourRegion
+
+
+class RunAtomView(BaseModel):
+    name: str
+    element: Literal["N", "C", "O", "S"]
+    xyz_angstrom: list[float] = Field(min_length=3, max_length=3)
+
+
+class AtomicBondView(BaseModel):
+    first: int = Field(ge=0)
+    second: int = Field(ge=0)
+    order: str
+    aromatic: bool
 
 
 class PreviewResidueView(BaseModel):
@@ -241,6 +255,7 @@ class PreviewResidueView(BaseModel):
     psi_deg: float | None
     omega_deg: float | None = Field(description="Incoming peptide-bond omega in degrees")
     ramachandran: RamachandranView | None
+    atoms: list[RunAtomView]
 
 
 class GeometryReportView(BaseModel):
@@ -263,7 +278,7 @@ class GeometryReportView(BaseModel):
 class PreviewView(BaseModel):
     sequence: str
     kind: Literal["initial"]
-    representation: Literal["backbone"]
+    representation: Literal["backbone", "heavy_atom"]
     format: Literal["pdb"]
     pdb: str
     residues: list[PreviewResidueView]
@@ -271,16 +286,12 @@ class PreviewView(BaseModel):
     geometry_version: str
     ramachandran_version: str
     validation: GeometryReportView
-
-
-class RunAtomView(BaseModel):
-    name: str
-    element: Literal["N", "C", "O", "S"]
-    xyz_angstrom: list[float] = Field(min_length=3, max_length=3)
+    atomic_bonds: list[AtomicBondView] | None = None
+    atomic_version: str | None = None
+    heavy_unavailable: Literal["proline_ring_closure"] | None = None
 
 
 class RunResidueView(PreviewResidueView):
-    atoms: list[RunAtomView]
     exposure_angstrom2: float | None
     hydropathy: float | None
 
@@ -401,13 +412,6 @@ class HybridModelView(BaseModel):
     representation: Literal["backbone", "heavy_atom"]
     pdb: ArtifactView
     mmcif: ArtifactView | None
-
-
-class AtomicBondView(BaseModel):
-    first: int = Field(ge=0)
-    second: int = Field(ge=0)
-    order: str
-    aromatic: bool
 
 
 class AtomicRotamerView(BaseModel):
