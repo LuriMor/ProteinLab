@@ -764,4 +764,5 @@ export const apiRoutes = {
   getRunReference: { method: "GET", path: "/api/v1/runs/{run_id}/reference" },
   requestRunReference: { method: "POST", path: "/api/v1/runs/{run_id}/reference" },
   downloadReferenceArtifact: { method: "GET", path: "/api/v1/runs/{run_id}/reference/artifacts/{artifact_id}" },
+  downloadRunReport: { method: "GET", path: "/api/v1/runs/{run_id}/report" },
 } as const;
