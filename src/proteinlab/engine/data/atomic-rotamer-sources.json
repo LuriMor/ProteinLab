@@ -1,0 +1,170 @@
+{
+  "attribution": {
+    "cctbx": "cctbx, Regents of the University of California through Lawrence Berkeley National Laboratory. See atomic-rotamer-notices.txt.",
+    "top8000-central": "David C. Richardson, Jane S. Richardson, and contributors, Richardson Lab, Duke University. CC BY 4.0. Hintze et al. DOI 10.1002/prot.25039."
+  },
+  "derived": {
+    "bytes": 22210,
+    "file": "atomic-rotamers-v1.json",
+    "sha256": "dbbe6d3b35ac363746823725bc1254aae8b0d5b1992f364c983e177d34ed9497"
+  },
+  "examples_excluded": [
+    "1uao",
+    "1l2y",
+    "1vii"
+  ],
+  "sources": {
+    "cctbx": {
+      "LICENSE.txt": {
+        "bytes": 2431,
+        "sha256": "36f40d43cbb5b0ab47f066fb4623f5f8eface03947803766097b6780e35f83fd",
+        "url": "https://raw.githubusercontent.com/cctbx/cctbx_project/dfb3d68dd258b99de5f8546c6e878448e9f91809/LICENSE.txt"
+      },
+      "rotamer_names.props": {
+        "bytes": 9755,
+        "sha256": "228f11d43e0c2b4f2d16e4255a3a6573107f3c4afd2efd16f57fdef6a378a14d",
+        "url": "https://raw.githubusercontent.com/cctbx/cctbx_project/dfb3d68dd258b99de5f8546c6e878448e9f91809/mmtbx/rotamer/rotamer_names.props"
+      },
+      "sidechain_angles.props": {
+        "bytes": 14163,
+        "sha256": "757aa425f1eb524d148db434f77272b5376df7b0ed59123c899a552dc0540451",
+        "url": "https://raw.githubusercontent.com/cctbx/cctbx_project/dfb3d68dd258b99de5f8546c6e878448e9f91809/mmtbx/rotamer/sidechain_angles.props"
+      }
+    },
+    "top8000-central": {
+      "ARG.csv": {
+        "bytes": 10878,
+        "sha256": "326add1b37542fbbde70bbddecd958686359b3fd1e89330972c06b8b319c6da8",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/ARG.csv"
+      },
+      "ASN.csv": {
+        "bytes": 897,
+        "sha256": "c283b77ca7c84fce9dc71efd62aa2ca7334891fff33e72b3351136d626b888dc",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/ASN.csv"
+      },
+      "ASP.csv": {
+        "bytes": 776,
+        "sha256": "96b1ee9a07631520fdfadf5a14abe2f123c15a08cf5faa322c42a94d26670c5f",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/ASP.csv"
+      },
+      "CYS.csv": {
+        "bytes": 412,
+        "sha256": "ca42ea70811187bea41f2163340aa486b2e4acf616932fca54ea8ef89450c090",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/CYS.csv"
+      },
+      "GLN.csv": {
+        "bytes": 2189,
+        "sha256": "999e29d4143e81bf074b9036655e41ddb02176c1ec6120d15dfcf4003d037b54",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/GLN.csv"
+      },
+      "GLU.csv": {
+        "bytes": 1608,
+        "sha256": "ebb53a0b66580df6ccf111990ac5e97b815d3e0cfa763f71c3c8e998e6314a8b",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/GLU.csv"
+      },
+      "HIS.csv": {
+        "bytes": 1756,
+        "sha256": "b4124d3b57d351c84d8837776d029aa886018cded967a58411bf585417d98cc4",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/HIS.csv"
+      },
+      "ILE.csv": {
+        "bytes": 1134,
+        "sha256": "e0fbdcdf09e91ba18c995dd6ec9b0f530a236717b97f2977c0421e8e4b77bb4e",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/ILE.csv"
+      },
+      "LEU.csv": {
+        "bytes": 1252,
+        "sha256": "e57ba51bc59f5accee554d5e4e8483c82470e9958e80bed466b01c7378a12d7e",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/LEU.csv"
+      },
+      "LICENSE": {
+        "bytes": 18657,
+        "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/LICENSE"
+      },
+      "LYS.csv": {
+        "bytes": 6760,
+        "sha256": "92802a8c0d4b18cc8218cf270ccd902931913c39441e456f328e53ae1b40949b",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/LYS.csv"
+      },
+      "MET.csv": {
+        "bytes": 3003,
+        "sha256": "71d9b9e29aa4e52d1e9d8e3c4f071620884c22b1382ed6066054e56cbb581dcd",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/MET.csv"
+      },
+      "PHE.csv": {
+        "bytes": 1154,
+        "sha256": "d00dbe6b3d45be42e64d9d8d17d96853e872597c968037f5837a43b2c960aa92",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/PHE.csv"
+      },
+      "PRO.csv": {
+        "bytes": 555,
+        "sha256": "73255de253faed3c964ea2643af7a89946f252c4e0a193455eef64bfd4576c24",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/PRO.csv"
+      },
+      "README.md": {
+        "bytes": 1807,
+        "sha256": "7881dd22b247f8ff90fff4f5dc67a71fd688d6695195ac409a041502de7da086",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/README.md"
+      },
+      "SER.csv": {
+        "bytes": 414,
+        "sha256": "7b9190ca374e4f8e2368cc7a01ea1c6cc1fd6102483693d9d27612d637c49c8e",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/SER.csv"
+      },
+      "THR.csv": {
+        "bytes": 541,
+        "sha256": "d77f353bf55f19a4d17d4312056d89392eb21f3a201fd80e63452d5af88d3e48",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/THR.csv"
+      },
+      "TRP.csv": {
+        "bytes": 2464,
+        "sha256": "90bf262bb6ae66507b434d327eb0dfa1550d8f97743d0f04ba6cc3f17ea556b8",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/TRP.csv"
+      },
+      "TYR.csv": {
+        "bytes": 1302,
+        "sha256": "e94ccb1fb7fa05629559c736f6e071dc4d43d0f29073c81101236e39a6d3be25",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/TYR.csv"
+      },
+      "Top8000_rotamer_pdb_chain_count.csv": {
+        "bytes": 76415,
+        "sha256": "38fa6f0ae7f0cccc51e704a9f119835c1a18c1c904e7ce6d02d9c196b9bd0635",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_pdb_chain_count.csv"
+      },
+      "VAL.csv": {
+        "bytes": 540,
+        "sha256": "fea8f7fd3d504196866f0e47f701776df75496ccc7f3aab9d1b80c395f0069e4",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_rotamer_central_values/VAL.csv"
+      },
+      "filtered-readme.txt": {
+        "bytes": 1384,
+        "sha256": "dd28249ef7325d67e2d9bd2a7adbeba87954dc01e5fc38f5b25891bf7ebcca8b",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_filtered_residues_rotarama/readme.txt"
+      },
+      "rota8000-cispro.csv": {
+        "bytes": 281563,
+        "sha256": "ef3f4c33d13c1aa5838a261b9f2dbf36005c84f72926de227770b13c2f910912",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_filtered_residues_rotarama/srcdata/rota8000-cispro.csv"
+      },
+      "rota8000-cys-noss.csv": {
+        "bytes": 1239732,
+        "sha256": "c436d9302ead266ea41c3cd5b096359da249b988faf7afc84eec01ae4ab61d3a",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_filtered_residues_rotarama/srcdata/rota8000-cys-noss.csv"
+      },
+      "rota8000-transpro.csv": {
+        "bytes": 5797296,
+        "sha256": "29d8c4e1161b9f35fcf906269af7dfc176a8942c0cbb7dc2f9573ecff431d951",
+        "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_filtered_residues_rotarama/srcdata/rota8000-transpro.csv"
+      }
+    }
+  },
+  "transformations": [
+    "Read the first canonical atom name in each CCTBX chi quartet; retain all 20 standard identities.",
+    "Use empirical central-value CSV counts, mean angles and estimated standard deviations for all rotameric groups except Cys and Pro.",
+    "Classify non-disulfide Cys and the separate cis/trans Pro observations using the pinned CCTBX chi1 boundaries.",
+    "Take circular means and circular standard deviations in degrees, rounded to eight decimals; attach published Pro pucker-specific bond angles.",
+    "Normalize integer counts over the retained rotamer centers during evaluation."
+  ],
+  "version": "top8000-central-cys-pro-7b0c33dd2885-v1"
+}
