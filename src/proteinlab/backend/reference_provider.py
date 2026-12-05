@@ -23,7 +23,7 @@ __all__ = ["MAX_REFERENCE_RESIDUES", "REFERENCE_POLICY_VERSION", "ReferenceProvi
 REFERENCE_POLICY_VERSION = "afdb-exact-esmfold-v1"
 AFDB = "https://alphafold.ebi.ac.uk"
 ESMFOLD_URL = "https://api.esmatlas.com/foldSequence/v1/pdb/"
-_MAX_RESPONSE_BYTES = 2_000_000
+_MAX_RESPONSE_BYTES = 1024 * 1024
 _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _AFDB_FILE = re.compile(r"/files/[A-Za-z0-9][A-Za-z0-9_.-]{0,239}")
 

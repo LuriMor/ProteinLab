@@ -6,10 +6,11 @@ from dataclasses import dataclass
 from io import StringIO
 from math import isfinite
 
-from Bio.Data.PDBData import protein_letters_1to3
 from Bio.PDB.MMCIF2Dict import MMCIF2Dict
 
+from proteinlab.engine.chemistry import ResidueChemistry, residue
 from proteinlab.engine.contracts import RESIDUES
+from proteinlab.engine.geometry import BACKBONE_ATOMS
 
 MAX_REFERENCE_RESIDUES = 50
 Coordinates = tuple[float, float, float]
@@ -17,7 +18,6 @@ AFDB_JSON_CONFIDENCE = "afdb-residue-plddt-json"
 AFDB_CIF_CONFIDENCE = "afdb-modelcif-residue-plddt"
 ESMFOLD_CA_CONFIDENCE = "esmfold-v1-pdb-ca-plddt-scaled-from-0-1"
 _POSITIVE_INT = re.compile(r"[1-9][0-9]*")
-_ATOM_NAME = re.compile(r"[A-Z][A-Z0-9]{0,3}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,27 +73,29 @@ def _bounded_number(value: object, limit: float) -> float:
 
 def _check_atom(
     atom: ReferenceAtom,
-    expected_names: tuple[str, ...],
+    components: tuple[ResidueChemistry, ...],
     seen: set[tuple[int, str]],
 ) -> None:
     index = atom.residue_index
     identity = (index, atom.atom_name)
     if (
-        not 1 <= index <= len(expected_names)
-        or atom.residue_name != expected_names[index - 1]
+        not 1 <= index <= len(components)
+        or atom.residue_name != components[index - 1].component_id
         or identity in seen
-        or not _ATOM_NAME.fullmatch(atom.atom_name)
-        or atom.element not in {"C", "N", "O", "S", "H"}
-        or atom.atom_name[0] != atom.element
+        or (atom.atom_name == "OXT" and index != len(components))
+        or not any(
+            atom.atom_name == site.name and atom.element == site.element
+            for site in components[index - 1].atoms
+        )
         or not all(isfinite(value) for value in atom.xyz_angstrom)
     ):
         raise ValueError("Invalid, duplicate or mis-mapped reference atom")
     seen.add(identity)
 
 
-def _check_ca_coverage(seen: set[tuple[int, str]], length: int) -> None:
-    if any((index, "CA") not in seen for index in range(1, length + 1)):
-        raise ValueError("Reference does not contain a Cα atom for every query residue")
+def _check_backbone_coverage(seen: set[tuple[int, str]], length: int) -> None:
+    if any((index, atom) not in seen for index in range(1, length + 1) for atom in BACKBONE_ATOMS):
+        raise ValueError("Reference does not contain a complete backbone for every query residue")
 
 
 def parse_esmfold_structure(content: bytes, sequence: str) -> ReferenceStructure:
@@ -102,7 +104,8 @@ def parse_esmfold_structure(content: bytes, sequence: str) -> ReferenceStructure
     lines = content.decode("ascii").splitlines()
     if "TITLE     ESMFOLD V1 PREDICTION FOR INPUT" not in [line.rstrip() for line in lines]:
         raise ValueError("Unexpected ESMFold producer title")
-    names = tuple(protein_letters_1to3[code] for code in sequence)
+    components = tuple(residue(code) for code in sequence)
+    names = tuple(component.component_id for component in components)
     atoms = []
     confidence = {}
     seen: set[tuple[int, str]] = set()
@@ -122,12 +125,12 @@ def parse_esmfold_structure(content: bytes, sequence: str) -> ReferenceStructure
             line[76:78].strip(),
             (float(line[30:38]), float(line[38:46]), float(line[46:54])),
         )
-        _check_atom(atom, names, seen)
+        _check_atom(atom, components, seen)
         plddt = _bounded_number(line[60:66], 1)
         if name == "CA":
             confidence[index] = 100 * plddt
         atoms.append(atom)
-    _check_ca_coverage(seen, len(names))
+    _check_backbone_coverage(seen, len(names))
     residues = tuple(ReferenceResidue(i, name, i, "") for i, name in enumerate(names, 1))
     return ReferenceStructure(
         "A",
@@ -166,7 +169,8 @@ def _atom_rows(document: MMCIF2Dict):
 def _read_afdb_atoms(
     document: MMCIF2Dict, sequence: str, expected_chain: str
 ) -> tuple[tuple[ReferenceResidue, ...], tuple[ReferenceAtom, ...]]:
-    names = tuple(protein_letters_1to3[code] for code in sequence)
+    components = tuple(residue(code) for code in sequence)
+    names = tuple(component.component_id for component in components)
     indices = tuple(str(i) for i in range(1, len(names) + 1))
     (entity,) = document["_entity_poly.entity_id"]
     if (
@@ -223,10 +227,10 @@ def _read_afdb_atoms(
         atom = ReferenceAtom(
             index, residue_name, atom_name, element, (float(x), float(y), float(z))
         )
-        _check_atom(atom, names, seen)
+        _check_atom(atom, components, seen)
         label_chains.add(label_chain)
         atoms.append(atom)
-    _check_ca_coverage(seen, len(names))
+    _check_backbone_coverage(seen, len(names))
     author_ids = {(residue.auth_seq_id, residue.insertion_code) for residue in residues.values()}
     if len(author_ids) != len(names) or label_chains != {expected_chain}:
         raise ValueError("Expected one unambiguous AFDB chain")
