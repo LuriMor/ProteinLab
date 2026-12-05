@@ -273,8 +273,8 @@ class PreviewView(BaseModel):
 
 
 class RunAtomView(BaseModel):
-    name: Literal["N", "CA", "C", "O"]
-    element: Literal["N", "C", "O"]
+    name: str
+    element: Literal["N", "C", "O", "S"]
     xyz_angstrom: list[float] = Field(min_length=3, max_length=3)
 
 
@@ -363,6 +363,114 @@ class ReplicaTraversalView(BaseModel):
     cold_hot_cold: int = Field(ge=0)
 
 
+StructureStage = Literal["initial", "ga", "remc", "backbone", "reconstructed", "refined"]
+HybridSearchStage = Literal["ga", "remc", "sa", "atomic_packing"]
+
+
+class HybridStageView(BaseModel):
+    stage: HybridSearchStage
+    allocated_evaluations: int
+    evaluations: int
+    elapsed_ms: int
+    seed: Seed | None
+    score_version: str
+    initial_objective: Objective | None
+    best_objective: Objective | None
+    input_model_sha256: str | None
+    output_model_sha256: str | None
+    termination: str
+
+
+class HybridTracePointView(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    stage: HybridSearchStage
+    stage_step: int
+    stage_evaluations: int
+    evaluations: int
+    elapsed_ms: int
+    current_objective: float | None
+    best_objective: float | None
+    score_version: str
+    objective_units: str
+
+
+class HybridModelView(BaseModel):
+    stage: StructureStage
+    representation: Literal["backbone", "heavy_atom"]
+    pdb: ArtifactView
+    mmcif: ArtifactView | None
+
+
+class AtomicBondView(BaseModel):
+    first: int = Field(ge=0)
+    second: int = Field(ge=0)
+    order: str
+    aromatic: bool
+
+
+class AtomicRotamerView(BaseModel):
+    residue_index: int = Field(ge=0)
+    name: str
+    probability: float
+    chi_degrees: list[float]
+    center_degrees: list[float]
+    deviation_degrees: list[float]
+    periodic_residual_degrees: list[float]
+    proline_ring_angles_degrees: list[float] | None
+
+
+class AtomicGeometryAuditView(BaseModel):
+    version: str
+    atom_count: int
+    bond_count: int
+    held_backbone_atoms: int
+    template_bonds_checked: int
+    max_template_bond_error_angstrom: float
+    template_angles_checked: int
+    max_template_angle_error_degrees: float
+    alpha_centers_checked: int
+    opposite_alpha_chirality: int
+    beta_centers_checked: int
+    opposite_beta_chirality: int
+    aromatic_rings_checked: int
+    max_aromatic_planarity_angstrom: float
+    max_aromatic_planarity_change_angstrom: float
+    proline_rings_checked: int
+    max_proline_closure_error_angstrom: float
+    rotamer_observations: list[AtomicRotamerView]
+
+
+class HybridAtomicModelView(BaseModel):
+    objective: Objective
+    atom_count: int
+    overlap_pairs: int
+    max_overlap_angstrom: float
+    audit: AtomicGeometryAuditView
+
+
+class HybridAtomicView(BaseModel):
+    geometry_version: str
+    packing_version: str
+    rotamer_version: str
+    invalid: int
+    closure_rejections: int
+    bonds: list[AtomicBondView]
+    reconstructed: HybridAtomicModelView
+    refined: HybridAtomicModelView
+
+
+class HybridAnalysisView(BaseModel):
+    initial_objective: Objective
+    best_objective: Objective
+    stages: list[HybridStageView]
+    pending_stages: list[HybridSearchStage]
+    trace: list[HybridTracePointView]
+    models: list[HybridModelView]
+    atomic: HybridAtomicView | None
+    atomic_unavailable_reason: str | None
+
+
 class AnalysisSourceView(BaseModel):
     method_version: str
     structure_artifact_id: UUID
@@ -384,7 +492,8 @@ class AnalysisSourceView(BaseModel):
 class RunAnalysisView(BaseModel):
     run_id: UUID
     sequence: str
-    representation: Literal["backbone"]
+    representation: Literal["backbone", "heavy_atom"]
+    model_stage: StructureStage = "backbone"
     format: Literal["pdb"]
     pdb: str
     residues: list[RunResidueView]
@@ -396,6 +505,8 @@ class RunAnalysisView(BaseModel):
         default=None, description="Fixed ascending slot temperatures in objective units"
     )
     replica_traversals: list[ReplicaTraversalView] | None = None
+    hybrid: HybridAnalysisView | None = None
+    atomic_bonds: list[AtomicBondView] | None = None
     radius_of_gyration_angstrom: float
     contacts: list[BackboneContactView]
     hydrogen_bonds: list[BackboneHydrogenBondView] | None

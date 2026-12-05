@@ -93,6 +93,7 @@ class HybridResult:
     elapsed_ms: int
     termination: str
     stages: tuple[HybridStage, ...]
+    coarse_models: tuple[tuple[Stage, BackboneModel], ...]
     pending_stages: tuple[Stage, ...]
     trace: tuple[HybridPoint, ...]
 
@@ -136,6 +137,7 @@ def hybrid_backbone(
     reserve = min(0.25, wall_seconds * 0.1)
     context = context or ExecutionContext()
     stages: list[HybridStage] = []
+    coarse_models: list[tuple[Stage, BackboneModel]] = []
     trace: list[HybridPoint] = []
     spent = 0
     model: BackboneModel | None = None
@@ -330,6 +332,7 @@ def hybrid_backbone(
                     "Hybrid stage did not retain its starting backbone or a better one"
                 )
             model, objective = result.best_model, best_objective
+            coarse_models.append((stage, model))
             output_sha = _backbone_identity(model)
 
         checkpoint()
@@ -367,6 +370,7 @@ def hybrid_backbone(
         elapsed_ms=elapsed_ms(),
         termination=termination,
         stages=tuple(stages),
+        coarse_models=tuple(coarse_models),
         pending_stages=STAGES[len(stages) :],
         trace=tuple(trace),
     )

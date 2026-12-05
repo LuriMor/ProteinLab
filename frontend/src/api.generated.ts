@@ -63,6 +63,45 @@ export type ArtifactView = {
   "size_bytes": number;
 };
 
+export type AtomicBondView = {
+  "first": number;
+  "second": number;
+  "order": string;
+  "aromatic": boolean;
+};
+
+export type AtomicGeometryAuditView = {
+  "version": string;
+  "atom_count": number;
+  "bond_count": number;
+  "held_backbone_atoms": number;
+  "template_bonds_checked": number;
+  "max_template_bond_error_angstrom": number;
+  "template_angles_checked": number;
+  "max_template_angle_error_degrees": number;
+  "alpha_centers_checked": number;
+  "opposite_alpha_chirality": number;
+  "beta_centers_checked": number;
+  "opposite_beta_chirality": number;
+  "aromatic_rings_checked": number;
+  "max_aromatic_planarity_angstrom": number;
+  "max_aromatic_planarity_change_angstrom": number;
+  "proline_rings_checked": number;
+  "max_proline_closure_error_angstrom": number;
+  "rotamer_observations": Array<AtomicRotamerView>;
+};
+
+export type AtomicRotamerView = {
+  "residue_index": number;
+  "name": string;
+  "probability": number;
+  "chi_degrees": Array<number>;
+  "center_degrees": Array<number>;
+  "deviation_degrees": Array<number>;
+  "periodic_residual_degrees": Array<number>;
+  "proline_ring_angles_degrees": (Array<number> | null);
+};
+
 export type BackboneContactView = {
   "first_index": number;
   "second_index": number;
@@ -244,6 +283,69 @@ export type GeometryReportView = {
   "valid": boolean;
 };
 
+export type HybridAnalysisView = {
+  "initial_objective": Objective;
+  "best_objective": Objective;
+  "stages": Array<HybridStageView>;
+  "pending_stages": Array<"ga" | "remc" | "sa" | "atomic_packing">;
+  "trace": Array<HybridTracePointView>;
+  "models": Array<HybridModelView>;
+  "atomic": (HybridAtomicView | null);
+  "atomic_unavailable_reason": (string | null);
+};
+
+export type HybridAtomicModelView = {
+  "objective": Objective;
+  "atom_count": number;
+  "overlap_pairs": number;
+  "max_overlap_angstrom": number;
+  "audit": AtomicGeometryAuditView;
+};
+
+export type HybridAtomicView = {
+  "geometry_version": string;
+  "packing_version": string;
+  "rotamer_version": string;
+  "invalid": number;
+  "closure_rejections": number;
+  "bonds": Array<AtomicBondView>;
+  "reconstructed": HybridAtomicModelView;
+  "refined": HybridAtomicModelView;
+};
+
+export type HybridModelView = {
+  "stage": "initial" | "ga" | "remc" | "backbone" | "reconstructed" | "refined";
+  "representation": "backbone" | "heavy_atom";
+  "pdb": ArtifactView;
+  "mmcif": (ArtifactView | null);
+};
+
+export type HybridStageView = {
+  "stage": "ga" | "remc" | "sa" | "atomic_packing";
+  "allocated_evaluations": number;
+  "evaluations": number;
+  "elapsed_ms": number;
+  "seed": (number | null);
+  "score_version": string;
+  "initial_objective": (Objective | null);
+  "best_objective": (Objective | null);
+  "input_model_sha256": (string | null);
+  "output_model_sha256": (string | null);
+  "termination": string;
+};
+
+export type HybridTracePointView = {
+  "stage": "ga" | "remc" | "sa" | "atomic_packing";
+  "stage_step": number;
+  "stage_evaluations": number;
+  "evaluations": number;
+  "elapsed_ms": number;
+  "current_objective": (number | null);
+  "best_objective": (number | null);
+  "score_version": string;
+  "objective_units": string;
+};
+
 export type JsonValue = unknown;
 
 export type Metric = {
@@ -370,7 +472,8 @@ export type ResultView = {
 export type RunAnalysisView = {
   "run_id": string;
   "sequence": string;
-  "representation": "backbone";
+  "representation": "backbone" | "heavy_atom";
+  "model_stage"?: "initial" | "ga" | "remc" | "backbone" | "reconstructed" | "refined";
   "format": "pdb";
   "pdb": string;
   "residues": Array<RunResidueView>;
@@ -380,6 +483,8 @@ export type RunAnalysisView = {
   "replica_exchange_trace"?: (Array<ReplicaExchangeTracePointView> | null);
   "replica_temperatures"?: (Array<number> | null);
   "replica_traversals"?: (Array<ReplicaTraversalView> | null);
+  "hybrid"?: (HybridAnalysisView | null);
+  "atomic_bonds"?: (Array<AtomicBondView> | null);
   "radius_of_gyration_angstrom": number;
   "contacts": Array<BackboneContactView>;
   "hydrogen_bonds": (Array<BackboneHydrogenBondView> | null);
@@ -387,8 +492,8 @@ export type RunAnalysisView = {
 };
 
 export type RunAtomView = {
-  "name": "N" | "CA" | "C" | "O";
-  "element": "N" | "C" | "O";
+  "name": string;
+  "element": "N" | "C" | "O" | "S";
   "xyz_angstrom": Array<number>;
 };
 
@@ -400,6 +505,7 @@ export type RunProgress = {
   "elapsed_ms": number;
   "current_objective"?: (number | null);
   "best_objective"?: (number | null);
+  "objective_units"?: (string | null);
 };
 
 export type RunResidueView = {

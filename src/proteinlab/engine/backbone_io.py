@@ -12,9 +12,20 @@ from proteinlab.engine.chemistry import residue
 from proteinlab.engine.geometry import BACKBONE_ATOMS, BACKBONE_ELEMENTS, CHAIN_ID
 
 MAX_ANALYSIS_RESIDUES = 256
+BACKBONE_LAYOUT = tuple(zip(BACKBONE_ATOMS, BACKBONE_ELEMENTS, strict=True))
 
 
 def read_pdb_backbone(content: str, sequence: str) -> NDArray[np.float64]:
+    sites = read_pdb_sites(content, sequence, (BACKBONE_LAYOUT,) * len(sequence))
+    return np.asarray(sites)
+
+
+def read_pdb_sites(
+    content: str,
+    sequence: str,
+    layout: tuple[tuple[tuple[str, str], ...], ...],
+) -> tuple[NDArray[np.float64], ...]:
+    """Read exported residues in the supplied canonical atom order, allowing variable counts."""
     if not 1 <= len(sequence) <= MAX_ANALYSIS_RESIDUES:
         raise ValueError("The saved sequence is outside the backbone analysis size limit")
     try:
@@ -28,23 +39,25 @@ def read_pdb_backbone(content: str, sequence: str) -> NDArray[np.float64]:
     chain = models[0][CHAIN_ID]
     if len(chain) != len(sequence):
         raise ValueError("The saved backbone length does not match the run sequence")
-    for number, (site, code) in enumerate(zip(chain, sequence, strict=True), start=1):
+    for number, (site, code, atoms) in enumerate(
+        zip(chain, sequence, layout, strict=True), start=1
+    ):
         if site.id != (" ", number, " ") or site.resname != residue(code).component_id:
             raise ValueError("The saved backbone residue map does not match the run sequence")
-        if set(site.child_dict) != set(BACKBONE_ATOMS):
-            raise ValueError("The saved backbone requires N, CA, C and O per residue")
+        if set(site.child_dict) != {name for name, _ in atoms}:
+            raise ValueError("The saved structure does not match the expected residue atom names")
         coordinates = []
-        for name, element in zip(BACKBONE_ATOMS, BACKBONE_ELEMENTS, strict=True):
+        for name, element in atoms:
             atom = site[name]
             if atom.element != element or atom.is_disordered():
                 raise ValueError("The saved backbone atom identity is invalid")
             coordinates.append(atom.coord)
-        positions.append(coordinates)
-    # Bio.PDB reads PDB coordinates as float32. Restore the exact exported decimal places.
-    values = np.round(np.asarray(positions, dtype=np.float64), decimals=3)
-    if not np.isfinite(values).all():
-        raise ValueError("The saved backbone coordinates must be finite")
-    return values
+        # Bio.PDB reads PDB coordinates as float32. Restore the exact exported decimal places.
+        values = np.round(np.asarray(coordinates, dtype=np.float64), decimals=3)
+        if not np.isfinite(values).all():
+            raise ValueError("The saved structure coordinates must be finite")
+        positions.append(values)
+    return tuple(positions)
 
 
 def read_mmcif_backbone(content: str, sequence: str) -> NDArray[np.float64]:
