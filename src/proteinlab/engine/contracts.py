@@ -114,6 +114,7 @@ class Objective(Contract):
     units: Version
     raw_components: dict[str, float]
     weighted_components: dict[str, float]
+    raw_units: dict[str, str] = Field(default_factory=dict)
 
 
 class Metric(Contract):
@@ -167,9 +168,15 @@ class ExecutionContext:
         *,
         checkpoint: Callable[[], None] = lambda: None,
         progress: Callable[[RunProgress], None] = lambda _: None,
+        remaining_seconds: Callable[[], float | None] = lambda: None,
     ) -> None:
         self.checkpoint = checkpoint
         self._progress = progress
+        self._remaining_seconds = remaining_seconds
+
+    def remaining_seconds(self) -> float | None:
+        """Return the caller's remaining cooperative wall budget if available."""
+        return self._remaining_seconds()
 
     def publish(self, progress: RunProgress) -> None:
         self.checkpoint()

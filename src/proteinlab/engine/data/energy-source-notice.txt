@@ -1,0 +1,24 @@
+ProteinLab score data
+
+The bundled rama-top2018-counts.json.gz is derived from Michael Prisant,
+“pydangle top2018 MC: Per-residue backbone geometry for 13,677
+mainchain-filtered protein chains,” 2026, Zenodo.
+https://doi.org/10.5281/zenodo.19040026
+Licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+ProteinLab bins the observed phi and psi by source category into periodic
+10-degree cells, discards records without both angles and their category,
+and excludes records matching the three reference-example PDB identifiers.
+The source observations and structures are not included here.
+For the mainchain quality filters see Williams et al., Protein Science,
+2022. https://doi.org/10.1002/pro.4239
+
+The separate local Miyazawa–Jernigan data use the 210 pair energies in
+Table 3 of Miyazawa and Jernigan, J. Mol. Biol. 256 (1996), 623–644.
+https://doi.org/10.1006/jmbi.1996.0114
+Their exact values are installed locally from AAindex3 MIYS960101,
+whose ordering is converted to the original paper's ordering.
+https://www.genome.jp/dbget-bin/www_bget?aaindex:MIYS960101
+See Kawashima et al., Nucleic Acids Res. 36 (2008), D202–D205.
+https://doi.org/10.1093/nar/gkm998
+The paper and the AAindex3 payload are not distributed with ProteinLab.
