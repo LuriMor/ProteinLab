@@ -1,0 +1,203 @@
+{
+  "assets": {
+    "backbone-parameters.json": {
+      "bytes": 6817,
+      "sha256": "f8fa109bca27e685a8cf8febca06a32b0d341cb0147ca1c7df21e8cc15c0e307"
+    },
+    "ccd-source.zip": {
+      "bytes": 42395,
+      "sha256": "1a5655713af680aee834f84e8d64e769b28f52646b4afce8f894e36fd329a618"
+    },
+    "chemistry.json": {
+      "bytes": 151851,
+      "sha256": "92b2aff85c1b84f4ba9f2bbbee1701d15e8f0b16da50cc43308f63fffedd8259"
+    },
+    "peptidebuilder-license.txt": {
+      "bytes": 1068,
+      "sha256": "89c27a1f256f531b250d2ea8ba7c0d4d8703b3267502935644a61ec9e1a6e60c"
+    },
+    "ramachandran-license.txt": {
+      "bytes": 18656,
+      "sha256": "9e5f1b3c610b9c2da5c313bf81d577a7d1acec686bdb0384edefa6df0f90cd94"
+    },
+    "ramachandran-source.txt": {
+      "bytes": 396,
+      "sha256": "f2588210e5ed72db2aef0ae7aa4e7f42135c3aebe4489c43d75b6b0bff2a5614"
+    },
+    "ramachandran.zip": {
+      "bytes": 810732,
+      "sha256": "0d637a5103857d1aef85ed6983b088675a6809a105034b70b9e2c147b236dc5d"
+    },
+    "source-notice.txt": {
+      "bytes": 1936,
+      "sha256": "b5ff547d77c96649b64cc7c890a50f17b8064e239e9d07e8db781544385ad62f"
+    }
+  },
+  "sources": {
+    "ALA.cif": {
+      "bytes": 6071,
+      "sha256": "6d32b34d4f7b3ddf0cd3dff3f98ddaf7649bc5303ff9a8bd95ba62283f47a1ca",
+      "url": "https://files.rcsb.org/ligands/download/ALA.cif"
+    },
+    "ARG.cif": {
+      "bytes": 7937,
+      "sha256": "191c437cfa501e0a87d275ca3d39974a1a9c8dc704df61bfc442a4c314e196ac",
+      "url": "https://files.rcsb.org/ligands/download/ARG.cif"
+    },
+    "ASN.cif": {
+      "bytes": 6806,
+      "sha256": "81491bbdb49f96e2945192c07510324d206298d3479029b76defba2ed6ab2dc7",
+      "url": "https://files.rcsb.org/ligands/download/ASN.cif"
+    },
+    "ASP.cif": {
+      "bytes": 6574,
+      "sha256": "82c4a2d0b5eda0a32c36f106f0bb00edbc5bc51172db414fdc494025b7b8c858",
+      "url": "https://files.rcsb.org/ligands/download/ASP.cif"
+    },
+    "CYS.cif": {
+      "bytes": 6155,
+      "sha256": "b28c79381f9f41fe57a9e97468fc8101d5fd1064272a22da1eed6d05d27a24cc",
+      "url": "https://files.rcsb.org/ligands/download/CYS.cif"
+    },
+    "GLN.cif": {
+      "bytes": 7124,
+      "sha256": "b542ea5c013fbe0c7acee8e3f42d5dc4e392bd16c0aa545edbf6cb3c335ca30f",
+      "url": "https://files.rcsb.org/ligands/download/GLN.cif"
+    },
+    "GLU.cif": {
+      "bytes": 7120,
+      "sha256": "99fa19054d31b07e7101b33ad9cc847cc6a209da60de279aed5e6a9236bb6da4",
+      "url": "https://files.rcsb.org/ligands/download/GLU.cif"
+    },
+    "GLY.cif": {
+      "bytes": 5615,
+      "sha256": "c49458946b0ebc057db6ad0a4e1557a1caaed4c80a203accd458efddccbf92ff",
+      "url": "https://files.rcsb.org/ligands/download/GLY.cif"
+    },
+    "Geometry.py": {
+      "bytes": 33381,
+      "sha256": "b02d94d28d22d0f94969be0d22c65972be8d8d74c15365584242828fad22d80b",
+      "url": "https://raw.githubusercontent.com/mtien/PeptideBuilder/ed5b509dd78ab21fa163ecde6bfbacf10ac3eab0/PeptideBuilder/Geometry.py"
+    },
+    "HIS.cif": {
+      "bytes": 6467,
+      "sha256": "89355e09d9c622dd514738e559d7a75ab0a1659df9a179978e88e1a44704a46f",
+      "url": "https://files.rcsb.org/ligands/download/HIS.cif"
+    },
+    "HOH.cif": {
+      "bytes": 3741,
+      "sha256": "fba49260366ebecbde618cc380f3557016d6fdef5c1836337be8f89ed62750b5",
+      "url": "https://files.rcsb.org/ligands/download/HOH.cif"
+    },
+    "ILE.cif": {
+      "bytes": 6487,
+      "sha256": "8166adcc6acb4661f4a167b0a4295879612dfad3f1a6b6f1b7bd0589c5bded93",
+      "url": "https://files.rcsb.org/ligands/download/ILE.cif"
+    },
+    "LEU.cif": {
+      "bytes": 7251,
+      "sha256": "fc56e022bc8baa25dc6e543b2c46664e365779aa1dda9831576fdf10b30ab84b",
+      "url": "https://files.rcsb.org/ligands/download/LEU.cif"
+    },
+    "LYS.cif": {
+      "bytes": 7549,
+      "sha256": "318a0f6fa8f98682b35e1793517d5b683b9045c1e6174bc564b7d43e07e4c07c",
+      "url": "https://files.rcsb.org/ligands/download/LYS.cif"
+    },
+    "MET.cif": {
+      "bytes": 6961,
+      "sha256": "a89adea8738d069b0a7bb0c3efc26b362dcc624ef9abd3b3f4bfaedd785f3afd",
+      "url": "https://files.rcsb.org/ligands/download/MET.cif"
+    },
+    "PHE.cif": {
+      "bytes": 7335,
+      "sha256": "002c626d24aec78fd622459d4f4470c682c7c3f9f97d32414fec4313d780496e",
+      "url": "https://files.rcsb.org/ligands/download/PHE.cif"
+    },
+    "PRO.cif": {
+      "bytes": 6591,
+      "sha256": "08674e4d60bc40ad5702b8de6e5e4abb66c2bbb603832c021c31194f4b4e593c",
+      "url": "https://files.rcsb.org/ligands/download/PRO.cif"
+    },
+    "SER.cif": {
+      "bytes": 6234,
+      "sha256": "46db0296a07732854d2c3ca67ed0f74f4c82ddc5698d0e59f433039a5d7c88a0",
+      "url": "https://files.rcsb.org/ligands/download/SER.cif"
+    },
+    "THR.cif": {
+      "bytes": 5884,
+      "sha256": "feb75dfac5bfcc7045de7a75a31575f3bf3e5b411716a06e92712924759dd554",
+      "url": "https://files.rcsb.org/ligands/download/THR.cif"
+    },
+    "TRP.cif": {
+      "bytes": 7190,
+      "sha256": "4cea7e281ee404f3e72fc20d3ba98064373cdd9309a7f5c75479a04c4b6e36d6",
+      "url": "https://files.rcsb.org/ligands/download/TRP.cif"
+    },
+    "TYR.cif": {
+      "bytes": 7493,
+      "sha256": "fa0ef32f9d623e087a527b0a146c0494a5a656037c6448d956072dd2406fa554",
+      "url": "https://files.rcsb.org/ligands/download/TYR.cif"
+    },
+    "VAL.cif": {
+      "bytes": 6068,
+      "sha256": "9c3c807970c817b1e1a4b43164db91a5bf1e7bf438b3269c5649f6ce84d4c0ed",
+      "url": "https://files.rcsb.org/ligands/download/VAL.cif"
+    },
+    "hydropathy.html": {
+      "bytes": 5145,
+      "sha256": "7540c45f127b7b618cba6d1c9698fe5b83d26429901c8fde64edfffdafb7c9fd",
+      "url": "https://web.expasy.org/protscale/pscale/Hphob.Doolittle.html"
+    },
+    "peptidebuilder-license.txt": {
+      "bytes": 1067,
+      "sha256": "391ca64752feaa455c46a1a6c9b242789291afb30b5c23c2c06b226d0b72bd33",
+      "url": "https://raw.githubusercontent.com/mtien/PeptideBuilder/ed5b509dd78ab21fa163ecde6bfbacf10ac3eab0/LICENSE"
+    },
+    "rama8000-cispro.data": {
+      "bytes": 214777,
+      "sha256": "143a3004668baefaf6749bd9c2acbe829d3b1a93059c74ba766b04f1e00f43ab",
+      "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_ramachandran_pct_contour_grids/rama8000-cispro.data"
+    },
+    "rama8000-general-noGPIVpreP.data": {
+      "bytes": 891343,
+      "sha256": "ccdbc6a201ca2510119e77b0dd169ca2cdea7f2c9ed348555a3b1129f8c2b00a",
+      "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_ramachandran_pct_contour_grids/rama8000-general-noGPIVpreP.data"
+    },
+    "rama8000-gly-sym.data": {
+      "bytes": 946529,
+      "sha256": "89c75a5ac036ff3309c51b46a2412f30137827abaff4606209ed41e04fcba637",
+      "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_ramachandran_pct_contour_grids/rama8000-gly-sym.data"
+    },
+    "rama8000-ileval-nopreP.data": {
+      "bytes": 704470,
+      "sha256": "567e1318128a50b8f44362427bf717d564749936d22d5dbfd34e5b0c17819276",
+      "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_ramachandran_pct_contour_grids/rama8000-ileval-nopreP.data"
+    },
+    "rama8000-prepro-noGP.data": {
+      "bytes": 574864,
+      "sha256": "1cc10b92911d47ca775f0a8131a029b42634dbe26364cece4cfdc8c85b9c3fab",
+      "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_ramachandran_pct_contour_grids/rama8000-prepro-noGP.data"
+    },
+    "rama8000-transpro.data": {
+      "bytes": 308700,
+      "sha256": "092b4c0bcd2fe846a063000c83d13cbe62ff43b2dafd67ecb8a47042cce747ec",
+      "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_ramachandran_pct_contour_grids/rama8000-transpro.data"
+    },
+    "ramachandran-license.txt": {
+      "bytes": 18657,
+      "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411",
+      "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/LICENSE"
+    },
+    "ramachandran-source.txt": {
+      "bytes": 396,
+      "sha256": "f2588210e5ed72db2aef0ae7aa4e7f42135c3aebe4489c43d75b6b0bff2a5614",
+      "url": "https://raw.githubusercontent.com/rlabduke/reference_data/7b0c33dd2885380f44c49ede639d84d5e87abad9/Top8000/Top8000_ramachandran_pct_contour_grids/README"
+    }
+  },
+  "versions": {
+    "chemistry": "ccd20-2026-12-05-92b2aff85c1b",
+    "geometry": "nerf-backbone-v1-pb1.1.0-ed5b509dd78a",
+    "ramachandran": "top8000-7b0c33dd2885"
+  }
+}
