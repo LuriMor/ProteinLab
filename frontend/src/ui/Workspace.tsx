@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { resourcePath, sendJson, useResource } from "../api";
 import { apiRoutes } from "../api.generated";
@@ -11,7 +11,7 @@ import { RunHistory } from "./Library";
 import { RunMolecule } from "./RunMolecule";
 import type { RunMoleculeHandle, WorkspaceColoring, WorkspaceRepresentation, WorkspaceSelectionMode } from "./RunMolecule";
 import { WorkspaceResults, number } from "./WorkspaceResults";
-import { isActive, useRunStatus, useWorkspaceTitle } from "./workspace-state";
+import { findCompatibleRun, isActive, useRunStatus, useWorkspaceTitle } from "./workspace-state";
 import { AppLink } from "./primitives";
 import type { Navigate } from "./primitives";
 import "./workspace.css";
@@ -187,9 +187,12 @@ function RunControls({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const request = useRef(false);
+  const submission = useRef<AbortController | undefined>(undefined);
   const active = isActive(run);
   const sameSequence = entry.sequence === run.snapshot.sequence;
   const editable = entry.source === "user";
+
+  useEffect(() => () => submission.current?.abort(), []);
 
   async function go(path: string) {
     if (!editable || await flush()) navigate(path);
@@ -211,22 +214,36 @@ function RunControls({
   async function submit(version: AlgorithmVersionView, algorithm: string, values: Record<string, unknown>) {
     if (request.current || !sameSequence || active) return;
     request.current = true;
+    const controller = new AbortController();
+    submission.current = controller;
     setBusy(true);
     setNotice("");
     try {
       if (editable && !await flush()) return;
       const sameSolver = algorithm === run.snapshot.algorithm_id;
+      let restored: RunView | undefined;
+      if (!sameSolver) {
+        try {
+          restored = await findCompatibleRun(entry, algorithm, version, controller);
+        } catch {
+          if (!controller.signal.aborted) setNotice("Run history unavailable. Try switching again.");
+          return;
+        }
+      }
+      if (controller.signal.aborted) return;
+      const inputs = sameSolver ? run.snapshot : restored?.snapshot;
       const body: SubmitRun = {
         entry_id: entry.id,
         algorithm_id: algorithm,
         implementation_version: version.version,
-        parameters: values,
-        seed: run.snapshot.seed,
-        ...(sameSolver ? { budget: run.snapshot.budget, representation: run.snapshot.representation } : {}),
+        parameters: restored?.snapshot.parameters ?? values,
+        seed: inputs?.seed ?? run.snapshot.seed,
+        ...(inputs ? { budget: inputs.budget, representation: inputs.representation } : {}),
         ...(editable ? { new_entry: { title: title.trim(), sequence: run.snapshot.sequence } } : {}),
       };
       const { path, method } = apiRoutes.submitRun;
       const submitted = await sendJson<SubmissionView>(path, method, body);
+      if (controller.signal.aborted) return;
       if (!submitted.ok) {
         if (submitted.status === 409 && editable) {
           const check = await fetch(resourcePath(apiRoutes.getEntry.path, "entry_id", entry.id), {
@@ -247,10 +264,11 @@ function RunControls({
         setSettingsChanged(false);
       }
     } catch {
-      setNotice("Unable to start this run.");
+      if (!controller.signal.aborted) setNotice("Unable to start this run.");
     } finally {
       request.current = false;
-      setBusy(false);
+      if (submission.current === controller) submission.current = undefined;
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
 

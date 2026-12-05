@@ -1,10 +1,45 @@
 import { useEffect, useRef, useState } from "react";
 import { loadResource, resourcePath, sendJson } from "../api";
 import { apiRoutes } from "../api.generated";
-import type { EntryView, RunView } from "../api.generated";
+import type { AlgorithmVersionView, EntryView, RunView } from "../api.generated";
+import { object } from "../parameters";
 
 export function isActive(run: RunView) {
   return run.status === "queued" || run.status === "running";
+}
+
+export async function findCompatibleRun(
+  entry: Pick<EntryView, "id" | "sequence">,
+  algorithm: string,
+  version: AlgorithmVersionView,
+  controller: AbortController,
+) {
+  const specification = version.specification;
+  const science = object(specification.science);
+  const datasets = object(science.datasets);
+  const path = resourcePath(apiRoutes.listEntryRuns.path, "entry_id", entry.id);
+  const limit = 50;
+
+  function compatible(run: RunView) {
+    const snapshot = run.snapshot;
+    const savedDatasets = snapshot.science.datasets ?? {};
+    return run.entry_id === entry.id && (run.status === "completed" || isActive(run)) &&
+      snapshot.sequence === entry.sequence && snapshot.algorithm_id === algorithm &&
+      snapshot.implementation_version === version.version &&
+      snapshot.parameter_schema_version === specification.parameter_schema_version &&
+      snapshot.default_policy_version === specification.default_policy_version &&
+      snapshot.science.chemistry === science.chemistry && snapshot.science.geometry === science.geometry &&
+      snapshot.science.score === science.score && Object.keys(savedDatasets).length === Object.keys(datasets).length &&
+      Object.entries(savedDatasets).every(([key, value]) => datasets[key] === value) &&
+      Array.isArray(specification.representations) && specification.representations.includes(snapshot.representation);
+  }
+
+  for (let offset = 0; ; offset += limit) {
+    const response = await loadResource<RunView[]>(`${path}?limit=${limit}&offset=${offset}`, controller);
+    if (response.status !== "ready") throw new Error("Run history unavailable");
+    const prior = response.data.find(compatible);
+    if (prior || response.data.length < limit) return prior;
+  }
 }
 
 export function useRunStatus(runId: string) {
