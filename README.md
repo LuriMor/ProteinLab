@@ -95,7 +95,7 @@ The source installer verifies the exact primary table against pinned hashes. Its
 
 The six enabled terms are backbone sterics, MJ contacts, screened electrostatics, empirical torsion, backbone hydrogen bonds and backbone solvation. Their raw units and reduced contributions are saved separately. The environment is fixed at 298.15 K, pH 7 dominant charges and 0.10 M electrolyte. This exploratory reduced score is not physical free energy or native-fold accuracy. Centroids are proxies; side-chain excluded volume, complete atomic reconstruction and refinement remain later work. [Sources and assumptions](codex/logs/phase-05/score-integration.md).
 
-SA, GA and REMC default to 512 evaluations / 20 seconds, with a 64-residue limit on this host. Optional Advanced controls use the published search and positive energy-weight schema. Runs record exact effective inputs, seed, scientific versions, actual counters and termination. Reproduce a fully resolved saved snapshot without HTTP or PostgreSQL:
+SA, GA and REMC default to 512 evaluations / 20 seconds, with a 50-residue limit for new submissions; historical64-residue snapshots remain readable/reusable. Optional Advanced controls use the published search and positive energy-weight schema. Runs record exact effective inputs, seed, scientific versions, actual counters and termination. Reproduce a fully resolved saved snapshot without HTTP or PostgreSQL:
 
 ```bash
 .venv/bin/python scripts/fold.py snapshot.json --output .local/my-direct-fold
@@ -128,3 +128,5 @@ The local exporter reads FastAPI OpenAPI without a database connection. It gener
 Python package: `src/proteinlab/`. React frontend: `frontend/`. Legacy `/home/tai/code/alphaFold` remains separate.
 
 Phase 9 saves six hybrid stages with separate coarse and atomic score domains. Mol* computes DSSP from saved coordinates and supports cartoon, cartoon + atoms, element/sequence/secondary-structure colors, backbone H-bond proxies and declared disulfides. [Phase 9 evidence](codex/logs/phase-09/integration.md). Phase 10 implements the revised ≤50-residue automatic AI comparison: exact AlphaFold Database matches, then ESMFold v1 REST with explicit producer labels and cached originals.
+
+Automatic AI comparison uses exact AFDB retrieval then official ESMFoldv1 inference, with cached originals and actual model labels. Build the pinned official metric executable with `.venv/bin/python scripts/install_usalign.py` (requires existing g++); its receipt/license stay under ignored `.local/tools`. Reproduce real custom/reference integration using `.venv/bin/python scripts/verify_ai_comparison.py --output .local/my-ai-check`. See [Phase10 records](codex/logs/phase-10/integration.md). The latest [frontend redesign](codex/designs/FRONTEND-REDESIGN.md) is being integrated and browser-verified.
