@@ -1,0 +1,7671 @@
+{
+  "A": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.966,
+          0.493,
+          1.5
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          0.257,
+          0.418,
+          0.692
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.094,
+          0.017,
+          -0.716
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.056,
+          -0.682,
+          -0.923
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.204,
+          -0.62,
+          1.296
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.661,
+          0.439,
+          -1.742
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.383,
+          -0.425,
+          1.482
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.676,
+          0.661,
+          2.452
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.746,
+          1.392,
+          0.682
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.459,
+          -0.33,
+          2.316
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.715,
+          -1.594,
+          1.307
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.113,
+          -0.676,
+          0.697
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.435,
+          0.182,
+          -2.647
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "A",
+    "component_charge": 0,
+    "component_formula": "C3H7NO2",
+    "component_id": "ALA",
+    "component_mass_da": 89.093,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": 1.8,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2024-09-27",
+    "name": "Alanine",
+    "neutral_free_formula": "C3H7NO2",
+    "neutral_free_mass_da": 89.093,
+    "repeat_formula": "C3H5NO",
+    "repeat_mass_da": 71.078
+  },
+  "C": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.585,
+          0.483,
+          -0.081
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "R",
+        "xyz_angstrom": [
+          0.141,
+          0.45,
+          0.186
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.095,
+          0.006,
+          1.606
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.685,
+          -0.742,
+          2.143
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.533,
+          -0.53,
+          -0.774
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "S",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "SG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.247,
+          0.004,
+          -2.484
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.174,
+          0.443,
+          2.275
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.928,
+          -0.454,
+          0.063
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.693,
+          0.682,
+          -1.065
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.277,
+          1.446,
+          0.042
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.114,
+          -1.526,
+          -0.63
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.604,
+          -0.554,
+          -0.575
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.904,
+          -0.965,
+          -3.145
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.326,
+          0.158,
+          3.186
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "SG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "SG",
+        "atom_2": "HG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "C",
+    "component_charge": 0,
+    "component_formula": "C3H7NO2S",
+    "component_id": "CYS",
+    "component_mass_da": 121.158,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": 2.5,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2024-09-27",
+    "name": "Cysteine",
+    "neutral_free_formula": "C3H7NO2S",
+    "neutral_free_mass_da": 121.158,
+    "repeat_formula": "C3H5NOS",
+    "repeat_mass_da": 103.143
+  },
+  "D": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.317,
+          1.688,
+          0.066
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          -0.47,
+          0.286,
+          -0.344
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.868,
+          -0.18,
+          -0.029
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.534,
+          0.415,
+          0.786
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.539,
+          -0.58,
+          0.413
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.938,
+          -0.195,
+          0.004
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "OD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.109,
+          0.681,
+          -0.81
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "OD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.992,
+          -0.826,
+          0.543
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.374,
+          -1.256,
+          -0.652
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.928,
+          2.289,
+          -0.467
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.478,
+          1.795,
+          1.056
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.292,
+          0.199,
+          -1.416
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.419,
+          -0.425,
+          1.485
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.367,
+          -1.63,
+          0.176
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.869,
+          -0.545,
+          0.25
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -3.275,
+          -1.517,
+          -0.416
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "OD1",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "OD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OD2",
+        "atom_2": "HD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "D",
+    "component_charge": 0,
+    "component_formula": "C4H7NO4",
+    "component_id": "ASP",
+    "component_mass_da": 133.103,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -3.5,
+    "ideal_coordinate_source": "Corina",
+    "modified_date": "2024-09-27",
+    "name": "Aspartic Acid",
+    "neutral_free_formula": "C4H7NO4",
+    "neutral_free_mass_da": 133.103,
+    "repeat_formula": "C4H5NO3",
+    "repeat_mass_da": 115.088
+  },
+  "E": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.199,
+          1.867,
+          -0.117
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          1.138,
+          0.515,
+          0.453
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.364,
+          -0.26,
+          0.041
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.01,
+          0.096,
+          -0.916
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.113,
+          -0.2,
+          -0.062
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.36,
+          0.517,
+          0.461
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.593,
+          -0.187,
+          -0.046
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "OE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.485,
+          -1.161,
+          -0.753
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "OE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -3.811,
+          0.269,
+          0.287
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.737,
+          -1.345,
+          0.737
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.237,
+          1.834,
+          -1.125
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.421,
+          2.427,
+          0.197
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.098,
+          0.58,
+          1.54
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.117,
+          -0.187,
+          -1.152
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.113,
+          -1.231,
+          0.289
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.357,
+          0.504,
+          1.551
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.36,
+          1.548,
+          0.109
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -4.571,
+          -0.215,
+          -0.062
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.53,
+          -1.809,
+          0.435
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "CD",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "OE1",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "OE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OE2",
+        "atom_2": "HE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "E",
+    "component_charge": 0,
+    "component_formula": "C5H9NO4",
+    "component_id": "GLU",
+    "component_mass_da": 147.129,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -3.5,
+    "ideal_coordinate_source": "Corina",
+    "modified_date": "2024-09-27",
+    "name": "Glutamic Acid",
+    "neutral_free_formula": "C5H9NO4",
+    "neutral_free_mass_da": 147.129,
+    "repeat_formula": "C5H7NO3",
+    "repeat_mass_da": 129.114
+  },
+  "F": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.317,
+          0.962,
+          1.014
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          -0.02,
+          0.426,
+          1.3
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.109,
+          0.047,
+          2.756
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.879,
+          -0.317,
+          3.346
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.27,
+          -0.809,
+          0.434
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.181,
+          -0.43,
+          -1.02
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.031,
+          -0.498,
+          -1.68
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.314,
+          -0.018,
+          -1.698
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.112,
+          -0.15,
+          -3.015
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.231,
+          0.333,
+          -3.032
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CZ",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.018,
+          0.265,
+          -3.691
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.286,
+          0.113,
+          3.396
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.975,
+          0.23,
+          1.235
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.365,
+          1.104,
+          0.017
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.77,
+          1.184,
+          1.076
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.48,
+          -1.568,
+          0.659
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.262,
+          -1.207,
+          0.646
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.915,
+          -0.824,
+          -1.152
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.262,
+          0.034,
+          -1.183
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.06,
+          -0.203,
+          -3.53
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.116,
+          0.659,
+          -3.56
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HZ",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.045,
+          0.538,
+          -4.734
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.343,
+          -0.13,
+          4.33
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CG",
+        "atom_2": "CD1",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CG",
+        "atom_2": "CD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CD1",
+        "atom_2": "CE1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD1",
+        "atom_2": "HD1",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CD2",
+        "atom_2": "CE2",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD2",
+        "atom_2": "HD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CE1",
+        "atom_2": "CZ",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE1",
+        "atom_2": "HE1",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CE2",
+        "atom_2": "CZ",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE2",
+        "atom_2": "HE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CZ",
+        "atom_2": "HZ",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "F",
+    "component_charge": 0,
+    "component_formula": "C9H11NO2",
+    "component_id": "PHE",
+    "component_mass_da": 165.189,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": 2.8,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2024-09-27",
+    "name": "Phenylalanine",
+    "neutral_free_formula": "C9H11NO2",
+    "neutral_free_mass_da": 165.189,
+    "repeat_formula": "C9H9NO",
+    "repeat_mass_da": 147.174
+  },
+  "G": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.931,
+          0.09,
+          -0.034
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.761,
+          -0.799,
+          -0.008
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.498,
+          0.029,
+          -0.005
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.429,
+          1.235,
+          -0.023
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.697,
+          -0.574,
+          0.018
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.91,
+          0.738,
+          0.738
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.788,
+          -0.442,
+          -0.037
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.772,
+          -1.44,
+          -0.889
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.793,
+          -1.415,
+          0.891
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.477,
+          -0.002,
+          0.019
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "G",
+    "component_charge": 0,
+    "component_formula": "C2H5NO2",
+    "component_id": "GLY",
+    "component_mass_da": 75.067,
+    "component_type": "PEPTIDE LINKING",
+    "hydropathy": -0.4,
+    "ideal_coordinate_source": "Corina",
+    "modified_date": "2024-09-27",
+    "name": "Glycine",
+    "neutral_free_formula": "C2H5NO2",
+    "neutral_free_mass_da": 75.067,
+    "repeat_formula": "C2H3NO",
+    "repeat_mass_da": 57.052
+  },
+  "H": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.04,
+          -1.21,
+          0.053
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          1.172,
+          -1.709,
+          0.652
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.083,
+          -3.207,
+          0.905
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.04,
+          -3.77,
+          1.222
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.484,
+          -0.975,
+          1.962
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.94,
+          -1.06,
+          2.353
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "N",
+        "formal_charge": 1,
+        "leaving": false,
+        "name": "ND1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.38,
+          -2.075,
+          3.129
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.96,
+          -0.251,
+          2.046
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          4.693,
+          -1.908,
+          3.317
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "NE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          5.058,
+          -0.801,
+          2.662
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.247,
+          -3.882,
+          0.744
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.102,
+          -1.155,
+          -0.95
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.715,
+          -0.741,
+          0.634
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.965,
+          -1.558,
+          -0.089
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.215,
+          0.087,
+          1.879
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.859,
+          -1.368,
+          2.775
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.828,
+          -2.838,
+          3.511
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          4.108,
+          0.647,
+          1.479
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          5.34,
+          -2.55,
+          3.892
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          6.002,
+          -0.428,
+          2.627
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.188,
+          -4.848,
+          0.901
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CG",
+        "atom_2": "ND1",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CG",
+        "atom_2": "CD2",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "ND1",
+        "atom_2": "CE1",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "ND1",
+        "atom_2": "HD1",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CD2",
+        "atom_2": "NE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD2",
+        "atom_2": "HD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CE1",
+        "atom_2": "NE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE1",
+        "atom_2": "HE1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NE2",
+        "atom_2": "HE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "H",
+    "component_charge": 1,
+    "component_formula": "C6H10N3O2",
+    "component_id": "HIS",
+    "component_mass_da": 156.162,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -3.2,
+    "ideal_coordinate_source": "OpenEye/OEToolkits V1.4.2",
+    "modified_date": "2023-11-03",
+    "name": "Histidine",
+    "neutral_free_formula": "C6H9N3O2",
+    "neutral_free_mass_da": 155.154,
+    "repeat_formula": "C6H7N3O",
+    "repeat_mass_da": 137.139
+  },
+  "I": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.944,
+          0.335,
+          -0.343
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          -0.487,
+          0.519,
+          -0.369
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.066,
+          -0.032,
+          -1.657
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.484,
+          -0.958,
+          -2.203
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "S",
+        "xyz_angstrom": [
+          0.14,
+          -0.219,
+          0.814
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.421,
+          0.341,
+          2.122
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.658,
+          -0.027,
+          0.788
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.206,
+          -0.397,
+          3.305
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.171,
+          0.504,
+          -2.197
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.112,
+          -0.656,
+          -0.41
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.256,
+          0.622,
+          0.572
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.253,
+          1.582,
+          -0.299
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.092,
+          -1.281,
+          0.744
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG12",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.502,
+          0.204,
+          2.141
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG13",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.188,
+          1.403,
+          2.192
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG21",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.891,
+          1.034,
+          0.857
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG22",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.105,
+          -0.554,
+          1.631
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG23",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.059,
+          -0.427,
+          -0.143
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD11",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.193,
+          0.001,
+          4.237
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD12",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.026,
+          -1.46,
+          3.235
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD13",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.287,
+          -0.261,
+          3.286
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.527,
+          0.15,
+          -3.024
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG1",
+        "atom_2": "CD1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG1",
+        "atom_2": "HG12",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG1",
+        "atom_2": "HG13",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG2",
+        "atom_2": "HG21",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG2",
+        "atom_2": "HG22",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG2",
+        "atom_2": "HG23",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD1",
+        "atom_2": "HD11",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD1",
+        "atom_2": "HD12",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD1",
+        "atom_2": "HD13",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "I",
+    "component_charge": 0,
+    "component_formula": "C6H13NO2",
+    "component_id": "ILE",
+    "component_mass_da": 131.173,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": 4.5,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2023-11-03",
+    "name": "Isoleucine",
+    "neutral_free_formula": "C6H13NO2",
+    "neutral_free_mass_da": 131.173,
+    "repeat_formula": "C6H11NO",
+    "repeat_mass_da": 113.158
+  },
+  "K": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.422,
+          1.796,
+          0.198
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          1.394,
+          0.355,
+          0.484
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.657,
+          -0.284,
+          -0.032
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.316,
+          0.275,
+          -0.876
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.184,
+          -0.278,
+          -0.206
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.102,
+          0.282,
+          0.407
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.313,
+          -0.351,
+          -0.283
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CE",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -3.598,
+          0.208,
+          0.329
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 1,
+        "leaving": false,
+        "name": "NZ",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -4.761,
+          -0.4,
+          -0.332
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.05,
+          -1.476,
+          0.446
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.489,
+          1.891,
+          -0.804
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.521,
+          2.162,
+          0.464
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.322,
+          0.2,
+          1.56
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.21,
+          -0.047,
+          -1.27
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.211,
+          -1.359,
+          -0.068
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.128,
+          0.05,
+          1.471
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.13,
+          1.363,
+          0.269
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.287,
+          -0.12,
+          -1.348
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.285,
+          -1.432,
+          -0.145
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -3.625,
+          -0.023,
+          1.394
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -3.626,
+          1.289,
+          0.192
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HZ1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -4.736,
+          -0.185,
+          -1.318
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HZ2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -4.735,
+          -1.4,
+          -0.205
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HZ3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -5.609,
+          -0.031,
+          0.071
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.861,
+          -1.886,
+          0.115
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "CD",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "CE",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "HD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "HD3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE",
+        "atom_2": "NZ",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE",
+        "atom_2": "HE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE",
+        "atom_2": "HE3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NZ",
+        "atom_2": "HZ1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NZ",
+        "atom_2": "HZ2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NZ",
+        "atom_2": "HZ3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "K",
+    "component_charge": 1,
+    "component_formula": "C6H15N2O2",
+    "component_id": "LYS",
+    "component_mass_da": 147.195,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -3.9,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2024-09-27",
+    "name": "Lysine",
+    "neutral_free_formula": "C6H14N2O2",
+    "neutral_free_mass_da": 146.187,
+    "repeat_formula": "C6H12N2O",
+    "repeat_mass_da": 128.172
+  },
+  "L": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.661,
+          0.627,
+          -0.406
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          -0.205,
+          0.441,
+          -0.467
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.18,
+          -0.055,
+          -1.836
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.591,
+          -0.731,
+          -2.474
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.221,
+          -0.583,
+          0.585
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.17,
+          -0.079,
+          1.976
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.256,
+          -1.104,
+          3.029
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.526,
+          1.254,
+          2.25
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.382,
+          0.254,
+          -2.348
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.077,
+          -0.272,
+          -0.592
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.884,
+          0.858,
+          0.55
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.291,
+          1.391,
+          -0.271
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.301,
+          -0.722,
+          0.54
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.275,
+          -1.534,
+          0.39
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.25,
+          0.058,
+          2.021
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD11",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.022,
+          -0.745,
+          4.019
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD12",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.24,
+          -2.055,
+          2.833
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD13",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.336,
+          -1.243,
+          2.984
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD21",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.606,
+          1.115,
+          2.205
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD22",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.222,
+          1.984,
+          1.5
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD23",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.247,
+          1.613,
+          3.241
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.63,
+          -0.064,
+          -3.226
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "CD1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "CD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD1",
+        "atom_2": "HD11",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD1",
+        "atom_2": "HD12",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD1",
+        "atom_2": "HD13",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD2",
+        "atom_2": "HD21",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD2",
+        "atom_2": "HD22",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD2",
+        "atom_2": "HD23",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "L",
+    "component_charge": 0,
+    "component_formula": "C6H13NO2",
+    "component_id": "LEU",
+    "component_mass_da": 131.173,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": 3.8,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2024-09-27",
+    "name": "Leucine",
+    "neutral_free_formula": "C6H13NO2",
+    "neutral_free_mass_da": 131.173,
+    "repeat_formula": "C6H11NO",
+    "repeat_mass_da": 113.158
+  },
+  "M": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.816,
+          0.142,
+          -1.166
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          -0.392,
+          0.499,
+          -1.214
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.206,
+          0.002,
+          -2.504
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.236,
+          -0.989,
+          -3.033
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.334,
+          -0.145,
+          -0.032
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.273,
+          0.359,
+          1.277
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "S",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "SD",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.589,
+          -0.405,
+          2.678
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CE",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.314,
+          0.353,
+          4.056
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.232,
+          0.661,
+          -3.066
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.865,
+          -0.864,
+          -1.22
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.149,
+          0.399,
+          -0.248
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.287,
+          1.582,
+          -1.158
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.391,
+          0.119,
+          -0.068
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.229,
+          -1.229,
+          -0.088
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.33,
+          0.094,
+          1.313
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.168,
+          1.442,
+          1.333
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.09,
+          -0.01,
+          5.0
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.207,
+          1.436,
+          4.008
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.369,
+          0.088,
+          3.988
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.616,
+          0.342,
+          -3.894
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "SD",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "SD",
+        "atom_2": "CE",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE",
+        "atom_2": "HE1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE",
+        "atom_2": "HE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE",
+        "atom_2": "HE3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "M",
+    "component_charge": 0,
+    "component_formula": "C5H11NO2S",
+    "component_id": "MET",
+    "component_mass_da": 149.211,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": 1.9,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2024-09-27",
+    "name": "Methionine",
+    "neutral_free_formula": "C5H11NO2S",
+    "neutral_free_mass_da": 149.211,
+    "repeat_formula": "C5H9NOS",
+    "repeat_mass_da": 131.196
+  },
+  "N": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.293,
+          1.686,
+          0.094
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          -0.448,
+          0.292,
+          -0.34
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.846,
+          -0.179,
+          -0.031
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.51,
+          0.402,
+          0.794
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.562,
+          -0.588,
+          0.401
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.96,
+          -0.197,
+          -0.002
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "OD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.132,
+          0.697,
+          -0.804
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "ND2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.019,
+          -0.841,
+          0.527
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.353,
+          -1.243,
+          -0.673
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.904,
+          2.297,
+          -0.427
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.453,
+          1.776,
+          1.086
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.27,
+          0.223,
+          -1.413
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.442,
+          -0.451,
+          1.476
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.389,
+          -1.633,
+          0.146
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD21",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.881,
+          -1.556,
+          1.168
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD22",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.919,
+          -0.59,
+          0.268
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -3.254,
+          -1.508,
+          -0.441
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "OD1",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "ND2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "ND2",
+        "atom_2": "HD21",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "ND2",
+        "atom_2": "HD22",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "N",
+    "component_charge": 0,
+    "component_formula": "C4H8N2O3",
+    "component_id": "ASN",
+    "component_mass_da": 132.118,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -3.5,
+    "ideal_coordinate_source": "Corina",
+    "modified_date": "2024-09-27",
+    "name": "Asparagine",
+    "neutral_free_formula": "C4H8N2O3",
+    "neutral_free_mass_da": 132.118,
+    "repeat_formula": "C4H6N2O2",
+    "repeat_mass_da": 114.103
+  },
+  "P": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.816,
+          1.108,
+          0.254
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          0.001,
+          -0.107,
+          0.509
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.408,
+          0.091,
+          0.005
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.65,
+          0.98,
+          -0.777
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.703,
+          -1.227,
+          -0.286
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.163,
+          -0.753,
+          -0.439
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.218,
+          0.614,
+          0.276
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.391,
+          -0.721,
+          0.424
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.707,
+          1.708,
+          1.057
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.009,
+          -0.343,
+          1.573
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.24,
+          -1.345,
+          -1.266
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.666,
+          -2.165,
+          0.267
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.416,
+          -0.638,
+          -1.493
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.843,
+          -1.458,
+          0.04
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.872,
+          1.3,
+          -0.263
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.559,
+          0.492,
+          1.304
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.293,
+          -0.594,
+          0.101
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CD",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "CD",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "HD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "HD3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "P",
+    "component_charge": 0,
+    "component_formula": "C5H9NO2",
+    "component_id": "PRO",
+    "component_mass_da": 115.13,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -1.6,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2024-09-27",
+    "name": "Proline",
+    "neutral_free_formula": "C5H9NO2",
+    "neutral_free_mass_da": 115.13,
+    "repeat_formula": "C5H7NO",
+    "repeat_mass_da": 97.115
+  },
+  "Q": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.858,
+          -0.148,
+          1.125
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          0.517,
+          0.451,
+          1.112
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.236,
+          0.022,
+          2.344
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.005,
+          -1.049,
+          2.851
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.236,
+          -0.013,
+          -0.135
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.529,
+          0.421,
+          -1.385
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.213,
+          -0.036,
+          -2.614
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "OE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.252,
+          -0.65,
+          -2.5
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "NE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.277,
+          0.236,
+          -3.839
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.165,
+          0.831,
+          2.878
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.729,
+          -1.148,
+          1.137
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.286,
+          0.078,
+          0.24
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.605,
+          1.537,
+          1.099
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.324,
+          -1.1,
+          -0.122
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.231,
+          0.431,
+          -0.144
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.617,
+          1.508,
+          -1.398
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.524,
+          -0.023,
+          -1.375
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE21",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.2,
+          -0.058,
+          -4.63
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE22",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.109,
+          0.727,
+          -3.93
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.649,
+          0.556,
+          3.669
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "CD",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "OE1",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "NE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NE2",
+        "atom_2": "HE21",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NE2",
+        "atom_2": "HE22",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "Q",
+    "component_charge": 0,
+    "component_formula": "C5H10N2O3",
+    "component_id": "GLN",
+    "component_mass_da": 146.144,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -3.5,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2024-09-27",
+    "name": "Glutamine",
+    "neutral_free_formula": "C5H10N2O3",
+    "neutral_free_mass_da": 146.144,
+    "repeat_formula": "C5H8N2O2",
+    "repeat_mass_da": 128.129
+  },
+  "R": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.469,
+          1.11,
+          -0.993
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          0.004,
+          2.294,
+          -1.708
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.907,
+          2.521,
+          -2.901
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.827,
+          1.789,
+          -3.242
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.475,
+          2.15,
+          -2.127
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.745,
+          1.017,
+          -3.13
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.21,
+          0.954,
+          -3.557
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "NE",
+        "stereo": "N",
+        "xyz_angstrom": [
+          4.071,
+          0.726,
+          -2.421
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CZ",
+        "stereo": "N",
+        "xyz_angstrom": [
+          5.469,
+          0.624,
+          -2.528
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "NH1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          6.259,
+          0.404,
+          -1.405
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 1,
+        "leaving": false,
+        "name": "NH2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          6.078,
+          0.744,
+          -3.773
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.588,
+          3.659,
+          -3.574
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.058,
+          0.903,
+          -0.109
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.024,
+          0.452,
+          -1.494
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.103,
+          3.152,
+          -1.034
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.086,
+          1.988,
+          -1.23
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.814,
+          3.099,
+          -2.563
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.136,
+          1.17,
+          -4.029
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.447,
+          0.054,
+          -2.698
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.348,
+          0.133,
+          -4.269
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.505,
+          1.88,
+          -4.062
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE",
+        "stereo": "N",
+        "xyz_angstrom": [
+          3.674,
+          0.627,
+          -1.479
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HH11",
+        "stereo": "N",
+        "xyz_angstrom": [
+          7.271,
+          0.331,
+          -1.484
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HH12",
+        "stereo": "N",
+        "xyz_angstrom": [
+          5.858,
+          0.307,
+          -0.476
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HH21",
+        "stereo": "N",
+        "xyz_angstrom": [
+          5.53,
+          0.906,
+          -4.614
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HH22",
+        "stereo": "N",
+        "xyz_angstrom": [
+          7.088,
+          0.675,
+          -3.874
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.149,
+          3.855,
+          -4.355
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "CD",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG",
+        "atom_2": "HG3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "NE",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "HD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD",
+        "atom_2": "HD3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NE",
+        "atom_2": "CZ",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NE",
+        "atom_2": "HE",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CZ",
+        "atom_2": "NH1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CZ",
+        "atom_2": "NH2",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NH1",
+        "atom_2": "HH11",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NH1",
+        "atom_2": "HH12",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NH2",
+        "atom_2": "HH21",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NH2",
+        "atom_2": "HH22",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "R",
+    "component_charge": 1,
+    "component_formula": "C6H15N4O2",
+    "component_id": "ARG",
+    "component_mass_da": 175.209,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -4.5,
+    "ideal_coordinate_source": "OpenEye/OEToolkits V1.4.2",
+    "modified_date": "2024-09-27",
+    "name": "Arginine",
+    "neutral_free_formula": "C6H14N4O2",
+    "neutral_free_mass_da": 174.201,
+    "repeat_formula": "C6H12N4O",
+    "repeat_mass_da": 156.186
+  },
+  "S": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.525,
+          0.493,
+          -0.608
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          0.1,
+          0.469,
+          -0.252
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.053,
+          0.004,
+          1.173
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.751,
+          -0.76,
+          1.649
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.642,
+          -0.489,
+          -1.184
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "OG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.496,
+          -0.049,
+          -2.535
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.084,
+          0.44,
+          1.913
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.867,
+          -0.449,
+          -0.499
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.574,
+          0.707,
+          -1.593
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.316,
+          1.471,
+          -0.354
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.225,
+          -1.491,
+          -1.081
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.699,
+          -0.507,
+          -0.92
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.978,
+          -0.679,
+          -3.088
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.183,
+          0.142,
+          2.828
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "OG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OG",
+        "atom_2": "HG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "S",
+    "component_charge": 0,
+    "component_formula": "C3H7NO3",
+    "component_id": "SER",
+    "component_mass_da": 105.093,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -0.8,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2024-09-27",
+    "name": "Serine",
+    "neutral_free_formula": "C3H7NO3",
+    "neutral_free_mass_da": 105.093,
+    "repeat_formula": "C3H5NO2",
+    "repeat_mass_da": 87.078
+  },
+  "T": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.543,
+          -0.702,
+          0.43
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          0.122,
+          -0.706,
+          0.056
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.038,
+          -0.09,
+          -1.309
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.732,
+          0.761,
+          -1.683
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "R",
+        "xyz_angstrom": [
+          -0.675,
+          0.104,
+          1.079
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "OG1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.193,
+          1.448,
+          1.103
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.511,
+          -0.521,
+          2.466
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.039,
+          -0.488,
+          -2.11
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.839,
+          0.261,
+          0.434
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.593,
+          -1.025,
+          1.385
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.245,
+          -1.732,
+          0.038
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.729,
+          0.101,
+          0.802
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.74,
+          1.406,
+          1.352
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG21",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.08,
+          0.056,
+          3.194
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG22",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.879,
+          -1.547,
+          2.448
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG23",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.542,
+          -0.518,
+          2.743
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.143,
+          -0.092,
+          -2.986
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "OG1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OG1",
+        "atom_2": "HG1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG2",
+        "atom_2": "HG21",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG2",
+        "atom_2": "HG22",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG2",
+        "atom_2": "HG23",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "T",
+    "component_charge": 0,
+    "component_formula": "C4H9NO3",
+    "component_id": "THR",
+    "component_mass_da": 119.119,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -0.7,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2023-11-03",
+    "name": "Threonine",
+    "neutral_free_formula": "C4H9NO3",
+    "neutral_free_mass_da": 119.119,
+    "repeat_formula": "C4H7NO2",
+    "repeat_mass_da": 101.104
+  },
+  "V": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.564,
+          -0.642,
+          0.454
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          0.145,
+          -0.698,
+          0.079
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.037,
+          -0.093,
+          -1.288
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.703,
+          0.784,
+          -1.664
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.682,
+          0.086,
+          1.098
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.497,
+          -0.528,
+          2.487
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.218,
+          1.543,
+          1.119
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.022,
+          -0.529,
+          -2.089
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.825,
+          0.332,
+          0.455
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.624,
+          -0.959,
+          1.41
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.186,
+          -1.736,
+          0.064
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.736,
+          0.044,
+          0.82
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG11",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.087,
+          0.031,
+          3.214
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG12",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.828,
+          -1.566,
+          2.472
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG13",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.555,
+          -0.486,
+          2.765
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG21",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.835,
+          1.585,
+          1.397
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG22",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.35,
+          1.981,
+          0.13
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HG23",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.808,
+          2.103,
+          1.845
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.139,
+          -0.14,
+          -2.967
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG1",
+        "atom_2": "HG11",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG1",
+        "atom_2": "HG12",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG1",
+        "atom_2": "HG13",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG2",
+        "atom_2": "HG21",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG2",
+        "atom_2": "HG22",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CG2",
+        "atom_2": "HG23",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "V",
+    "component_charge": 0,
+    "component_formula": "C5H11NO2",
+    "component_id": "VAL",
+    "component_mass_da": 117.146,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": 4.2,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2023-11-03",
+    "name": "Valine",
+    "neutral_free_formula": "C5H11NO2",
+    "neutral_free_mass_da": 117.146,
+    "repeat_formula": "C5H9NO",
+    "repeat_mass_da": 99.131
+  },
+  "W": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.278,
+          1.121,
+          2.059
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          -0.008,
+          0.417,
+          1.97
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.49,
+          0.076,
+          3.357
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.308,
+          -0.13,
+          4.24
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.168,
+          -0.868,
+          1.161
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.65,
+          -0.526,
+          -0.225
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.928,
+          -0.418,
+          -0.622
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.186,
+          -0.256,
+          -1.396
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "NE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.978,
+          -0.095,
+          -1.951
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.701,
+          0.014,
+          -2.454
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CE3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.564,
+          -0.21,
+          -1.615
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CZ2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.19,
+          0.314,
+          -3.712
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CZ3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.044,
+          0.086,
+          -2.859
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CH2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.173,
+          0.348,
+          -3.907
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.806,
+          0.001,
+          3.61
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.921,
+          0.493,
+          2.518
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.611,
+          1.237,
+          1.113
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.74,
+          1.058,
+          1.479
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.9,
+          -1.509,
+          1.652
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.786,
+          -1.39,
+          1.095
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.789,
+          -0.564,
+          0.012
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.791,
+          0.036,
+          -2.462
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.248,
+          -0.413,
+          -0.804
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HZ2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.86,
+          0.521,
+          -4.534
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HZ3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -3.11,
+          0.116,
+          -3.029
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HH2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.567,
+          0.582,
+          -4.885
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.115,
+          -0.217,
+          4.5
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CG",
+        "atom_2": "CD1",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CG",
+        "atom_2": "CD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CD1",
+        "atom_2": "NE1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD1",
+        "atom_2": "HD1",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CD2",
+        "atom_2": "CE2",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CD2",
+        "atom_2": "CE3",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "NE1",
+        "atom_2": "CE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "NE1",
+        "atom_2": "HE1",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CE2",
+        "atom_2": "CZ2",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CE3",
+        "atom_2": "CZ3",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE3",
+        "atom_2": "HE3",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CZ2",
+        "atom_2": "CH2",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CZ2",
+        "atom_2": "HZ2",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CZ3",
+        "atom_2": "CH2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CZ3",
+        "atom_2": "HZ3",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CH2",
+        "atom_2": "HH2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "W",
+    "component_charge": 0,
+    "component_formula": "C11H12N2O2",
+    "component_id": "TRP",
+    "component_mass_da": 204.225,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -0.9,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2023-11-03",
+    "name": "Tryptophan",
+    "neutral_free_formula": "C11H12N2O2",
+    "neutral_free_mass_da": 204.225,
+    "repeat_formula": "C11H10N2O",
+    "repeat_mass_da": 186.21
+  },
+  "Y": {
+    "atoms": [
+      {
+        "aromatic": false,
+        "element": "N",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "N",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.32,
+          0.952,
+          1.428
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CA",
+        "stereo": "S",
+        "xyz_angstrom": [
+          -0.018,
+          0.429,
+          1.734
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "C",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.103,
+          0.094,
+          3.201
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "O",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.886,
+          -0.254,
+          3.799
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CB",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.274,
+          -0.831,
+          0.907
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CG",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.189,
+          -0.496,
+          -0.559
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.022,
+          -0.589,
+          -1.219
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.324,
+          -0.102,
+          -1.244
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.103,
+          -0.282,
+          -2.563
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.247,
+          0.21,
+          -2.587
+        ]
+      },
+      {
+        "aromatic": true,
+        "element": "C",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "CZ",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.032,
+          0.118,
+          -3.252
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "OH",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.044,
+          0.42,
+          -4.574
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "O",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "OXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.279,
+          0.184,
+          3.842
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "H",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.977,
+          0.225,
+          1.669
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "H2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.365,
+          1.063,
+          0.426
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HA",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.767,
+          1.183,
+          1.489
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          0.473,
+          -1.585,
+          1.152
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HB3",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.268,
+          -1.219,
+          1.134
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          1.905,
+          -0.902,
+          -0.683
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HD2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.269,
+          -0.031,
+          -0.727
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE1",
+        "stereo": "N",
+        "xyz_angstrom": [
+          2.049,
+          -0.354,
+          -3.078
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HE2",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -2.132,
+          0.523,
+          -3.121
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": false,
+        "name": "HH",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -0.123,
+          -0.399,
+          -5.059
+        ]
+      },
+      {
+        "aromatic": false,
+        "element": "H",
+        "formal_charge": 0,
+        "leaving": true,
+        "name": "HXT",
+        "stereo": "N",
+        "xyz_angstrom": [
+          -1.333,
+          -0.03,
+          4.784
+        ]
+      }
+    ],
+    "bonds": [
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "CA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "N",
+        "atom_2": "H2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "C",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "CB",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CA",
+        "atom_2": "HA",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "O",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "C",
+        "atom_2": "OXT",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "CG",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CB",
+        "atom_2": "HB3",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CG",
+        "atom_2": "CD1",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CG",
+        "atom_2": "CD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CD1",
+        "atom_2": "CE1",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD1",
+        "atom_2": "HD1",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CD2",
+        "atom_2": "CE2",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CD2",
+        "atom_2": "HD2",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CE1",
+        "atom_2": "CZ",
+        "order": "DOUB"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE1",
+        "atom_2": "HE1",
+        "order": "SING"
+      },
+      {
+        "aromatic": true,
+        "atom_1": "CE2",
+        "atom_2": "CZ",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CE2",
+        "atom_2": "HE2",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "CZ",
+        "atom_2": "OH",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OH",
+        "atom_2": "HH",
+        "order": "SING"
+      },
+      {
+        "aromatic": false,
+        "atom_1": "OXT",
+        "atom_2": "HXT",
+        "order": "SING"
+      }
+    ],
+    "code": "Y",
+    "component_charge": 0,
+    "component_formula": "C9H11NO3",
+    "component_id": "TYR",
+    "component_mass_da": 181.189,
+    "component_type": "L-PEPTIDE LINKING",
+    "hydropathy": -1.3,
+    "ideal_coordinate_source": "?",
+    "modified_date": "2024-09-27",
+    "name": "Tyrosine",
+    "neutral_free_formula": "C9H11NO3",
+    "neutral_free_mass_da": 181.189,
+    "repeat_formula": "C9H9NO2",
+    "repeat_mass_da": 163.174
+  }
+}

@@ -2,6 +2,7 @@ import { useResource } from "../api";
 import { apiRoutes } from "../api.generated";
 import type { AlgorithmView, EntrySource } from "../api.generated";
 import { Library } from "./Library";
+import { MolecularPreview } from "./MolecularPreview";
 import { Help, ModalAction } from "./primitives";
 import type { Navigate } from "./primitives";
 
@@ -94,6 +95,7 @@ export function Composer({
               onChange={(event) => setDraft({ ...draft, sequence: event.target.value })}
             />
           </label>
+          <MolecularPreview sequence={draft.sequence} />
         </main>
       </div>
     </div>

@@ -150,10 +150,26 @@ def spawn(name: str, command: list[str], cwd: Path) -> dict:
             stdin=subprocess.DEVNULL,
             start_new_session=True,
         )
-    record = identity(process.pid)
-    if record is None:
-        raise RuntimeError(f"{name} exited immediately; inspect .local/dev/{name}.log")
-    return record
+    deadline = time.monotonic() + 1
+    while process.poll() is None:
+        record = identity(process.pid)
+        # Linux can briefly expose an empty /proc cmdline for a just-started child.
+        if record and record["command"][0]:
+            return record
+        if time.monotonic() >= deadline:
+            # This direct child is still owned by Popen and has no registered identity.
+            process.kill()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError(
+                    f"Could not reap {name} after process identity timed out"
+                ) from error
+            raise RuntimeError(
+                f"{name} did not publish its process identity; inspect .local/dev/{name}.log"
+            )
+        time.sleep(0.01)
+    raise RuntimeError(f"{name} exited immediately; inspect .local/dev/{name}.log")
 
 
 def stop_record(name: str, record: dict) -> None:

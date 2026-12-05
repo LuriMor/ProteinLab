@@ -31,6 +31,37 @@ export type ArtifactView = {
   "size_bytes": number;
 };
 
+export type Category = "general" | "gly" | "ileval" | "prepro" | "cispro" | "transpro";
+
+export type ChemistryAtomView = {
+  "name": string;
+  "element": string;
+  "formal_charge": number;
+  "aromatic": boolean;
+  "leaving": boolean;
+  "stereo": string;
+  "xyz_angstrom": Array<number>;
+};
+
+export type ChemistryBondView = {
+  "atom_1": string;
+  "atom_2": string;
+  "order": string;
+  "aromatic": boolean;
+};
+
+export type ChemistryCatalogueView = {
+  "chemistry_version": string;
+  "coordinate_unit"?: "angstrom";
+  "mass_unit"?: "Da";
+  "hydropathy_scale": string;
+  "protonation_policy": string;
+  "unavailable_properties": Array<string>;
+  "residues": Array<ResidueChemistryView>;
+};
+
+export type ContourRegion = "favored" | "allowed" | "outlier";
+
 export type EntryCreate = {
   "title": string;
   "sequence": string;
@@ -58,6 +89,13 @@ export type EntryView = {
   "updated_at": string;
 };
 
+export type Envelope_ChemistryCatalogueView_ = {
+  "success": boolean;
+  "message": string;
+  "data": (ChemistryCatalogueView | null);
+  "error": (ErrorDetail | null);
+};
+
 export type Envelope_EntryView_ = {
   "success": boolean;
   "message": string;
@@ -69,6 +107,13 @@ export type Envelope_NoneType_ = {
   "success": boolean;
   "message": string;
   "data": null;
+  "error": (ErrorDetail | null);
+};
+
+export type Envelope_PreviewView_ = {
+  "success": boolean;
+  "message": string;
+  "data": (PreviewView | null);
   "error": (ErrorDetail | null);
 };
 
@@ -117,6 +162,19 @@ export type ExecutionBudget = {
   "max_wall_ms": number;
 };
 
+export type GeometryReportView = {
+  "bond_count": number;
+  "angle_count": number;
+  "peptide_plane_count": number;
+  "carbonyl_orientation_errors": number;
+  "chiral_centers_checked": number;
+  "opposite_chirality": number;
+  "max_bond_length_error_angstrom": number;
+  "max_bond_angle_error_deg": number;
+  "max_peptide_plane_error_angstrom": number;
+  "valid": boolean;
+};
+
 export type JsonValue = unknown;
 
 export type Metric = {
@@ -138,6 +196,41 @@ export type Objective = {
 };
 };
 
+export type PreviewRequest = {
+  "sequence": string;
+};
+
+export type PreviewResidueView = {
+  "index": number;
+  "number": number;
+  "chain_id": string;
+  "code": string;
+  "component_id": string;
+  "phi_deg": (number | null);
+  "psi_deg": (number | null);
+  "omega_deg": (number | null);
+  "ramachandran": (RamachandranView | null);
+};
+
+export type PreviewView = {
+  "sequence": string;
+  "kind": "initial";
+  "representation": "backbone";
+  "format": "pdb";
+  "pdb": string;
+  "residues": Array<PreviewResidueView>;
+  "chemistry_version": string;
+  "geometry_version": string;
+  "ramachandran_version": string;
+  "validation": GeometryReportView;
+};
+
+export type RamachandranView = {
+  "category": Category;
+  "contour": number;
+  "region": ContourRegion;
+};
+
 export type Representation = "backbone" | "coarse_grained" | "all_atom";
 
 export type RequestedRun = {
@@ -149,6 +242,26 @@ export type RequestedRun = {
   "seed"?: (number | null);
   "budget"?: (ExecutionBudget | null);
   "representation"?: (Representation | null);
+};
+
+export type ResidueChemistryView = {
+  "code": string;
+  "component_id": string;
+  "name": string;
+  "component_type": string;
+  "component_formula": string;
+  "component_charge": number;
+  "component_mass_da": number;
+  "neutral_free_formula": string;
+  "neutral_free_mass_da": number;
+  "repeat_formula": string;
+  "repeat_mass_da": number;
+  "hydropathy": number;
+  "aromatic": boolean;
+  "modified_date": string;
+  "ideal_coordinate_source": string;
+  "atoms": Array<ChemistryAtomView>;
+  "bonds": Array<ChemistryBondView>;
 };
 
 export type ResultView = {
@@ -232,11 +345,13 @@ export type SubmitRun = {
 
 export const apiRoutes = {
   listAlgorithms: { method: "GET", path: "/api/v1/algorithms" },
+  listResidueChemistry: { method: "GET", path: "/api/v1/chemistry/residues" },
   listEntries: { method: "GET", path: "/api/v1/entries" },
   getEntry: { method: "GET", path: "/api/v1/entries/{entry_id}" },
   updateEntry: { method: "PATCH", path: "/api/v1/entries/{entry_id}" },
   createEntry: { method: "PUT", path: "/api/v1/entries/{entry_id}" },
   listEntryRuns: { method: "GET", path: "/api/v1/entries/{entry_id}/runs" },
+  createPreview: { method: "POST", path: "/api/v1/previews" },
   submitRun: { method: "POST", path: "/api/v1/runs" },
   getRun: { method: "GET", path: "/api/v1/runs/{run_id}" },
   downloadArtifact: { method: "GET", path: "/api/v1/runs/{run_id}/artifacts/{artifact_id}" },

@@ -1,0 +1,32 @@
+ProteinLab Phase 3 bundled scientific references
+
+wwPDB Chemical Component Dictionary (CCD)
+Source: https://www.wwpdb.org/data/ccd and the RCSB individual CIF download service.
+The wwPDB archive data are dedicated under CC0 1.0:
+https://www.wwpdb.org/about/usage-policies
+The CIF archive preserves the original component files. ProteinLab extracts a
+typed reference table, neutral/repeat formula and mass arithmetic, and ideal
+side-chain template centers. These templates are separate from backbone geometry.
+
+Kyte–Doolittle hydropathy
+Source: Kyte and Doolittle, J Mol Biol 157:105–132 (1982), Table 2,
+https://doi.org/10.1016/0022-2836(82)90515-0. Numerical values cross-checked
+against SIB ProtScale: https://web.expasy.org/protscale/pscale/Hphob.Doolittle.html
+
+PeptideBuilder v1.1.0
+Copyright 2018 Tien, Sydykova, Meyer, Wilke. MIT license, bundled alongside.
+Source: https://github.com/mtien/PeptideBuilder/tree/ed5b509dd78ab21fa163ecde6bfbacf10ac3eab0
+Citation: Tien et al., PeerJ 1:e80 (2013), https://doi.org/10.7717/peerj.80.
+ProteinLab extracts the numerical backbone fields into a new table and uses an
+independent implementation of NeRF (Parsons et al., https://doi.org/10.1002/jcc.20237).
+
+Richardson Lab at Duke University, Top8000 Ramachandran contour grids
+Copyright (c) 2016–2026 David C. Richardson, Jane S. Richardson, and contributors.
+CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+Source: https://github.com/rlabduke/reference_data/tree/7b0c33dd2885380f44c49ede639d84d5e87abad9
+Citation: Williams et al., MolProbity: More and better reference data for improved
+all-atom structure validation, Protein Science 27:293–315 (2018),
+https://doi.org/10.1002/pro.3330.
+The ZIP contains unmodified source grids. ProteinLab reconstructs sparse grids
+with zero-valued omitted cells, interpolates periodic contour ranks, and offers
+uniform sampling of favored grid centers. The archived grids are unchanged.

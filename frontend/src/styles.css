@@ -304,8 +304,8 @@ h3 {
 .sequence-field textarea {
   display: block;
   width: 100%;
-  min-height: 14rem;
-  height: clamp(14rem, 44vh, 28rem);
+  min-height: 6rem;
+  height: clamp(6rem, 15vh, 9rem);
   border: 0;
   border-radius: 0.25rem;
   padding: 0.25rem;
@@ -315,6 +315,77 @@ h3 {
   font-size: 1rem;
   line-height: 1.75;
   overflow-wrap: anywhere;
+}
+
+.molecular-preview {
+  position: relative;
+  margin-block: 0.75rem 1rem;
+}
+
+.preview-message,
+.preview-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.5rem;
+  font-size: 0.8125rem;
+}
+
+.preview-toolbar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.preview-toolbar h2 {
+  font-size: 0.875rem;
+}
+
+.preview-selection {
+  flex: 1;
+  text-align: end;
+}
+
+.preview-canvas {
+  position: relative;
+  height: clamp(15rem, 43svh, 27rem);
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: #191919;
+}
+
+.preview-canvas[data-visible="false"] {
+  /* Keep a layout size for Mol* while loading without showing the previous structure. */
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.preview-canvas canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  touch-action: none;
+}
+
+.preview-sequence {
+  position: relative;
+  display: flex;
+  gap: 0.125rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 0.375rem;
+}
+
+.preview-residue {
+  flex: 0 0 2.5rem;
+  font-family: ui-monospace, monospace;
+}
+
+.preview-residue[aria-pressed="true"] {
+  color: #ffc571;
+  background: #36302a;
 }
 
 .help {
