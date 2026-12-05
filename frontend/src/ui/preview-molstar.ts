@@ -1,15 +1,12 @@
 import { OrderedSet, Segmentation } from "molstar/lib/mol-data/int.js";
-import { Bond, StructureElement, StructureProperties, Unit } from "molstar/lib/mol-model/structure.js";
+import { StructureElement, StructureProperties, Unit } from "molstar/lib/mol-model/structure.js";
 import type { Structure } from "molstar/lib/mol-model/structure.js";
 import { PluginConfig } from "molstar/lib/mol-plugin/config.js";
 import { PluginContext } from "molstar/lib/mol-plugin/context.js";
 import { Color } from "molstar/lib/mol-util/color/index.js";
-import { ButtonsType } from "molstar/lib/mol-util/input/input-observer.js";
-import { MarkerAction } from "molstar/lib/mol-util/marker-action.js";
-import type { PreviewResidueView, PreviewView } from "../api.generated";
+import type { PreviewResidueView } from "../api.generated";
 
 const modelNumber = 1;
-const backboneAtoms = new Map([["N", "N"], ["CA", "C"], ["C", "C"], ["O", "O"]]);
 
 function residueKey(model: number, chain: string, number: number, insertion: string) {
   return JSON.stringify([model, chain, number, insertion]);
@@ -24,16 +21,16 @@ export function residueLocationKey(location: StructureElement.Location) {
   );
 }
 
-type ResidueIdentity = Pick<PreviewResidueView, "index" | "number" | "chain_id" | "code" | "component_id">;
+type ResidueIdentity = Pick<PreviewResidueView, "index" | "number" | "chain_id" | "code" | "component_id"> & { insertion_code?: string };
 
 export function mapResidueStructure<R extends ResidueIdentity>(
   structure: Structure,
   source: { sequence: string; residues: readonly R[] },
-  expectedAtoms: (residue: R) => ReadonlyMap<string, string> = () => backboneAtoms,
+  expectedAtoms: (residue: R) => ReadonlyMap<string, string>,
   checkAtom?: (residue: R, name: string, location: StructureElement.Location) => void,
 ) {
   const residues = new Map(source.residues.map((residue) => [
-    residueKey(modelNumber, residue.chain_id, residue.number, ""), residue,
+    residueKey(modelNumber, residue.chain_id, residue.number, residue.insertion_code ?? ""), residue,
   ]));
   if (residues.size !== source.sequence.length || source.residues.length !== residues.size ||
       source.residues.some((residue, index) => residue.index !== index || residue.code !== source.sequence[index])) {
@@ -49,10 +46,10 @@ export function mapResidueStructure<R extends ResidueIdentity>(
       const { start, end } = atoms.move();
       location.element = unit.elements[start];
       const residue = residues.get(residueLocationKey(location));
-      if (!residue || loci.has(residue.index)) throw new Error("PDB does not match residue mapping");
+      if (!residue || loci.has(residue.index)) throw new Error("Structure does not match residue mapping");
       const expected = expectedAtoms(residue);
       if (end - start !== expected.size) {
-        throw new Error("PDB does not match residue atom count");
+        throw new Error("Structure does not match residue atom count");
       }
       const seen = new Set<string>();
       for (let atom = start; atom < end; atom++) {
@@ -69,7 +66,7 @@ export function mapResidueStructure<R extends ResidueIdentity>(
       loci.set(residue.index, StructureElement.Loci(structure, [{ unit, indices }]));
     }
   }
-  if (loci.size !== residues.size) throw new Error("PDB is missing residues");
+  if (loci.size !== residues.size) throw new Error("Structure is missing residues");
   return { residues, loci };
 }
 
@@ -79,6 +76,8 @@ export async function initializePreviewContext(
   onContextLoss: (lost: boolean) => void,
   signal: AbortSignal,
 ) {
+  const canvasColor = getComputedStyle(host).getPropertyValue("--canvas").trim();
+  const background = /^#[\da-f]{6}$/i.test(canvasColor) ? Number.parseInt(canvasColor.slice(1), 16) : 0x171717;
   const plugin = new PluginContext({
     behaviors: [],
     config: [
@@ -90,7 +89,7 @@ export async function initializePreviewContext(
     canvas3d: {
       camera: { mode: "orthographic", helper: { axes: { name: "off", params: {} } } },
       cameraResetDurationMs: 0,
-      renderer: { backgroundColor: Color(0x191919), selectColor: Color(0xffc571), selectStrength: 0.5 },
+      renderer: { backgroundColor: Color(background), selectColor: Color(0xffc571), selectStrength: 0.5 },
       marking: { selectEdgeColor: Color(0xffc571) },
       trackball: { staticMoving: true },
     },
@@ -123,77 +122,3 @@ export async function initializePreviewContext(
     },
   };
 }
-
-export async function createPreviewViewer(
-  host: HTMLDivElement,
-  element: HTMLCanvasElement,
-  onPick: (preview: PreviewView, index: number | null) => void,
-  onContextLoss: (lost: boolean) => void,
-  signal: AbortSignal,
-) {
-  const { plugin, canvas, disconnect } = await initializePreviewContext(host, element, onContextLoss, signal);
-  let active: (ReturnType<typeof mapResidueStructure<PreviewResidueView>> & { preview: PreviewView; structure: Structure }) | undefined;
-  let marked: StructureElement.Loci | undefined;
-  let queue: Promise<void> = Promise.resolve();
-  let disposed = false;
-
-  const click = plugin.behaviors.interaction.click.subscribe(({ current, button }) => {
-    if (!active || button !== ButtonsType.Flag.Primary) return;
-    const { loci } = current;
-    const atoms = Bond.isLoci(loci) && loci.bonds.length ? Bond.toFirstStructureElementLoci(loci) : loci;
-    const location = StructureElement.Loci.is(atoms) && atoms.structure === active.structure
-      ? StructureElement.Loci.getFirstLocation(atoms) : undefined;
-    onPick(active.preview, location ? active.residues.get(residueLocationKey(location))?.index ?? null : null);
-  });
-  return {
-    load(preview: PreviewView, loadSignal: AbortSignal) {
-      // The plugin owns one mutable data tree. Serialize edits and abandon superseded loads.
-      const task = queue.then(async () => {
-        if (disposed || loadSignal.aborted) return;
-        active = undefined;
-        marked = undefined;
-        await plugin.clear();
-        const data = await plugin.builders.data.rawData({ data: preview.pdb, label: "Initial backbone" });
-        const builder = plugin.builders.structure;
-        const trajectory = await builder.parseTrajectory(data, preview.format);
-        if (disposed || loadSignal.aborted) return;
-        const model = await builder.createModel(trajectory);
-        const root = await builder.createStructure(model, { name: "model", params: {} });
-        const structure = root.obj?.data;
-        if (!structure || trajectory.obj?.data.frameCount !== 1) throw new Error("Invalid preview model");
-        const mapping = mapResidueStructure(structure, preview);
-        const representation = await builder.representation.addRepresentation(root, {
-          type: "ball-and-stick",
-          typeParams: { sizeFactor: 0.3, multipleBonds: "off" },
-          color: "element-symbol",
-          colorParams: { carbonColor: { name: "uniform", params: { value: Color(0xbebebe) } } },
-        });
-        if (!representation.obj) throw new Error("Preview representation unavailable");
-        if (disposed || loadSignal.aborted) return;
-        active = { ...mapping, structure, preview };
-        canvas.commit(true);
-        canvas.requestCameraReset({ durationMs: 0 });
-      });
-      queue = task.catch(() => undefined);
-      return task;
-    },
-    select(preview: PreviewView, index: number | null) {
-      if (!active || active.preview !== preview) return;
-      if (marked) canvas.mark({ loci: marked }, MarkerAction.Deselect);
-      marked = index == null ? undefined : active.loci.get(index);
-      if (marked) canvas.mark({ loci: marked }, MarkerAction.Select);
-    },
-    fit() {
-      canvas.requestCameraReset({ durationMs: 0 });
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      click.unsubscribe();
-      disconnect();
-      void queue.then(() => plugin.dispose());
-    },
-  };
-}
-
-export type PreviewViewer = Awaited<ReturnType<typeof createPreviewViewer>>;

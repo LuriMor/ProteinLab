@@ -69,7 +69,7 @@ export function useInitialPreview(draft: string) {
     const controller = new AbortController();
     let current = true;
     const timer = window.setTimeout(() => {
-      const request: PreviewRequest = { sequence };
+      const request: PreviewRequest = { sequence, representation: "heavy_atom" };
       const { method, path } = apiRoutes.createPreview;
       void loadResource<PreviewView>(path, controller, {
         method,

@@ -1,15 +1,16 @@
 import { useEffect, useEffectEvent, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, Ref } from "react";
-import type { RunAnalysisView, RunResidueView } from "../api.generated";
-import type { WorkspaceCamera, WorkspaceColoring, WorkspaceDisplayFacts, WorkspacePick, WorkspaceRepresentation, WorkspaceViewer } from "./workspace-molstar";
+import type { ReferenceComparisonView, ReferenceModelView, RunAnalysisView, RunResidueView } from "../api.generated";
+import type { ReferenceColoring, WorkspaceCamera, WorkspaceColoring, WorkspaceDisplayFacts, WorkspaceModel,
+  WorkspaceLayer, WorkspacePick, WorkspaceRepresentation, WorkspaceResidue, WorkspaceViewer } from "./workspace-molstar";
 import "./RunMolecule.css";
 
-export type { WorkspaceColoring, WorkspaceRepresentation } from "./workspace-molstar";
+export type { ReferenceColoring, WorkspaceColoring, WorkspaceLayer, WorkspaceRepresentation } from "./workspace-molstar";
 export type WorkspaceSelectionMode = "residue" | "range";
 export type RunMoleculeHandle = { fit(): void; clearSelection(): void };
 
 type Point = { x: number; y: number };
-type Selection = { start: number; end: number; awaitingEnd: boolean };
+type Selection = { layer: WorkspaceLayer; start: number; end: number; awaitingEnd: boolean };
 type DetailAnchor = { point?: Point; atomName?: string };
 type SavedView = { artifactId: string; selection: Selection | null; camera?: WorkspaceCamera };
 
@@ -17,7 +18,8 @@ const savedViews = new Map<string, SavedView>();
 const viewCacheLimit = 16;
 const detailVisual = { representation: "ball-and-stick", coloring: "element" } as const;
 
-function useWorkspaceViewer(onPick?: (pick: WorkspacePick | null) => void, onDispose?: (viewer: WorkspaceViewer) => void) {
+export function useWorkspaceViewer(onPick?: (pick: WorkspacePick | null) => void, onDispose?: (viewer: WorkspaceViewer) => void,
+  enabled = true) {
   const host = useRef<HTMLDivElement>(null);
   const element = useRef<HTMLCanvasElement>(null);
   const [viewer, setViewer] = useState<WorkspaceViewer>();
@@ -27,7 +29,7 @@ function useWorkspaceViewer(onPick?: (pick: WorkspacePick | null) => void, onDis
   const handleDispose = useEffectEvent((instance: WorkspaceViewer) => onDispose?.(instance));
 
   useEffect(() => {
-    if (!host.current || !element.current) return;
+    if (!enabled || !host.current || !element.current) return;
     const parent = host.current;
     const target = element.current;
     const controller = new AbortController();
@@ -53,21 +55,21 @@ function useWorkspaceViewer(onPick?: (pick: WorkspacePick | null) => void, onDis
         instance.dispose();
       }
     };
-  }, []);
+  }, [enabled]);
 
   return { host, element, viewer, unavailable: initializationFailed || contextLost };
 }
 
-function BondedResidue({ analysis, residue }: { analysis: RunAnalysisView; residue: RunResidueView }) {
-  const artifactId = analysis.source.structure_artifact_id;
-  const atomLabel = analysis.representation === "heavy_atom" ? "heavy atoms" : "backbone atoms";
+function BondedResidue({ source, residue, artifactId, atomLabel }: {
+  source: WorkspaceModel; residue: WorkspaceResidue; artifactId: string; atomLabel: string;
+}) {
   const { host, element, viewer, unavailable } = useWorkspaceViewer();
   const [model, setModel] = useState<{ index: number; artifactId: string; ready: boolean }>();
   const current = model?.index === residue.index && model.artifactId === artifactId ? model : undefined;
   const ready = !!current?.ready && !unavailable;
 
   const load = useEffectEvent((instance: WorkspaceViewer, signal: AbortSignal) =>
-    instance.load(analysis, detailVisual, signal, { onlyResidue: residue.index }));
+    instance.load(source, detailVisual, signal, { onlyResidue: residue.index }));
   useEffect(() => {
     if (!viewer) return;
     const controller = new AbortController();
@@ -119,17 +121,23 @@ function BackboneFacts({ analysis, residue, secondary }: { analysis: RunAnalysis
   );
 }
 
-function ViewerLegend({ facts, showSecondary, showSecondaryColors, showHydrogenBonds, showDisulfideBonds }: {
+function ViewerLegend({ facts, showSecondary, showSecondaryColors, showHydrogenBonds, showDisulfideBonds,
+  confidence, comparison, referenceTint }: {
   facts: WorkspaceDisplayFacts;
   showSecondary: boolean;
   showSecondaryColors: boolean;
   showHydrogenBonds: boolean;
   showDisulfideBonds: boolean;
+  confidence: boolean;
+  comparison?: "aligned" | "unavailable";
+  referenceTint: boolean;
 }) {
-  if (!showSecondary && !showHydrogenBonds && !showDisulfideBonds) return null;
+  if (!showSecondary && !showHydrogenBonds && !showDisulfideBonds && !confidence && !comparison) return null;
   const labels = { helix: "Helix", sheet: "Strand/bridge", turn: "Turn/bend", coil: "Coil" } as const;
   return (
     <div className="run-viewer-legend glass" role="status">
+      {comparison && <p>{comparison === "aligned" ? "Cα superposition" : "Superposition unavailable"}
+        {referenceTint && " · AI reference in blue"}</p>}
       {showSecondary && <p>Mol* DSSP</p>}
       {showSecondaryColors && (
         <ul aria-label="Secondary structure colors">
@@ -142,12 +150,16 @@ function ViewerLegend({ facts, showSecondary, showSecondaryColors, showHydrogenB
         `${facts.hydrogenBonds} backbone H-bond ${facts.hydrogenBonds === 1 ? "proxy" : "proxies"} · Virtual H`}</p>}
       {showDisulfideBonds && <p>{facts.disulfideBonds == null ? "Disulfides unavailable in backbone view" :
         `${facts.disulfideBonds} declared disulfide ${facts.disulfideBonds === 1 ? "bond" : "bonds"}`}</p>}
+      {confidence && <div aria-label="Provider pLDDT colors"><p>Provider pLDDT</p>
+        <ul><li><span style={{ backgroundColor: "#ff7d45" }} />≤50</li><li><span style={{ backgroundColor: "#ffdb13" }} />&gt;50–70</li>
+          <li><span style={{ backgroundColor: "#65cbf3" }} />&gt;70–90</li><li><span style={{ backgroundColor: "#0053d6" }} />&gt;90</li></ul>
+      </div>}
     </div>
   );
 }
 
-function residueName(residue: RunResidueView) {
-  return `${residue.component_id} ${residue.number}`;
+function residueName(residue: WorkspaceResidue) {
+  return `${residue.component_id} ${residue.number}${residue.insertion_code ?? ""}`;
 }
 
 function screenPoint(element: HTMLElement): Point {
@@ -155,50 +167,107 @@ function screenPoint(element: HTMLElement): Point {
   return { x: bounds.left + bounds.width / 2, y: bounds.bottom };
 }
 
-export function RunMolecule({ analysis, representation = "ball-and-stick", coloring = "element", selectionMode = "residue",
-  showHydrogenBonds = false, showDisulfideBonds = false, ref }: {
-  analysis: RunAnalysisView;
+type DisplayProps = {
   representation?: WorkspaceRepresentation;
-  coloring?: WorkspaceColoring;
   selectionMode?: WorkspaceSelectionMode;
   showHydrogenBonds?: boolean;
   showDisulfideBonds?: boolean;
   ref?: Ref<RunMoleculeHandle>;
+};
+
+export function RunMolecule({ analysis, reference, comparison, ...props }: DisplayProps & {
+  analysis: RunAnalysisView;
+  coloring?: WorkspaceColoring;
+  reference?: ReferenceModelView;
+  comparison?: ReferenceComparisonView | null;
+  layers?: readonly WorkspaceLayer[];
+  referenceRepresentation?: WorkspaceRepresentation;
+  referenceColoring?: ReferenceColoring;
+  referenceSelectionMode?: WorkspaceSelectionMode;
+}) {
+  const source: WorkspaceModel = {
+    sequence: analysis.sequence, representation: analysis.representation, format: analysis.format,
+    structureText: analysis.pdb, residues: analysis.residues, atomicBonds: analysis.atomic_bonds,
+    hydrogenBonds: analysis.hydrogen_bonds,
+  };
+  const modelLabel = analysis.representation === "heavy_atom" ?
+    `${analysis.model_stage === "refined" ? "refined" : "reconstructed"} heavy atoms` :
+    analysis.model_stage === "initial" ? "initial backbone" : analysis.model_stage === "ga" ? "GA backbone" :
+    analysis.model_stage === "remc" ? "REMC backbone" : "best-scored backbone";
+  const stage = analysis.model_stage ?? "backbone";
+  const stageModel = analysis.hybrid?.models.find((item) => item.stage === stage);
+  const comparisonArtifact = stageModel?.mmcif ?? stageModel?.pdb;
+  const sameStage = comparison?.stage === stage &&
+    comparison.model_structure_sha256 === (comparisonArtifact?.sha256 ?? analysis.source.analysis_sha256) &&
+    comparison.model_coordinate_format === (comparisonArtifact?.format ?? analysis.source.analysis_coordinate_format);
+  const superposition = sameStage ? comparison?.superposition : undefined;
+  const referenceSource: WorkspaceModel | undefined = reference && {
+    structureText: reference.structure_text, sequence: reference.sequence, format: reference.format,
+    representation: "reference", residues: reference.residues.map((residue) => ({ ...residue, chain_id: reference.chain_id })),
+    atomicBonds: reference.atomic_bonds, confidence: reference.ca_plddt, superposition,
+  };
+  return <WorkspaceMolecule {...props} source={source} referenceSource={referenceSource} analysis={analysis} modelLabel={modelLabel}
+    modelKey={analysis.run_id} artifactId={analysis.source.structure_artifact_id}
+    referenceArtifactId={reference ? `${reference.structure_sha256}/${superposition ? comparison?.model_structure_sha256 : "original"}` : undefined} />;
+}
+
+function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel, representation = "ball-and-stick",
+  coloring = "element", selectionMode = "residue", showHydrogenBonds = false, showDisulfideBonds = false,
+  referenceSource, referenceArtifactId, referenceRepresentation = "ball-and-stick", referenceColoring = "element",
+  referenceSelectionMode = "residue", layers = ["proteinlab"], ref }: DisplayProps & {
+  source: WorkspaceModel;
+  analysis: RunAnalysisView;
+  modelKey: string;
+  artifactId: string;
+  modelLabel: string;
+  coloring?: WorkspaceColoring;
+  referenceSource?: WorkspaceModel;
+  referenceArtifactId?: string;
+  referenceRepresentation?: WorkspaceRepresentation;
+  referenceColoring?: ReferenceColoring;
+  referenceSelectionMode?: WorkspaceSelectionMode;
+  layers?: readonly WorkspaceLayer[];
 }) {
   const detailRegion = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const focusReturn = useRef<HTMLElement | null>(null);
   const label = useId();
-  const artifactId = analysis.source.structure_artifact_id;
-  const heavy = analysis.representation === "heavy_atom";
-  const atomLabel = heavy ? "heavy atoms" : "backbone atoms";
-  const modelLabel = heavy ? `${analysis.model_stage === "refined" ? "refined" : "reconstructed"} heavy atoms` :
-    analysis.model_stage === "initial" ? "initial backbone" :
-    analysis.model_stage === "ga" ? "GA backbone" :
-    analysis.model_stage === "remc" ? "REMC backbone" : "best-scored backbone";
-  const cached = savedViews.get(analysis.run_id);
-  const [selection, setSelection] = useState<Selection | null>(() => cached?.selection ?? null);
+  const cached = savedViews.get(modelKey);
+  const [storedSelection, setSelection] = useState<Selection | null>(() => cached?.selection ?? null);
+  const showReference = !!referenceSource && layers.includes("reference");
+  const showProteinLab = layers.includes("proteinlab") || !showReference;
+  const selection = storedSelection && (storedSelection.layer === "reference" ? showReference : showProteinLab) ? storedSelection : null;
+  const selectedLayer = selection?.layer ?? (showProteinLab ? "proteinlab" : "reference");
+  const reference = selectedLayer === "reference";
+  const selectedSource = reference && referenceSource ? referenceSource : source;
+  const heavy = selectedSource.representation === "heavy_atom";
+  const atomLabel = reference ? "reference atoms" : heavy ? "heavy atoms" : "backbone atoms";
+  const both = showReference && showProteinLab;
+  const canvasLabel = both ? "ProteinLab and AI reference" : showReference ? "AI reference" : modelLabel;
+  const scene = `${showProteinLab ? artifactId : ""}/${showReference ? referenceArtifactId : ""}`;
+  const [selectedAtomCount, setSelectedAtomCount] = useState(0);
   const [selectedDetail, setDetail] = useState<DetailAnchor & { artifactId: string }>();
-  const detail = selectedDetail?.artifactId === artifactId ? selectedDetail : undefined;
-  const [loaded, setLoaded] = useState<{ artifactId: string; ready: boolean; facts?: WorkspaceDisplayFacts }>();
+  const detail = selectedDetail?.artifactId === scene ? selectedDetail : undefined;
+  const [loaded, setLoaded] = useState<{ artifactId: string; scene: string; ready: boolean;
+    facts?: Partial<Record<WorkspaceLayer, WorkspaceDisplayFacts>> }>();
   const [displayFailed, setDisplayFailed] = useState(false);
   const { host, element, viewer, unavailable } = useWorkspaceViewer(
     (pick) => {
-      if (pick) choose(pick.index, pick.extend, { point: pick.point, atomName: pick.atomName }, element.current);
+      if (pick) choose(pick.layer, pick.index, pick.extend, { point: pick.point, atomName: pick.atomName }, element.current);
       else clearSelection();
     },
     (instance) => {
-      const camera = loaded?.artifactId === artifactId && loaded.ready ? instance.camera() : undefined;
-      savedViews.delete(analysis.run_id);
-      savedViews.set(analysis.run_id, { artifactId, selection, camera });
+      const camera = loaded?.scene === scene && loaded.ready ? instance.camera() : undefined;
+      savedViews.delete(modelKey);
+      savedViews.set(modelKey, { artifactId, selection, camera });
       if (savedViews.size > viewCacheLimit) {
         const oldest = savedViews.keys().next().value;
         if (oldest) savedViews.delete(oldest);
       }
     },
   );
-  const model = loaded?.artifactId === artifactId ? loaded : undefined;
+  const model = loaded?.scene === scene ? loaded : undefined;
   const ready = !!model?.ready && !unavailable;
 
   function clearSelection() {
@@ -211,45 +280,56 @@ export function RunMolecule({ analysis, representation = "ball-and-stick", color
     focusReturn.current?.focus({ preventScroll: true });
   }
 
-  function choose(index: number, extend: boolean, anchor: DetailAnchor, origin: HTMLElement | null) {
-    if (!ready || !analysis.residues[index]) return;
-    if (selection && (extend || (selectionMode === "range" && selection.awaitingEnd))) {
-      setSelection({ start: selection.start, end: index, awaitingEnd: false });
+  function choose(layer: WorkspaceLayer, index: number, extend: boolean, anchor: DetailAnchor, origin: HTMLElement | null) {
+    const model = layer === "reference" ? referenceSource : source;
+    if (!ready || !model?.residues[index]) return;
+    const mode = layer === "reference" ? referenceSelectionMode : selectionMode;
+    if (selection?.layer === layer && (extend || (mode === "range" && selection.awaitingEnd))) {
+      setSelection({ layer, start: selection.start, end: index, awaitingEnd: false });
     } else {
-      setSelection({ start: index, end: index, awaitingEnd: selectionMode === "range" });
+      setSelection({ layer, start: index, end: index, awaitingEnd: mode === "range" });
     }
     focusReturn.current = origin;
-    setDetail({ ...anchor, artifactId });
+    setDetail({ ...anchor, artifactId: scene });
   }
 
   useImperativeHandle(ref, () => ({ fit: () => viewer?.fit(), clearSelection }), [viewer]);
 
   const load = useEffectEvent((instance: WorkspaceViewer, signal: AbortSignal) =>
-    instance.load(analysis, { representation, coloring, showHydrogenBonds, showDisulfideBonds }, signal,
-      { camera: cached?.artifactId === artifactId ? cached.camera : undefined }));
+    instance.loadScene([
+      ...(showProteinLab ? [{ layer: "proteinlab" as const, model: source,
+        visual: { representation, coloring, showHydrogenBonds, showDisulfideBonds } }] : []),
+      ...(showReference && referenceSource ? [{ layer: "reference" as const, model: referenceSource,
+        visual: { representation: referenceRepresentation, coloring: referenceColoring } }] : []),
+    ], signal, { camera: loaded?.artifactId === artifactId ? instance.camera() :
+      cached?.artifactId === artifactId ? cached.camera : undefined }));
   useEffect(() => {
     if (!viewer) return;
     const controller = new AbortController();
     setDetail(undefined);
     void load(viewer, controller.signal).then(
-      () => { if (!controller.signal.aborted) setLoaded({ artifactId, ready: true, facts: viewer.facts() }); },
-      () => { if (!controller.signal.aborted) setLoaded({ artifactId, ready: false }); },
+      () => { if (!controller.signal.aborted) setLoaded({ artifactId, scene, ready: true,
+        facts: { proteinlab: viewer.facts("proteinlab"), reference: viewer.facts("reference") } }); },
+      () => { if (!controller.signal.aborted) setLoaded({ artifactId, scene, ready: false }); },
     );
     return () => controller.abort();
-  }, [artifactId, viewer]);
+  }, [artifactId, scene, viewer]);
 
   useEffect(() => {
     if (!ready || !viewer) return;
     const controller = new AbortController();
     setDisplayFailed(false);
-    void viewer.updateVisual({ representation, coloring, showHydrogenBonds, showDisulfideBonds }, controller.signal).catch(() => {
+    void Promise.all([
+      viewer.updateVisual({ representation, coloring, showHydrogenBonds, showDisulfideBonds }, controller.signal, "proteinlab"),
+      viewer.updateVisual({ representation: referenceRepresentation, coloring: referenceColoring }, controller.signal, "reference"),
+    ]).catch(() => {
       if (!controller.signal.aborted) setDisplayFailed(true);
     });
     return () => controller.abort();
-  }, [ready, viewer, representation, coloring, showHydrogenBonds, showDisulfideBonds]);
+  }, [ready, viewer, representation, coloring, showHydrogenBonds, showDisulfideBonds, referenceRepresentation, referenceColoring]);
 
   useEffect(() => {
-    if (ready && viewer) viewer.select(selection?.start ?? null, selection?.end ?? null);
+    if (ready && viewer) setSelectedAtomCount(viewer.select(selection?.start ?? null, selection?.end ?? null, selection?.layer));
     const scroller = strip.current;
     const active = selection && scroller?.children[selection.end];
     if (!scroller || !(active instanceof HTMLElement)) return;
@@ -261,7 +341,8 @@ export function RunMolecule({ analysis, representation = "ball-and-stick", color
   useEffect(() => {
     if (!ready || !detail) return;
     function dismiss(event: globalThis.KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog[open]") ||
+          detailRegion.current?.closest("[inert]")) return;
       event.preventDefault();
       closeDetail();
     }
@@ -313,7 +394,7 @@ export function RunMolecule({ analysis, representation = "ball-and-stick", color
   }, [detail, ready]);
 
   function chooseByKey(event: KeyboardEvent<HTMLButtonElement>, current: number) {
-    const last = analysis.residues.length - 1;
+    const last = selectedSource.residues.length - 1;
     let index: number;
     switch (event.key) {
       case "ArrowLeft": index = Math.max(0, current - 1); break;
@@ -326,44 +407,54 @@ export function RunMolecule({ analysis, representation = "ball-and-stick", color
     if (!(button instanceof HTMLButtonElement)) return;
     event.preventDefault();
     button.focus({ preventScroll: true });
-    choose(index, event.shiftKey, { point: screenPoint(button) }, button);
+    choose(selectedLayer, index, event.shiftKey, { point: screenPoint(button) }, button);
   }
 
   const low = selection ? Math.min(selection.start, selection.end) : -1;
   const high = selection ? Math.max(selection.start, selection.end) : -1;
-  const first = analysis.residues[low];
-  const last = analysis.residues[high];
+  const first = selectedSource.residues[low];
+  const last = selectedSource.residues[high];
   const single = first && low === high;
-  const showSecondary = representation === "cartoon" || representation === "cartoon-and-atoms" || coloring === "secondary-structure";
+  const localDssp = showProteinLab && (representation === "cartoon" || representation === "cartoon-and-atoms" || coloring === "secondary-structure");
+  const referenceDssp = showReference && (referenceRepresentation === "cartoon" || referenceRepresentation === "cartoon-and-atoms" ||
+    referenceColoring === "secondary-structure");
+  const localFacts = model?.facts?.proteinlab;
+  const referenceFacts = model?.facts?.reference;
+  const legendFacts = localFacts ?? referenceFacts;
   const selectedSummary = first && last && (single ? `Chain ${first.chain_id} · ${residueName(first)}` :
     `Chain ${first.chain_id} · ${residueName(first)}–${residueName(last)} · ${high - low + 1} residues`);
 
   return (
     <div className="run-molecule">
       <div className="run-canvas-host" ref={host} aria-hidden={!ready}>
-        <canvas ref={element} role="img" aria-label={`3D ${modelLabel}`} tabIndex={ready ? 0 : -1} />
+        <canvas ref={element} role="img" aria-label={`3D ${canvasLabel}`} tabIndex={ready ? 0 : -1} />
       </div>
       {!ready && <p className="run-molecule-state muted" role="status">
-        {unavailable || model?.ready === false ? `3D ${heavy ? "heavy-atom model" : "backbone"} unavailable.` : `Loading saved ${heavy ? "heavy-atom model" : "backbone"}…`}
+        {unavailable || model?.ready === false ? `3D ${reference ? "AI reference" : heavy ? "heavy-atom model" : "backbone"} unavailable.` :
+          `Loading saved ${reference ? "AI reference" : heavy ? "heavy-atom model" : "backbone"}…`}
       </p>}
       {displayFailed && <p className="run-molecule-state muted" role="status">Display change unavailable.</p>}
-      {ready && model?.facts && !displayFailed && <ViewerLegend facts={model.facts} showSecondary={showSecondary}
-        showSecondaryColors={coloring === "secondary-structure"} showHydrogenBonds={showHydrogenBonds}
-        showDisulfideBonds={showDisulfideBonds} />}
-      <section className="run-molecule-sequence glass" aria-label="Run sequence">
-        <div className="run-sequence-residues" ref={strip} role="group" aria-label="Saved backbone residues">
-          {analysis.residues.map((residue) => (
+      {ready && legendFacts && !displayFailed && <ViewerLegend facts={legendFacts} showSecondary={localDssp || referenceDssp}
+        showSecondaryColors={(showProteinLab && coloring === "secondary-structure") || (showReference && referenceColoring === "secondary-structure")}
+        showHydrogenBonds={showProteinLab && showHydrogenBonds} showDisulfideBonds={showProteinLab && showDisulfideBonds}
+        confidence={showReference && referenceColoring === "plddt" && !!referenceSource?.confidence}
+        comparison={both ? referenceSource?.superposition ? "aligned" : "unavailable" : undefined}
+        referenceTint={both && referenceColoring === "element"} />}
+      <section className="run-molecule-sequence glass" aria-label={reference ? "Reference sequence" : "Run sequence"}>
+        <div className="run-sequence-residues" ref={strip} role="group" aria-label={reference ? "Reference residues" : "Saved backbone residues"}>
+          {selectedSource.residues.map((residue) => (
             <button className="text-action run-sequence-residue" type="button" key={residue.index}
               aria-label={`${residueName(residue)} · chain ${residue.chain_id}`}
               aria-pressed={residue.index >= low && residue.index <= high}
               tabIndex={(selection?.end ?? 0) === residue.index ? 0 : -1} disabled={!ready}
               onKeyDown={(event) => chooseByKey(event, residue.index)}
-              onClick={(event) => choose(residue.index, event.shiftKey, { point: screenPoint(event.currentTarget) }, event.currentTarget)}>
-              <span aria-hidden="true">{residue.number}</span>{residue.code}
+              onClick={(event) => choose(selectedLayer, residue.index, event.shiftKey, { point: screenPoint(event.currentTarget) }, event.currentTarget)}>
+              <span aria-hidden="true">{residue.number}{residue.insertion_code}</span>{residue.code}
             </button>
           ))}
         </div>
-        <p className="run-selection-status" role="status">{selectedSummary}</p>
+        <p className="run-selection-status" role="status">{selectedSummary}
+          {ready && selectedSummary && selectedAtomCount > 0 && ` · ${selectedAtomCount} atoms selected`}</p>
       </section>
       <div className="run-residue-region" ref={detailRegion}>
         {ready && detail && first && last && (
@@ -372,17 +463,24 @@ export function RunMolecule({ analysis, representation = "ball-and-stick", color
               <h2 id={label}>{single ? residueName(first) : `${residueName(first)}–${residueName(last)}`}</h2>
               <button className="text-action" type="button" aria-label="Close residue detail" onClick={closeDetail}>×</button>
             </header>
+            {both && <p className="muted">{reference ? "AI reference" : "ProteinLab"}</p>}
             <p className="muted">Chain {first.chain_id}
               {single && detail.atomName && ` · Picked ${detail.atomName}`}
               {!single && ` · ${high - low + 1} residues`}
             </p>
             {single ? (
               <>
-                <p className="muted">{heavy ? `${first.atoms.length} heavy atoms · Hydrogens implicit` : `Bonded backbone · ${first.atoms.length} atoms`}</p>
-                <BondedResidue analysis={analysis} residue={first} />
-                <BackboneFacts analysis={analysis} residue={first} secondary={showSecondary ? model?.facts?.secondary[first.index] : undefined} />
+                <p className="muted">{reference ? `${first.atoms.length} reference atoms` : heavy ?
+                  `${first.atoms.length} heavy atoms · Hydrogens implicit` : `Bonded backbone · ${first.atoms.length} atoms`}</p>
+                <BondedResidue source={selectedSource} residue={first} artifactId={`${scene}/${selectedLayer}`} atomLabel={atomLabel} />
+                {!reference && <BackboneFacts analysis={analysis} residue={analysis.residues[first.index]}
+                  secondary={localDssp ? localFacts?.secondary[first.index] : undefined} />}
+                {reference && <dl className="run-residue-facts">
+                  {referenceDssp && <div><dt>Secondary structure</dt><dd>{referenceFacts?.secondary[first.index]}</dd></div>}
+                  {selectedSource.confidence && <div><dt>Provider pLDDT</dt><dd>{selectedSource.confidence[first.index].toFixed(1)}</dd></div>}
+                </dl>}
               </>
-            ) : <p>{analysis.residues.slice(low, high + 1).reduce((total, residue) => total + residue.atoms.length, 0)} {atomLabel}</p>}
+            ) : <p>{selectedSource.residues.slice(low, high + 1).reduce((total, residue) => total + residue.atoms.length, 0)} {atomLabel}</p>}
           </section>
         )}
       </div>

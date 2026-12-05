@@ -3,32 +3,53 @@ import type { Structure } from "molstar/lib/mol-model/structure.js";
 import type { Canvas3D } from "molstar/lib/mol-canvas3d/canvas3d.js";
 import { Column } from "molstar/lib/mol-data/db.js";
 import { OrderedSet } from "molstar/lib/mol-data/int.js";
+import { Mat4 } from "molstar/lib/mol-math/linear-algebra.js";
 import { IndexPairBonds } from "molstar/lib/mol-model-formats/structure/property/bonds/index-pair.js";
 import { SecondaryStructureProvider } from "molstar/lib/mol-model-props/computed/secondary-structure.js";
 import { DefaultDSSPComputationProps } from "molstar/lib/mol-model-props/computed/secondary-structure/dssp.js";
 import { BondType, SecondaryStructureType } from "molstar/lib/mol-model/structure/model/types.js";
 import type { PluginStateObject } from "molstar/lib/mol-plugin-state/objects.js";
+import { TransformStructureConformation } from "molstar/lib/mol-plugin-state/transforms/model.js";
 import { DistanceParams, DistanceRepresentation } from "molstar/lib/mol-repr/shape/loci/distance.js";
 import type { DistanceData } from "molstar/lib/mol-repr/shape/loci/distance.js";
 import type { StateObjectSelector } from "molstar/lib/mol-state/index.js";
 import { SyncRuntimeContext } from "molstar/lib/mol-task/execution/synchronous.js";
+import type { ColorTheme } from "molstar/lib/mol-theme/color.js";
 import { SecondaryStructureColors } from "molstar/lib/mol-theme/color/secondary-structure.js";
 import { Color } from "molstar/lib/mol-util/color/index.js";
 import { ButtonsType } from "molstar/lib/mol-util/input/input-observer.js";
 import { MarkerAction } from "molstar/lib/mol-util/marker-action.js";
-import type { AtomicBondView, RunAnalysisView, RunResidueView } from "../api.generated";
+import { now } from "molstar/lib/mol-util/now.js";
+import type { AtomicBondView, BackboneHydrogenBondView, ReferenceSuperpositionView, RunResidueView } from "../api.generated";
 import { initializePreviewContext, mapResidueStructure, residueLocationKey } from "./preview-molstar";
 
 export type WorkspaceRepresentation = "ball-and-stick" | "backbone" | "cartoon" | "cartoon-and-atoms";
 export type WorkspaceColoring = "element" | "sequence" | "secondary-structure";
+export type ReferenceColoring = WorkspaceColoring | "plddt";
+export type WorkspaceLayer = "proteinlab" | "reference";
 export type WorkspaceCamera = ReturnType<Canvas3D["camera"]["getSnapshot"]>;
+export type WorkspaceResidue = Pick<RunResidueView, "index" | "number" | "chain_id" | "code" | "component_id"> & {
+  insertion_code?: string;
+  atoms: readonly { name: string; element: string; xyz_angstrom: readonly number[] }[];
+};
+export type WorkspaceModel = {
+  sequence: string;
+  format: "pdb" | "mmcif";
+  structureText: string;
+  representation: "backbone" | "heavy_atom" | "reference";
+  residues: readonly WorkspaceResidue[];
+  atomicBonds?: AtomicBondView[] | null;
+  hydrogenBonds?: BackboneHydrogenBondView[] | null;
+  confidence?: number[] | null;
+  superposition?: ReferenceSuperpositionView | null;
+};
 export type WorkspaceVisual = {
   representation: WorkspaceRepresentation;
-  coloring: WorkspaceColoring;
+  coloring: ReferenceColoring;
   showHydrogenBonds?: boolean;
   showDisulfideBonds?: boolean;
 };
-export type WorkspacePick = { index: number; atomName?: string; extend: boolean; point?: { x: number; y: number } };
+export type WorkspacePick = { layer: WorkspaceLayer; index: number; atomName?: string; extend: boolean; point?: { x: number; y: number } };
 export type WorkspaceDisplayFacts = {
   secondary: readonly string[];
   hydrogenBonds: number | null;
@@ -41,24 +62,36 @@ const overlayColors = { hydrogen: 0x62cfff, disulfide: 0xffa44d };
 
 type StructureRef = StateObjectSelector<PluginStateObject.Molecule.Structure>;
 type VisualRef = StateObjectSelector<PluginStateObject.Molecule.Structure.Representation3D>;
-type ResidueMap = ReturnType<typeof mapResidueStructure<RunResidueView>>;
+type ResidueMap = ReturnType<typeof mapResidueStructure<WorkspaceResidue>>;
 type Overlay = keyof typeof overlayColors;
+type LayerInput = { layer: WorkspaceLayer; model: WorkspaceModel; visual: WorkspaceVisual };
+type LoadOptions = { onlyResidue?: number; camera?: WorkspaceCamera; previewOnly?: boolean };
+type LoadedLayer = {
+  root: StructureRef;
+  component: StructureRef;
+  mapping: ResidueMap;
+  visual: WorkspaceVisual;
+  overlayPairs: ReturnType<typeof bondOverlays>;
+  facts?: WorkspaceDisplayFacts;
+  primary?: VisualRef;
+  combinedAtoms?: VisualRef;
+};
 
 const backboneAtoms = new Map([["N", "N"], ["CA", "C"], ["C", "C"], ["O", "O"]]);
 const heavyElements = new Set(["C", "N", "O", "S"]);
 const bondOrders = new Map([["SING", 1], ["DOUB", 2]]);
 
-function expectedSavedAtoms(residue: RunResidueView, heavy: boolean) {
+function expectedSavedAtoms(residue: WorkspaceResidue, representation: WorkspaceModel["representation"]) {
   const atoms = new Map<string, string>(residue.atoms.map((atom) => [atom.name, atom.element]));
-  if (atoms.size !== residue.atoms.length || (!heavy && atoms.size !== backboneAtoms.size) ||
+  if (atoms.size !== residue.atoms.length || (representation === "backbone" && atoms.size !== backboneAtoms.size) ||
       [...backboneAtoms].some(([name, element]) => atoms.get(name) !== element) ||
-      residue.atoms.some((atom) => !heavyElements.has(atom.element))) {
+      residue.atoms.some((atom) => !heavyElements.has(atom.element) && (representation !== "reference" || atom.element !== "H"))) {
     throw new Error("Invalid saved residue atom list");
   }
   return atoms;
 }
 
-function checkSavedCoordinates(residue: RunResidueView, name: string, location: StructureElement.Location) {
+function checkSavedCoordinates(residue: WorkspaceResidue, name: string, location: StructureElement.Location) {
   const { atom } = StructureProperties;
   const source = residue.atoms.find((candidate) => candidate.name === name);
   const actual = [atom.x(location), atom.y(location), atom.z(location)];
@@ -68,7 +101,7 @@ function checkSavedCoordinates(residue: RunResidueView, name: string, location: 
   }
 }
 
-function backboneBonds(residues: RunResidueView[]) {
+function backboneBonds(residues: readonly WorkspaceResidue[]) {
   const bonds: AtomicBondView[] = [];
   let offset = 0;
   let previousCarbon: number | undefined;
@@ -87,12 +120,12 @@ function backboneBonds(residues: RunResidueView[]) {
   return bonds;
 }
 
-function installSavedBonds(structure: Structure, analysis: RunAnalysisView, sourceIndices: Map<number, Map<string, number>>) {
+function installSavedBonds(structure: Structure, analysis: WorkspaceModel, sourceIndices: Map<number, Map<string, number>>) {
   const atoms = analysis.residues.flatMap((residue) => residue.atoms.map((atom) => ({
     index: sourceIndices.get(residue.index)?.get(atom.name) ?? -1,
     position: atom.xyz_angstrom,
   })));
-  const bonds = analysis.representation === "heavy_atom" ? analysis.atomic_bonds : backboneBonds(analysis.residues);
+  const bonds = analysis.representation === "backbone" ? backboneBonds(analysis.residues) : analysis.atomicBonds;
   if (!bonds?.length || structure.elementCount !== atoms.length ||
       new Set(atoms.map((atom) => atom.index)).size !== atoms.length ||
       atoms.some((atom) => atom.index < 0 || atom.index >= atoms.length)) {
@@ -160,8 +193,8 @@ function atomLocus(mapping: ResidueMap, residueIndex: number, name: string) {
   throw new Error("Missing saved bond atom");
 }
 
-function bondOverlays(analysis: RunAnalysisView, mapping: ResidueMap, bonds: AtomicBondView[]) {
-  const hydrogen: DistanceData["pairs"] | null = analysis.hydrogen_bonds?.map((pair) => {
+function bondOverlays(analysis: WorkspaceModel, mapping: ResidueMap, bonds: AtomicBondView[]) {
+  const hydrogen: DistanceData["pairs"] | null = analysis.hydrogenBonds?.map((pair) => {
     if (pair.donor_index === pair.acceptor_index) throw new Error("Invalid backbone H-bond pair");
     const n = atomLocus(mapping, pair.donor_index, "N"), o = atomLocus(mapping, pair.acceptor_index, "O");
     const a = StructureElement.Loci.getFirstLocation(n)!, b = StructureElement.Loci.getFirstLocation(o)!;
@@ -186,6 +219,32 @@ function bondOverlays(analysis: RunAnalysisView, mapping: ResidueMap, bonds: Ato
   return { hydrogen, disulfide };
 }
 
+function referenceToModel({ rotation, translation_angstrom: translation }: ReferenceSuperpositionView) {
+  if (rotation.length !== 3 || rotation.some((row) => row.length !== 3 || row.some((value) => !Number.isFinite(value))) ||
+      translation.length !== 3 || translation.some((value) => !Number.isFinite(value))) {
+    throw new Error("Invalid reference superposition");
+  }
+  // The API maps model row vectors to the reference as xR + t. Invert it for the displayed reference.
+  const result = Mat4.identity();
+  rotation.forEach((row, i) => {
+    row.forEach((value, j) => Mat4.setValue(result, i, j, value));
+    Mat4.setValue(result, i, 3, -row.reduce((sum, value, j) => sum + value * translation[j], 0));
+  });
+  const orthogonal = rotation.every((row, i) => rotation.every((other, j) =>
+    Math.abs(row.reduce((sum, value, k) => sum + value * other[k], 0) - (i === j ? 1 : 0)) < 1e-6));
+  if (!orthogonal || !Mat4.isRotationAndTranslation(result, 1e-6) || Mat4.determinant(result) < 0.999999) {
+    throw new Error("Reference superposition must be a proper rotation");
+  }
+  return result;
+}
+
+function confidenceColor(score: number | undefined) {
+  if (score == null) return Color(0xaaaaaa);
+  if (score <= 50) return Color(0xff7d45);
+  if (score <= 70) return Color(0xffdb13);
+  return Color(score <= 90 ? 0x65cbf3 : 0x0053d6);
+}
+
 export async function createWorkspaceViewer(
   host: HTMLDivElement,
   element: HTMLCanvasElement,
@@ -197,37 +256,47 @@ export async function createWorkspaceViewer(
   // Updating its representation should retain the user's camera.
   canvas.setProps({ camera: { manualReset: true } });
   const builder = plugin.builders.structure;
-  let active: {
-    root: StructureRef;
-    component: StructureRef;
-    mapping: ResidueMap;
-    visual: WorkspaceVisual;
-    overlayPairs: ReturnType<typeof bondOverlays>;
-    facts?: WorkspaceDisplayFacts;
-  } | undefined;
-  let primary: VisualRef | undefined;
-  let combinedAtoms: VisualRef | undefined;
+  const activeLayers = new Map<WorkspaceLayer, LoadedLayer>();
   const overlays = new Map<Overlay, DistanceRepresentation>();
   let marked: StructureElement.Loci | undefined;
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
+  let confidence = new Map<string, number>();
+  let capturePass: ReturnType<Canvas3D["getImagePass"]> | undefined;
+
+  const confidenceFactory: ColorTheme.Factory<{}, "group"> = (_, props) => ({
+    factory: confidenceFactory,
+    granularity: "group",
+    props,
+    color: (location) => {
+      const atom = Bond.isLocation(location)
+        ? StructureElement.Location.create(location.aStructure, location.aUnit, location.aUnit.elements[location.aIndex])
+        : location;
+      return confidenceColor(StructureElement.Location.is(atom) ? confidence.get(residueLocationKey(atom)) : undefined);
+    },
+  });
+  plugin.representation.structure.themes.colorThemeRegistry.add({
+    name: "provider-plddt", label: "Provider pLDDT", category: "Validation", factory: confidenceFactory,
+    defaultValues: {}, getParams: () => ({}), isApplicable: () => confidence.size > 0,
+  });
 
   const clicks = onPick && plugin.behaviors.interaction.click.subscribe(({ current, button, page, modifiers }) => {
-    const structure = active?.root.obj?.data;
-    if (!active || !structure || button !== ButtonsType.Flag.Primary) return;
+    if (!activeLayers.size || button !== ButtonsType.Flag.Primary) return;
     const loci = Bond.isLoci(current.loci) && current.loci.bonds.length
       ? Bond.toFirstStructureElementLoci(current.loci) : current.loci;
-    const location = StructureElement.Loci.is(loci) && loci.structure === structure
-      ? StructureElement.Loci.getFirstLocation(loci) : undefined;
-    const residue = location && active.mapping.residues.get(residueLocationKey(location));
-    if (!location || !residue) {
+    const location = StructureElement.Loci.is(loci) ? StructureElement.Loci.getFirstLocation(loci) : undefined;
+    const owner = location && [...activeLayers].find(([, layer]) =>
+      location.structure === layer.root.obj?.data || location.structure === layer.component.obj?.data);
+    const residue = owner && location && owner[1].mapping.residues.get(residueLocationKey(location));
+    if (!owner || !location || !residue) {
       onPick(null);
       return;
     }
+    const [layer, active] = owner;
     const bounds = element.getBoundingClientRect();
     const ribbon = (active.visual.representation === "cartoon" || active.visual.representation === "cartoon-and-atoms") &&
-      current.repr === primary?.obj?.data.repr;
-    onPick({ index: residue.index, atomName: ribbon ? undefined : StructureProperties.atom.auth_atom_id(location),
+      current.repr === active.primary?.obj?.data.repr;
+    onPick({ layer, index: residue.index, atomName: ribbon ? undefined : StructureProperties.atom.auth_atom_id(location),
       extend: modifiers.shift, point: page && { x: bounds.left + page[0], y: bounds.top + page[1] } });
   });
 
@@ -239,10 +308,13 @@ export async function createWorkspaceViewer(
     return task;
   }
 
-  async function render(component: StructureRef, { representation, coloring }: WorkspaceVisual) {
-    const color = coloring === "sequence" ? "sequence-id" : coloring === "element" ? "element-symbol" : "secondary-structure";
-    const colorParams = coloring === "element" ? { carbonColor: { name: "uniform", params: { value: Color(0xbebebe) } } } :
-      coloring === "sequence" ? {} : { saturation: 0, colors: { name: "custom", params: {
+  async function render(active: LoadedLayer, { representation, coloring }: WorkspaceVisual, blend: boolean) {
+    const { component } = active;
+    const color = coloring === "sequence" ? "sequence-id" : coloring === "secondary-structure" ? "secondary-structure" :
+      coloring === "plddt" && confidence.size ? "provider-plddt" : blend ? "uniform" : "element-symbol";
+    const colorParams = color === "uniform" ? { value: Color(0x60b5ed) } :
+      color === "element-symbol" ? { carbonColor: { name: "uniform", params: { value: Color(0xbebebe) } } } :
+      coloring !== "secondary-structure" ? {} : { saturation: 0, colors: { name: "custom", params: {
         ...SecondaryStructureColors,
         alphaHelix: Color(secondaryColors.helix), threeTenHelix: Color(secondaryColors.helix), piHelix: Color(secondaryColors.helix),
         betaStrand: Color(secondaryColors.sheet), betaTurn: Color(secondaryColors.turn), bend: Color(secondaryColors.turn),
@@ -251,23 +323,26 @@ export async function createWorkspaceViewer(
     const cartoon = representation === "cartoon" || representation === "cartoon-and-atoms";
     const combined = representation === "cartoon-and-atoms";
     const update = plugin.state.data.build();
-    primary = cartoon ? builder.representation.buildRepresentation(update, component, {
-      type: "cartoon", typeParams: { visuals: ["polymer-trace"], tubularHelices: false, arrowFactor: 1.5, alpha: combined ? 0.66 : 1 },
-      color, colorParams,
+    const registry = plugin.representation.structure.registry;
+    const theme = plugin.representation.structure.themes.colorThemeRegistry.get(color);
+    const alpha = blend ? 0.58 : 1;
+    active.primary = cartoon ? builder.representation.buildRepresentation(update, component, {
+      type: registry.get("cartoon"), typeParams: { visuals: ["polymer-trace"], tubularHelices: false, arrowFactor: 1.5, alpha: combined ? alpha * 0.66 : alpha },
+      color: theme, colorParams,
     }, { tag: "saved-model" }) : builder.representation.buildRepresentation(update, component, {
-      type: representation, typeParams: representation === "ball-and-stick" ? { sizeFactor: 0.31, multipleBonds: "off" } : {},
-      color, colorParams,
+      type: registry.get(representation), typeParams: representation === "ball-and-stick" ? { sizeFactor: 0.31, multipleBonds: "off", alpha } : { alpha },
+      color: theme, colorParams,
     }, { tag: "saved-model" });
     if (combined) {
-      combinedAtoms = builder.representation.buildRepresentation(update, component, {
-        type: "ball-and-stick", typeParams: { sizeFactor: 0.23, multipleBonds: "off" }, color, colorParams,
+      active.combinedAtoms = builder.representation.buildRepresentation(update, component, {
+        type: registry.get("ball-and-stick"), typeParams: { sizeFactor: 0.23, multipleBonds: "off", alpha }, color: theme, colorParams,
       }, { tag: "saved-model-combined-atoms" });
-    } else if (combinedAtoms) {
-      update.delete(combinedAtoms.ref);
-      combinedAtoms = undefined;
+    } else if (active.combinedAtoms) {
+      update.delete(active.combinedAtoms.ref);
+      active.combinedAtoms = undefined;
     }
     await update.commit();
-    if (!primary.obj || (combined && !combinedAtoms?.obj)) throw new Error("Saved representation unavailable");
+    if (!active.primary.obj || (combined && !active.combinedAtoms?.obj)) throw new Error("Saved representation unavailable");
     canvas.commit(true);
     if (marked) canvas.mark({ loci: marked }, MarkerAction.Select);
   }
@@ -304,90 +379,123 @@ export async function createWorkspaceViewer(
     canvas.commit(true);
   }
 
+  async function loadLayer(input: LayerInput, operationSignal: AbortSignal, options?: LoadOptions) {
+    const { model: analysis, visual, layer } = input;
+    const data = await plugin.builders.data.rawData({ data: analysis.structureText, label: layer === "reference" ? "AI reference" : "ProteinLab model" });
+    const trajectory = await builder.parseTrajectory(data, analysis.format);
+    if (disposed || operationSignal.aborted) return;
+    if (trajectory.obj?.data.frameCount !== 1) throw new Error("Expected one saved model");
+    const model = await builder.createModel(trajectory);
+    let root = await builder.createStructure(model, { name: "model", params: {} });
+    if (!root.obj) throw new Error("Saved model unavailable");
+    const expected = (residue: WorkspaceResidue) => expectedSavedAtoms(residue, analysis.representation);
+    const sourceIndices = new Map<number, Map<string, number>>();
+    let mapping = mapResidueStructure(root.obj.data, analysis,
+      (residue) => {
+        sourceIndices.set(residue.index, new Map());
+        return expected(residue);
+      },
+      (residue, name, location) => {
+        checkSavedCoordinates(residue, name, location);
+        sourceIndices.get(residue.index)?.set(name, location.unit.model.atomicHierarchy.atomSourceIndex.value(location.element));
+      });
+    const bonds = installSavedBonds(root.obj.data, analysis, sourceIndices);
+    if (analysis.superposition && options?.onlyResidue === undefined) {
+      const aligned = plugin.state.data.build().to(root).apply(TransformStructureConformation,
+        { transform: { name: "matrix", params: { data: referenceToModel(analysis.superposition), transpose: false } } });
+      root = await aligned.commit();
+      if (!root.obj || root.obj.data.bondCount !== bonds.length) throw new Error("Aligned structure changed the saved topology");
+      mapping = mapResidueStructure(root.obj.data, analysis, expected);
+    }
+    if (analysis.confidence) {
+      if (analysis.confidence.length !== analysis.residues.length ||
+          analysis.confidence.some((value) => !Number.isFinite(value) || value < 0 || value > 100)) {
+        throw new Error("Invalid provider confidence");
+      }
+      for (const [key, residue] of mapping.residues) confidence.set(key, analysis.confidence[residue.index]);
+    }
+    let component: StructureRef = root;
+    let facts: WorkspaceDisplayFacts | undefined;
+    let overlayPairs: ReturnType<typeof bondOverlays> = { hydrogen: null, disulfide: null };
+    if (options?.onlyResidue !== undefined) {
+      const locus = mapping.loci.get(options.onlyResidue);
+      if (!locus) throw new Error("Saved residue unavailable");
+      const subset = await builder.tryCreateComponent(root, {
+        type: { name: "bundle", params: StructureElement.Bundle.fromLoci(locus) },
+        nullIfEmpty: true,
+        label: "Saved residue atoms",
+      }, "saved-residue");
+      if (subset?.obj?.data.elementCount !== analysis.residues[options.onlyResidue]?.atoms.length) {
+        throw new Error("Invalid saved residue atom subset");
+      }
+      const start = analysis.residues.slice(0, options.onlyResidue).reduce((count, site) => count + site.atoms.length, 0);
+      const end = start + subset.obj.data.elementCount;
+      const expected = bonds.filter(({ first, second }) =>
+        first >= start && first < end && second >= start && second < end).length;
+      if (subset.obj.data.bondCount !== expected) throw new Error("Invalid saved residue bond subset");
+      component = subset;
+    } else if (!options?.previewOnly) {
+      const structure = root.obj.data;
+      await SecondaryStructureProvider.attach({ runtime: SyncRuntimeContext, assetManager: plugin.managers.asset }, structure,
+        { type: { name: "dssp", params: DefaultDSSPComputationProps } });
+      overlayPairs = bondOverlays(analysis, mapping, bonds);
+      facts = {
+        secondary: analysis.residues.map(({ index }) => secondaryName(structure, mapping.loci.get(index)!)),
+        hydrogenBonds: overlayPairs.hydrogen?.length ?? null,
+        disulfideBonds: overlayPairs.disulfide?.length ?? null,
+        colors: secondaryColors,
+      };
+    }
+    if (disposed || operationSignal.aborted) return;
+    return { root, component, mapping, visual, overlayPairs, facts } satisfies LoadedLayer;
+  }
+
+  function loadScene(inputs: readonly LayerInput[], operationSignal: AbortSignal, options?: LoadOptions) {
+    return enqueue(async () => {
+      activeLayers.clear();
+      marked = undefined;
+      confidence = new Map();
+      removeOverlay("hydrogen");
+      removeOverlay("disulfide");
+      await plugin.clear();
+      for (const input of inputs) {
+        const layer = await loadLayer(input, operationSignal, options);
+        if (!layer || disposed || operationSignal.aborted) return;
+        await render(layer, input.visual, input.layer === "reference" && inputs.length > 1);
+        if (input.layer === "proteinlab") await renderOverlays(layer.overlayPairs, input.visual);
+        activeLayers.set(input.layer, layer);
+      }
+      canvas.requestCameraReset({ snapshot: options?.camera, durationMs: 0 });
+    }, operationSignal);
+  }
+
   return {
-    load(analysis: RunAnalysisView, visual: WorkspaceVisual, operationSignal: AbortSignal,
-      options?: { onlyResidue?: number; camera?: WorkspaceCamera }) {
-      return enqueue(async () => {
-        active = undefined;
-        marked = undefined;
-        primary = combinedAtoms = undefined;
-        removeOverlay("hydrogen");
-        removeOverlay("disulfide");
-        await plugin.clear();
-        const data = await plugin.builders.data.rawData({ data: analysis.pdb, label: "Saved model" });
-        const trajectory = await builder.parseTrajectory(data, analysis.format);
-        if (disposed || operationSignal.aborted) return;
-        if (trajectory.obj?.data.frameCount !== 1) throw new Error("Expected one saved model");
-        const model = await builder.createModel(trajectory);
-        const root = await builder.createStructure(model, { name: "model", params: {} });
-        if (!root.obj) throw new Error("Saved model unavailable");
-        const heavy = analysis.representation === "heavy_atom";
-        const sourceIndices = new Map<number, Map<string, number>>();
-        const mapping = mapResidueStructure(root.obj.data, analysis,
-          (residue) => {
-            sourceIndices.set(residue.index, new Map());
-            return expectedSavedAtoms(residue, heavy);
-          },
-          (residue, name, location) => {
-            checkSavedCoordinates(residue, name, location);
-            sourceIndices.get(residue.index)?.set(name, location.unit.model.atomicHierarchy.atomSourceIndex.value(location.element));
-          });
-        const bonds = installSavedBonds(root.obj.data, analysis, sourceIndices);
-        let component: StructureRef = root;
-        let facts: WorkspaceDisplayFacts | undefined;
-        let overlayPairs: ReturnType<typeof bondOverlays> = { hydrogen: null, disulfide: null };
-        if (options?.onlyResidue !== undefined) {
-          const locus = mapping.loci.get(options.onlyResidue);
-          if (!locus) throw new Error("Saved residue unavailable");
-          const subset = await builder.tryCreateComponent(root, {
-            type: { name: "bundle", params: StructureElement.Bundle.fromLoci(locus) },
-            nullIfEmpty: true,
-            label: "Saved residue atoms",
-          }, "saved-residue");
-          if (subset?.obj?.data.elementCount !== analysis.residues[options.onlyResidue]?.atoms.length) {
-            throw new Error("Invalid saved residue atom subset");
-          }
-          const start = analysis.residues.slice(0, options.onlyResidue).reduce((count, site) => count + site.atoms.length, 0);
-          const end = start + subset.obj.data.elementCount;
-          const expected = bonds.filter(({ first, second }) =>
-            first >= start && first < end && second >= start && second < end).length;
-          if (subset.obj.data.bondCount !== expected) throw new Error("Invalid saved residue bond subset");
-          component = subset;
-        } else {
-          const structure = root.obj.data;
-          await SecondaryStructureProvider.attach({ runtime: SyncRuntimeContext, assetManager: plugin.managers.asset }, structure,
-            { type: { name: "dssp", params: DefaultDSSPComputationProps } });
-          overlayPairs = bondOverlays(analysis, mapping, bonds);
-          facts = {
-            secondary: analysis.residues.map(({ index }) => secondaryName(structure, mapping.loci.get(index)!)),
-            hydrogenBonds: overlayPairs.hydrogen?.length ?? null,
-            disulfideBonds: overlayPairs.disulfide?.length ?? null,
-            colors: secondaryColors,
-          };
-        }
-        if (disposed || operationSignal.aborted) return;
-        await render(component, visual);
-        await renderOverlays(overlayPairs, visual);
-        active = { root, component, mapping, visual, overlayPairs, facts };
-        canvas.requestCameraReset({ snapshot: options?.camera, durationMs: 0 });
-      }, operationSignal);
+    loadScene,
+    load(analysis: WorkspaceModel, visual: WorkspaceVisual, operationSignal: AbortSignal, options?: LoadOptions) {
+      return loadScene([{ layer: analysis.representation === "reference" ? "reference" : "proteinlab", model: analysis, visual }],
+        operationSignal, options);
     },
-    updateVisual(visual: WorkspaceVisual, operationSignal: AbortSignal) {
+    updateVisual(visual: WorkspaceVisual, operationSignal: AbortSignal, layer?: WorkspaceLayer) {
       return enqueue(async () => {
+        const key = layer ?? activeLayers.keys().next().value;
+        const active = key && activeLayers.get(key);
         if (!active) return;
         if (active.visual.representation !== visual.representation || active.visual.coloring !== visual.coloring) {
-          await render(active.component, visual);
+          await render(active, visual, key === "reference" && activeLayers.size > 1);
         }
-        if (active.visual.showHydrogenBonds !== visual.showHydrogenBonds || active.visual.showDisulfideBonds !== visual.showDisulfideBonds) {
+        if (key === "proteinlab" && (active.visual.showHydrogenBonds !== visual.showHydrogenBonds ||
+            active.visual.showDisulfideBonds !== visual.showDisulfideBonds)) {
           await renderOverlays(active.overlayPairs, visual);
         }
         active.visual = visual;
       }, operationSignal);
     },
-    select(first: number | null, last: number | null) {
+    select(first: number | null, last: number | null, layer?: WorkspaceLayer) {
       if (marked) canvas.mark({ loci: marked }, MarkerAction.Deselect);
       marked = undefined;
-      if (!active || first == null || last == null) return;
+      const key = layer ?? activeLayers.keys().next().value;
+      const active = key && activeLayers.get(key);
+      if (!active || first == null || last == null) return 0;
       const start = Math.min(first, last);
       const end = Math.max(first, last);
       for (let index = start; index <= end; index++) {
@@ -395,15 +503,44 @@ export async function createWorkspaceViewer(
         if (loci) marked = marked ? StructureElement.Loci.union(marked, loci) : loci;
       }
       if (marked) canvas.mark({ loci: marked }, MarkerAction.Select);
+      return marked ? StructureElement.Loci.size(marked) : 0;
     },
     fit() {
-      if (active) canvas.requestCameraReset({ durationMs: 0 });
+      if (activeLayers.size) canvas.requestCameraReset({ durationMs: 0 });
     },
     camera() {
-      return active && canvas.camera.getSnapshot();
+      return activeLayers.size > 0 ? canvas.camera.getSnapshot() : undefined;
     },
-    facts() {
-      return active?.facts;
+    facts(layer?: WorkspaceLayer) {
+      const key = layer ?? activeLayers.keys().next().value;
+      return key ? activeLayers.get(key)?.facts : undefined;
+    },
+    capturePNG(width: number, height: number) {
+      const task = queue.then(async () => {
+        if (!activeLayers.size || disposed || canvas.webgl.isContextLost) throw new Error("Molecular image unavailable");
+        if (![width, height].every((value) => Number.isInteger(value) && value > 0 && value <= 1024)) {
+          throw new Error("Invalid molecular image dimensions");
+        }
+        capturePass ??= canvas.getImagePass({ transparentBackground: true,
+          cameraHelper: { axes: { name: "off", params: {} } },
+          multiSample: { ...canvas.props.multiSample, mode: "off" } });
+        plugin.animationLoop.stop({ noDraw: true });
+        try {
+          canvas.tick(now(), { isSynchronous: true, manualDraw: true });
+          const pixels = await capturePass.getImageData(SyncRuntimeContext, width, height);
+          const output = document.createElement("canvas");
+          output.width = width;
+          output.height = height;
+          const drawing = output.getContext("2d");
+          if (!drawing) throw new Error("Molecular image encoding unavailable");
+          drawing.putImageData(pixels, 0, 0);
+          return output.toDataURL("image/png");
+        } finally {
+          if (!disposed) plugin.animationLoop.start({ immediate: true });
+        }
+      });
+      queue = task.then(() => undefined, () => undefined);
+      return task;
     },
     dispose() {
       if (disposed) return;
