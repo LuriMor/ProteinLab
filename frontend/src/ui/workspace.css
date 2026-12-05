@@ -50,6 +50,20 @@
   display: none;
 }
 
+.workspace-active-model {
+  position: absolute;
+  inset: 0;
+}
+
+.workspace-active-model[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.score-table small {
+  display: block;
+  color: var(--muted);
+}
+
 .workspace-title input {
   font-size: 1.125rem;
   font-weight: 600;

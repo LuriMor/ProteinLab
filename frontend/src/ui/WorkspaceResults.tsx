@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import type { AnnealingTracePointView, GeneticTracePointView, RunAnalysisView, RunView } from "../api.generated";
+import type { AnnealingTracePointView, GeneticTracePointView, HybridAnalysisView, RunAnalysisView, RunView } from "../api.generated";
 import { object } from "../parameters";
+import { HeavyAtomChemistry, HybridOptimizer } from "./HybridResults";
 import { Help } from "./primitives";
 import { ReplicaExchangeResults } from "./ReplicaExchangeResults";
 import { number, TracePlot } from "./workspace-plots";
@@ -214,6 +215,7 @@ function Chemistry({ analysis }: { analysis?: RunAnalysisView }) {
   const unavailable = analysis.source.unavailable;
   return (
     <>
+      {analysis.representation === "heavy_atom" && <HeavyAtomChemistry analysis={analysis} />}
       <dl className="run-metrics">
         <dt>Cα radius of gyration</dt><dd>{number(analysis.radius_of_gyration_angstrom)} Å</dd>
         <dt>Cα contacts</dt><dd>{analysis.contacts.length}</dd>
@@ -248,7 +250,7 @@ function Chemistry({ analysis }: { analysis?: RunAnalysisView }) {
           </ul>
         </details>
       )}
-      <p className="muted">All-atom metrics unavailable for this backbone.</p>
+      {analysis.representation === "backbone" && <p className="muted">All-atom metrics unavailable for this backbone.</p>}
       <details className="workspace-details">
         <summary>Methods and unavailable metrics</summary>
         <p className="muted">Diagnostics {analysis.source.method_version}. Cα contacts exclude pairs fewer than {analysis.source.min_sequence_separation} residues apart.</p>
@@ -271,7 +273,10 @@ function TabIcon({ symbol }: { symbol: typeof resultTabs[number]["symbol"] }) {
   );
 }
 
-export function WorkspaceResults({ run, analysis }: { run: RunView; analysis?: RunAnalysisView }) {
+export function WorkspaceResults({ run, analysis, hybrid }: {
+  run: RunView; analysis?: RunAnalysisView; hybrid?: HybridAnalysisView | null;
+}) {
+  const isHybrid = run.snapshot.algorithm_id === "hybrid";
   const [tab, setTab] = useState<ResultTab>("optimizer");
   const tablist = useRef<HTMLDivElement>(null);
   function switchTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
@@ -309,9 +314,12 @@ export function WorkspaceResults({ run, analysis }: { run: RunView; analysis?: R
             <>
               <div className="result-panel-title">
                 <h2>{item.label}</h2>
-                {tab === "optimizer" && <Help label="About the reduced score">The weighted objective uses reduced units for this backbone model.</Help>}
+                {tab === "optimizer" && <Help label="About the reduced score">{isHybrid
+                  ? "The six-term backbone objective and three-term packing objective have separate scales."
+                  : "The weighted objective uses reduced units for this backbone model."}</Help>}
               </div>
-              {tab === "optimizer" && <Optimizer run={run} analysis={analysis} />}
+              {tab === "optimizer" && (isHybrid ? <HybridOptimizer run={run} ledger={hybrid} />
+                : <Optimizer run={run} analysis={analysis} />)}
               {tab === "chemistry" && <Chemistry analysis={analysis} />}
               {tab === "comparison" && <p className="muted">No reference structure available for this run.</p>}
             </>

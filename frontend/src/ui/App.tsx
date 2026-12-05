@@ -9,7 +9,7 @@ import { AppLink } from "./primitives";
 const runPath = /^\/workspace\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i;
 
 function pathFromLocation() {
-  return window.location.pathname;
+  return window.location.pathname + window.location.search;
 }
 
 export function App() {
@@ -18,11 +18,12 @@ export function App() {
   const navigation = useRef(0);
   const draft = useComposerDraft();
   const [library, setLibrary] = useState<EntrySource>("example");
+  const [pathname, search = ""] = path.split("?", 2);
 
   useEffect(() => {
     function pop() {
       navigation.current++;
-      if (previousPath.current === "/") void draft.flush();
+      if (previousPath.current.split("?", 1)[0] === "/") void draft.flush();
       setPath(pathFromLocation());
     }
 
@@ -43,24 +44,25 @@ export function App() {
   async function navigate(next: string) {
     if (next === path) return;
     const ticket = ++navigation.current;
-    if (path === "/") {
+    if (pathname === "/") {
       const saved = await draft.flush();
       if (!saved && draft.status !== "invalid") return;
     }
     if (navigation.current !== ticket) return;
     window.history.pushState(null, "", next);
     setPath(next);
-    window.scrollTo(0, 0);
+    if (next.split("?", 1)[0] !== pathname) window.scrollTo(0, 0);
   }
 
-  if (path === "/") {
+  if (pathname === "/") {
     return <Composer draftState={draft} library={library} setLibrary={setLibrary} navigate={(next) => void navigate(next)} />;
   }
-  if (path === "/status") return <StatusPage />;
+  if (pathname === "/status") return <StatusPage />;
 
-  const match = runPath.exec(path);
-  if (match || path === "/workspace" || path === "/workspace/") {
-    return <Workspace runId={match?.[1]} navigate={(next) => void navigate(next)} onTitleSaved={draft.adoptWorkspaceTitle} />;
+  const match = runPath.exec(pathname);
+  if (match || pathname === "/workspace" || pathname === "/workspace/") {
+    return <Workspace runId={match?.[1]} selectedStage={new URLSearchParams(search).get("stage")}
+      navigate={(next) => void navigate(next)} onTitleSaved={draft.adoptWorkspaceTitle} />;
   }
   return (
     <main className="setup">
