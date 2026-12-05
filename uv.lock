@@ -479,6 +479,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "biopython" },
     { name = "fastapi" },
     { name = "numpy" },
     { name = "psycopg", extra = ["binary"] },
@@ -489,7 +490,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "biopython" },
     { name = "httpx2" },
     { name = "pytest" },
     { name = "ruff" },
@@ -498,6 +498,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.14,<2" },
+    { name = "biopython", specifier = ">=1.85,<2" },
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "numpy", specifier = ">=2.2,<3" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2,<4" },
@@ -508,7 +509,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "biopython", specifier = ">=1.85,<2" },
     { name = "httpx2", specifier = ">=2,<3" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "ruff", specifier = ">=0.9,<1" },

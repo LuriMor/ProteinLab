@@ -10,7 +10,7 @@ from numpy.typing import NDArray
 from pydantic import Field
 
 from proteinlab.engine.contracts import Contract, Objective, normalize_sequence
-from proteinlab.engine.energy_data import ScoreData, score_data
+from proteinlab.engine.energy_data import ScoreData, score_data, score_parameters
 from proteinlab.engine.geometry import BACKBONE_ELEMENTS, BackboneModel, _frame
 from proteinlab.engine.ramachandran import Category, category_for
 from proteinlab.engine.structure import validate_geometry, validate_model_integrity
@@ -64,6 +64,15 @@ class ElectrostaticConstants:
     rt_kcal_per_mole: float
 
 
+@dataclass(frozen=True, slots=True)
+class HydrogenBondGeometry:
+    donors: NDArray[np.intp]
+    acceptors: NDArray[np.intp]
+    oxygen_nitrogen: FloatArray
+    oxygen_hydrogen: FloatArray
+    energies: FloatArray
+
+
 def electrostatic_constants(data: ScoreData | None = None) -> ElectrostaticConstants:
     p = (data or score_data()).parameters
     permittivity = p["vacuum_permittivity_farad_per_metre"] * p["water_relative_permittivity"]
@@ -106,7 +115,7 @@ def dssp_hbond_kcal(
     carbon_nitrogen: FloatArray,
     data: ScoreData | None = None,
 ) -> FloatArray:
-    p = (data or score_data()).parameters
+    p = data.parameters if data is not None else score_parameters()[0]
     coupling = (
         p["hbond_coulomb_kcal_angstrom_per_mole"]
         * p["hbond_carbonyl_charge_e"]
@@ -118,6 +127,51 @@ def dssp_hbond_kcal(
         - 1.0 / oxygen_hydrogen
         - 1.0 / carbon_nitrogen
     )
+
+
+def dssp_candidate_pairs(sequence: str) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
+    count = len(sequence)
+    donor, acceptor = np.indices((count, count))
+    can_donate = np.array([i != 0 and code != "P" for i, code in enumerate(sequence)])
+    allowed = can_donate[:, None] & (np.abs(donor - acceptor) >= 2)
+    return donor[allowed], acceptor[allowed]
+
+
+def dssp_backbone_geometry(
+    coordinates: FloatArray,
+    donor_candidates: NDArray[np.intp],
+    acceptor_candidates: NDArray[np.intp],
+    data: ScoreData | None = None,
+) -> HydrogenBondGeometry:
+    """Distances and capped DSSP pair energies with the scorer's local screening policy."""
+    p = data.parameters if data is not None else score_parameters()[0]
+    eligible = (
+        np.linalg.norm(
+            coordinates[donor_candidates, 1] - coordinates[acceptor_candidates, 1], axis=1
+        )
+        < p["hbond_ca_cutoff_angstrom"]
+    )
+    donors, acceptors = donor_candidates[eligible], acceptor_candidates[eligible]
+    direction = coordinates[donors - 1, 2] - coordinates[donors - 1, 3]
+    nitrogen = coordinates[donors, 0]
+    hydrogen = (
+        nitrogen
+        + direction * (p["hbond_virtual_nh_angstrom"] / np.linalg.norm(direction, axis=1))[:, None]
+    )
+    carbon, oxygen = coordinates[acceptors, 2], coordinates[acceptors, 3]
+    distances = tuple(
+        np.linalg.norm(first - second, axis=1)
+        for first, second in (
+            (oxygen, nitrogen),
+            (carbon, hydrogen),
+            (oxygen, hydrogen),
+            (carbon, nitrogen),
+        )
+    )
+    if any(np.any(distance <= 0) for distance in distances):
+        raise ValueError("Singular backbone hydrogen-bond geometry")
+    scores = np.maximum(dssp_hbond_kcal(*distances, data=data), p["hbond_floor_kcal_per_mole"])
+    return HydrogenBondGeometry(donors, acceptors, distances[0], distances[2], scores)
 
 
 def rama_probability(
@@ -233,10 +287,7 @@ class MolecularEvaluator:
         allowed = np.abs(group[ci] - group[cj]) >= 2
         self._charge_i, self._charge_j = ci[allowed], cj[allowed]
         self._charge_products = charges[self._charge_i] * charges[self._charge_j]
-        donor, acceptor = np.indices((count, count))
-        donor_available = np.array([i != 0 and code != "P" for i, code in enumerate(self.sequence)])
-        allowed = donor_available[:, None] & (np.abs(donor - acceptor) >= 2)
-        self._donors, self._acceptors = donor[allowed], acceptor[allowed]
+        self._donors, self._acceptors = dssp_candidate_pairs(self.sequence)
 
     def _centers(self, model: BackboneModel) -> FloatArray:
         coordinates = np.asarray(
@@ -292,38 +343,13 @@ class MolecularEvaluator:
 
     def _hbond(self, model: BackboneModel) -> float:
         p = self.data.parameters
-        coord = model.coordinates
-        eligible = (
-            np.linalg.norm(coord[self._donors, 1] - coord[self._acceptors, 1], axis=1)
-            < p["hbond_ca_cutoff_angstrom"]
-        )
-        donors, acceptors = self._donors[eligible], self._acceptors[eligible]
-        if not len(donors):
+        pairs = dssp_backbone_geometry(model.coordinates, self._donors, self._acceptors, self.data)
+        if not len(pairs.donors):
             return 0.0
-        direction = coord[donors - 1, 2] - coord[donors - 1, 3]
-        nitrogen = coord[donors, 0]
-        hydrogen = (
-            nitrogen
-            + direction
-            * (p["hbond_virtual_nh_angstrom"] / np.linalg.norm(direction, axis=1))[:, None]
-        )
-        carbon, oxygen = coord[acceptors, 2], coord[acceptors, 3]
-        distances = tuple(
-            np.linalg.norm(first - second, axis=1)
-            for first, second in (
-                (oxygen, nitrogen),
-                (carbon, hydrogen),
-                (oxygen, hydrogen),
-                (carbon, nitrogen),
-            )
-        )
-        if any(np.any(distance <= 0) for distance in distances):
-            raise ValueError("Singular backbone hydrogen-bond geometry")
-        scores = np.maximum(
-            dssp_hbond_kcal(*distances, data=self.data), p["hbond_floor_kcal_per_mole"]
-        )
         scoring = np.zeros((len(self.sequence), len(self.sequence)), dtype=np.float64)
-        scoring[donors, acceptors] = np.where(scores < p["hbond_cutoff_kcal_per_mole"], scores, 0.0)
+        scoring[pairs.donors, pairs.acceptors] = np.where(
+            pairs.energies < p["hbond_cutoff_kcal_per_mole"], pairs.energies, 0.0
+        )
         limit = min(p["hbond_acceptors_per_donor"], len(self.sequence))
         return float(np.partition(scoring, limit - 1, axis=1)[:, :limit].sum())
 

@@ -38,11 +38,17 @@ def _checked(content: bytes, expected: str, label: str) -> bytes:
 
 
 @cache
+def score_parameters() -> tuple[dict, str]:
+    """Read source-versioned constants independently of the local MJ table."""
+    raw = DATA.joinpath("energy-parameters.json").read_bytes()
+    return json.loads(raw), sha256(raw).hexdigest()
+
+
+@cache
 def score_data() -> ScoreData:
     try:
         sources = json.loads(DATA.joinpath("energy-sources.json").read_bytes())
-        raw_parameters = DATA.joinpath("energy-parameters.json").read_bytes()
-        parameters = json.loads(raw_parameters)
+        parameters, parameters_sha = score_parameters()
         mj_source = Path(environ.get("PROTEINLAB_MJ_DATA", MJ_FILE)).read_bytes()
         rama = DATA.joinpath(RAMA_ASSET_NAME).read_bytes()
     except OSError as error:
@@ -90,6 +96,6 @@ def score_data() -> ScoreData:
         {
             "mj1996_table3": mj_meta["artifact_sha256"],
             "top2018_rama": rama_meta["artifact_sha256"],
-            "score_parameters": sha256(raw_parameters).hexdigest(),
+            "score_parameters": parameters_sha,
         },
     )

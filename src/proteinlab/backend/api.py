@@ -11,6 +11,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from proteinlab.backend.artifacts import ArtifactUnavailable
 from proteinlab.backend.models import Artifact, EntrySource
+from proteinlab.backend.run_analysis import run_analysis
 from proteinlab.backend.runs import Runs, missing
 from proteinlab.backend.schemas import (
     AlgorithmView,
@@ -27,6 +28,7 @@ from proteinlab.backend.schemas import (
     PreviewView,
     RamachandranView,
     ResidueChemistryView,
+    RunAnalysisView,
     RunView,
     SubmissionView,
     SubmitRun,
@@ -247,6 +249,15 @@ def submit_run(payload: SubmitRun, runs: Service, response: Response) -> Envelop
 @router.get("/runs/{run_id}", operation_id="getRun")
 def get_run(run_id: UUID, runs: Service) -> Envelope[RunView]:
     return ok(runs.get(run_id))
+
+
+@router.get(
+    "/runs/{run_id}/analysis",
+    responses={410: {"model": Envelope[None], "description": "Saved backbone unavailable"}},
+    operation_id="getRunAnalysis",
+)
+def get_run_analysis(run_id: UUID, runs: Service) -> Envelope[RunAnalysisView]:
+    return ok(run_analysis(runs, run_id))
 
 
 @router.post("/runs/{run_id}/cancellation", operation_id="cancelRun")

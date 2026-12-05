@@ -19,6 +19,38 @@ export type AlgorithmView = {
   "versions": Array<AlgorithmVersionView>;
 };
 
+export type AnalysisSourceView = {
+  "method_version": string;
+  "structure_artifact_id": string;
+  "structure_sha256": string;
+  "analysis_sha256": string;
+  "analysis_coordinate_format": "mmcif" | "pdb";
+  "coordinate_units"?: "angstrom";
+  "chemistry_version": string;
+  "geometry_version": string;
+  "ramachandran_version": (string | null);
+  "hydropathy_scale": (string | null);
+  "contact_atom"?: "CA";
+  "contact_cutoff_angstrom": number;
+  "min_sequence_separation": number;
+  "score_parameters_sha256": (string | null);
+  "unavailable": {
+  [key: string]: string;
+};
+};
+
+export type AnnealingTracePointView = {
+  "stage": string;
+  "step": number;
+  "evaluations": number;
+  "elapsed_ms": number;
+  "temperature": (number | null);
+  "current_objective": number;
+  "best_objective": number;
+  "accepted": number;
+  "invalid": number;
+};
+
 export type ArtifactKind = "structure" | "trajectory" | "metrics" | "report";
 
 export type ArtifactView = {
@@ -29,6 +61,20 @@ export type ArtifactView = {
   "schema_version": string;
   "sha256": string;
   "size_bytes": number;
+};
+
+export type BackboneContactView = {
+  "first_index": number;
+  "second_index": number;
+  "distance_angstrom": number;
+};
+
+export type BackboneHydrogenBondView = {
+  "donor_index": number;
+  "acceptor_index": number;
+  "oxygen_nitrogen_angstrom": number;
+  "oxygen_hydrogen_angstrom": number;
+  "energy_kcal_mol": number;
 };
 
 export type Category = "general" | "gly" | "ileval" | "prepro" | "cispro" | "transpro";
@@ -114,6 +160,13 @@ export type Envelope_PreviewView_ = {
   "success": boolean;
   "message": string;
   "data": (PreviewView | null);
+  "error": (ErrorDetail | null);
+};
+
+export type Envelope_RunAnalysisView_ = {
+  "success": boolean;
+  "message": string;
+  "data": (RunAnalysisView | null);
   "error": (ErrorDetail | null);
 };
 
@@ -275,6 +328,27 @@ export type ResultView = {
   "artifacts": Array<ArtifactView>;
 };
 
+export type RunAnalysisView = {
+  "run_id": string;
+  "sequence": string;
+  "representation": "backbone";
+  "format": "pdb";
+  "pdb": string;
+  "residues": Array<RunResidueView>;
+  "validation": (GeometryReportView | null);
+  "trace": (Array<AnnealingTracePointView> | null);
+  "radius_of_gyration_angstrom": number;
+  "contacts": Array<BackboneContactView>;
+  "hydrogen_bonds": (Array<BackboneHydrogenBondView> | null);
+  "source": AnalysisSourceView;
+};
+
+export type RunAtomView = {
+  "name": "N" | "CA" | "C" | "O";
+  "element": "N" | "C" | "O";
+  "xyz_angstrom": Array<number>;
+};
+
 export type RunProgress = {
   "stage": string;
   "stage_version": string;
@@ -283,6 +357,21 @@ export type RunProgress = {
   "elapsed_ms": number;
   "current_objective"?: (number | null);
   "best_objective"?: (number | null);
+};
+
+export type RunResidueView = {
+  "index": number;
+  "number": number;
+  "chain_id": string;
+  "code": string;
+  "component_id": string;
+  "phi_deg": (number | null);
+  "psi_deg": (number | null);
+  "omega_deg": (number | null);
+  "ramachandran": (RamachandranView | null);
+  "atoms": Array<RunAtomView>;
+  "exposure_angstrom2": (number | null);
+  "hydropathy": (number | null);
 };
 
 export type RunSnapshot = {
@@ -357,6 +446,7 @@ export const apiRoutes = {
   createPreview: { method: "POST", path: "/api/v1/previews" },
   submitRun: { method: "POST", path: "/api/v1/runs" },
   getRun: { method: "GET", path: "/api/v1/runs/{run_id}" },
+  getRunAnalysis: { method: "GET", path: "/api/v1/runs/{run_id}/analysis" },
   downloadArtifact: { method: "GET", path: "/api/v1/runs/{run_id}/artifacts/{artifact_id}" },
   cancelRun: { method: "POST", path: "/api/v1/runs/{run_id}/cancellation" },
 } as const;

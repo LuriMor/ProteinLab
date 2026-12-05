@@ -1,0 +1,214 @@
+"""Read-only analysis of a completed run's verified backbone and optimizer artifacts."""
+
+import json
+from uuid import UUID
+
+import numpy as np
+from pydantic import TypeAdapter
+
+from proteinlab.backend.artifacts import ArtifactUnavailable
+from proteinlab.backend.models import Artifact, Run, RunStatus
+from proteinlab.backend.runs import Runs, missing
+from proteinlab.backend.schemas import (
+    AnalysisSourceView,
+    AnnealingTracePointView,
+    ApiProblem,
+    BackboneContactView,
+    BackboneHydrogenBondView,
+    GeometryReportView,
+    RamachandranView,
+    RunAnalysisView,
+    RunAtomView,
+    RunResidueView,
+)
+from proteinlab.engine import chemistry, diagnostics, ramachandran
+from proteinlab.engine.backbone_io import read_mmcif_backbone, read_pdb_backbone
+from proteinlab.engine.contracts import ArtifactKind, Representation, RunSnapshot
+from proteinlab.engine.energy_data import score_parameters
+from proteinlab.engine.geometry import (
+    BACKBONE_ATOMS,
+    BACKBONE_ELEMENTS,
+    CHAIN_ID,
+    extract_torsions,
+    optional_degrees,
+)
+
+MAX_ANALYSIS_ARTIFACT_BYTES = 512 * 1024
+TRACE_ADAPTER = TypeAdapter(list[AnnealingTracePointView])
+
+
+def read_artifact(runs: Runs, artifact: Artifact) -> str:
+    if artifact.size_bytes > MAX_ANALYSIS_ARTIFACT_BYTES:
+        raise ArtifactUnavailable("Artifact exceeds the local backbone analysis size limit")
+    with runs.artifacts.open_verified(artifact) as content:
+        return content.read().decode("utf-8")
+
+
+def run_analysis(runs: Runs, run_id: UUID) -> RunAnalysisView:
+    with runs.sessions() as session:
+        run = session.get(Run, run_id)
+        if run is None:
+            raise missing("run")
+        if (
+            run.status != RunStatus.COMPLETED
+            or run.result is None
+            or run.result.representation != Representation.BACKBONE
+        ):
+            raise ApiProblem(
+                409, "analysis_unavailable", "No completed backbone analysis is available"
+            )
+        snapshot = RunSnapshot.model_validate(run.snapshot)
+        fingerprint = run.fingerprint
+        artifacts = {
+            (artifact.kind, artifact.format, artifact.schema_version): artifact
+            for artifact in run.result.artifacts
+        }
+    pdb_artifact = artifacts.get((ArtifactKind.STRUCTURE, "pdb", "fixed-backbone-pdb-v1"))
+    mmcif_artifact = artifacts.get((ArtifactKind.STRUCTURE, "mmcif", "fixed-backbone-mmcif-v1"))
+    summary_artifact = artifacts.get((ArtifactKind.METRICS, "json", "sa-summary-trace-v1"))
+    if pdb_artifact is None:
+        raise ApiProblem(
+            409, "analysis_unavailable", "No supported saved backbone PDB is available"
+        )
+    try:
+        return describe_run(
+            runs, snapshot, fingerprint, pdb_artifact, mmcif_artifact, summary_artifact
+        )
+    except (ArtifactUnavailable, ValueError, FloatingPointError):
+        raise ApiProblem(
+            410, "artifact_unavailable", "The saved backbone is unavailable or inconsistent"
+        ) from None
+
+
+def describe_run(
+    runs: Runs,
+    snapshot: RunSnapshot,
+    fingerprint: str,
+    pdb_artifact: Artifact,
+    mmcif_artifact: Artifact | None,
+    summary_artifact: Artifact | None,
+) -> RunAnalysisView:
+    sequence = snapshot.sequence
+    pdb = read_artifact(runs, pdb_artifact)
+    display_coordinates = read_pdb_backbone(pdb, sequence)
+    coordinates = display_coordinates
+    if mmcif_artifact is not None:
+        coordinates = read_mmcif_backbone(read_artifact(runs, mmcif_artifact), sequence)
+        # The two formats are rounded independently to three and six decimal places.
+        if np.max(np.abs(coordinates - display_coordinates)) > 0.000501:
+            raise ValueError("Saved PDB and mmCIF coordinates differ beyond export precision")
+    torsions = extract_torsions(coordinates)
+    unavailable = {
+        "per_residue_energy": "This score has no saved per-residue attribution.",
+        "secondary_structure": "No secondary-structure assignment was calculated.",
+        "all_atom_validation": "The saved output contains backbone atoms only.",
+    }
+    contour_version = snapshot.science.datasets.get("top8000_contours")
+    if contour_version == ramachandran.reference_version():
+        contours = ramachandran.observe_torsions(sequence, torsions)
+    else:
+        contours = (None,) * len(sequence)
+        contour_version = None
+        unavailable["ramachandran"] = "The source-matched contour reference is unavailable."
+    chemistry_matches = snapshot.science.chemistry == chemistry.dataset_version("chemistry")
+    if not chemistry_matches:
+        unavailable["hydropathy"] = "The source-matched hydropathy reference is unavailable."
+
+    _, parameters_sha = score_parameters()
+    if snapshot.science.datasets.get("score_parameters") == parameters_sha:
+        with np.errstate(divide="raise", invalid="raise"):
+            exposure = diagnostics.backbone_exposure(coordinates).tolist()
+            hydrogen_bonds = [
+                BackboneHydrogenBondView.model_validate(bond)
+                for bond in diagnostics.backbone_hydrogen_bonds(sequence, coordinates)
+            ]
+    else:
+        exposure = [None] * len(sequence)
+        hydrogen_bonds = None
+        parameters_sha = None
+        unavailable["exposure"] = "The source-matched solvent surface parameters are unavailable."
+        unavailable["hydrogen_bonds"] = (
+            "The source-matched hydrogen-bond parameters are unavailable."
+        )
+
+    summary = {}
+    if summary_artifact is not None:
+        try:
+            artifact_summary = json.loads(read_artifact(runs, summary_artifact))
+            if (
+                isinstance(artifact_summary, dict)
+                and artifact_summary.get("snapshot_fingerprint") == fingerprint
+            ):
+                summary = artifact_summary
+        except (ArtifactUnavailable, ValueError):
+            pass
+    try:
+        trace = TRACE_ADAPTER.validate_python(summary["trace"])
+    except (KeyError, ValueError):
+        trace = None
+        unavailable["trace"] = "No verified optimizer trace is available."
+    try:
+        validation = GeometryReportView.model_validate(summary["fixed_backbone_geometry"])
+    except (KeyError, ValueError):
+        validation = None
+        unavailable["validation"] = "No verified full-precision geometry report is available."
+
+    sites = []
+    for index, code in enumerate(sequence):
+        template = chemistry.residue(code)
+        contour = contours[index]
+        sites.append(
+            RunResidueView(
+                index=index,
+                number=index + 1,
+                chain_id=CHAIN_ID,
+                code=code,
+                component_id=template.component_id,
+                phi_deg=optional_degrees(torsions.phi[index]),
+                psi_deg=optional_degrees(torsions.psi[index]),
+                omega_deg=optional_degrees(torsions.omega[index]),
+                ramachandran=RamachandranView.model_validate(contour)
+                if contour is not None
+                else None,
+                atoms=[
+                    RunAtomView(name=name, element=element, xyz_angstrom=position.tolist())
+                    for name, element, position in zip(
+                        BACKBONE_ATOMS, BACKBONE_ELEMENTS, display_coordinates[index], strict=True
+                    )
+                ],
+                exposure_angstrom2=exposure[index],
+                hydropathy=template.hydropathy if chemistry_matches else None,
+            )
+        )
+    alpha_carbons = coordinates[:, 1]
+    return RunAnalysisView(
+        run_id=pdb_artifact.run_id,
+        sequence=sequence,
+        representation="backbone",
+        format="pdb",
+        pdb=pdb,
+        residues=sites,
+        validation=validation,
+        trace=trace,
+        radius_of_gyration_angstrom=diagnostics.alpha_carbon_radius_of_gyration(alpha_carbons),
+        contacts=[
+            BackboneContactView.model_validate(contact)
+            for contact in diagnostics.alpha_carbon_contacts(alpha_carbons)
+        ],
+        hydrogen_bonds=hydrogen_bonds,
+        source=AnalysisSourceView(
+            method_version=diagnostics.METHOD_VERSION,
+            structure_artifact_id=pdb_artifact.id,
+            structure_sha256=pdb_artifact.sha256,
+            analysis_sha256=(mmcif_artifact or pdb_artifact).sha256,
+            analysis_coordinate_format="mmcif" if mmcif_artifact is not None else "pdb",
+            chemistry_version=snapshot.science.chemistry,
+            geometry_version=snapshot.science.geometry,
+            ramachandran_version=contour_version,
+            hydropathy_scale=chemistry.HYDROPATHY_SCALE if chemistry_matches else None,
+            contact_cutoff_angstrom=diagnostics.CONTACT_CUTOFF_ANGSTROM,
+            min_sequence_separation=diagnostics.MIN_SEQUENCE_SEPARATION,
+            score_parameters_sha256=parameters_sha,
+            unavailable=unavailable,
+        ),
+    )

@@ -11,7 +11,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from proteinlab.engine.chemistry import asset, dataset_version
-from proteinlab.engine.geometry import BackboneModel, wrap_angle
+from proteinlab.engine.geometry import BackboneModel, Torsions, wrap_angle
 
 GRID_BINS = 180
 GRID_FIRST_CENTER_DEG = -179
@@ -137,11 +137,15 @@ def classify(category: Category, score: float) -> ContourRegion:
 
 
 def observe(model: BackboneModel) -> tuple[Observation | None, ...]:
+    return observe_torsions(model.sequence, model.torsions)
+
+
+def observe_torsions(sequence: str, torsions: Torsions) -> tuple[Observation | None, ...]:
     observations = []
     for index, (phi, psi, omega) in enumerate(
-        zip(model.torsions.phi, model.torsions.psi, model.torsions.omega, strict=True)
+        zip(torsions.phi, torsions.psi, torsions.omega, strict=True)
     ):
-        category = category_for(model.sequence, index, omega)
+        category = category_for(sequence, index, omega)
         if category is None or phi is None or psi is None:
             observations.append(None)
         else:
