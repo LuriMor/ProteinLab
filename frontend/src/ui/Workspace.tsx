@@ -4,7 +4,7 @@ import { ArrowLeft, Check, ChevronDown, Download, FileBox, FileCode, FileText, F
 import { resourcePath, sendJson, useResource } from "../api";
 import { apiRoutes } from "../api.generated";
 import type {
-  AlgorithmView, AlgorithmVersionView, ArtifactView, EntryView, HybridModelView, ReferenceModelView, RunAnalysisView,
+  AlgorithmView, AlgorithmVersionView, EntryView, HybridModelView, ReferenceModelView, RunAnalysisView,
   RunReferenceView, RunView,
   SubmissionView, SubmitRun,
 } from "../api.generated";
@@ -155,7 +155,7 @@ function ViewControls({ display, setDisplay, molecule, reference }: {
   );
 }
 
-function saveStructure(blob: Blob, filename: string) {
+function saveDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -168,8 +168,12 @@ function formatLabel(format: string) {
   return format === "mmcif" ? "mmCIF" : format.toUpperCase();
 }
 
-function StructureDownloads({ run, stageModel, showProteinLab, reference }: {
-  run: RunView; stageModel?: HybridModelView; showProteinLab: boolean; reference?: ReferenceModelView;
+function StructureDownloads({ run, stageModel, reportStage, showProteinLab, reference }: {
+  run: RunView;
+  stageModel?: HybridModelView;
+  reportStage?: RunAnalysisView["model_stage"];
+  showProteinLab: boolean;
+  reference?: ReferenceModelView;
 }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -184,17 +188,18 @@ function StructureDownloads({ run, stageModel, showProteinLab, reference }: {
     menu.current.querySelector("summary")?.focus({ preventScroll: true });
   }
 
-  async function download(artifact: ArtifactView) {
+  async function download(path: string, filename: string, pdf = false) {
     closeMenu();
     setBusy(true);
     setError("");
     try {
-      const path = resourcePath(resourcePath(apiRoutes.downloadArtifact.path, "run_id", run.id), "artifact_id", artifact.id);
-      const response = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(8000) });
-      if (!response.ok) throw new Error("Structure download failed");
-      saveStructure(await response.blob(), `proteinlab-${run.id}${stageModel ? "-" + stageModel.stage : ""}.${artifact.format}`);
+      const response = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(pdf ? 20000 : 8000) });
+      if (!response.ok || (pdf && response.headers.get("content-type")?.split(";")[0] !== "application/pdf")) {
+        throw new Error("Download failed");
+      }
+      saveDownload(await response.blob(), filename);
     } catch {
-      setError("Structure download unavailable.");
+      setError(pdf ? "PDF report download unavailable." : "Structure download unavailable.");
     } finally {
       setBusy(false);
     }
@@ -213,20 +218,28 @@ function StructureDownloads({ run, stageModel, showProteinLab, reference }: {
         <div className="workspace-download-options">
           {structures.map((artifact) => {
             const Icon = artifact.format === "mmcif" ? FileCode : FileBox;
+            const path = resourcePath(resourcePath(apiRoutes.downloadArtifact.path, "run_id", run.id), "artifact_id", artifact.id);
+            const filename = `proteinlab-${run.id}${stageModel ? "-" + stageModel.stage : ""}.${artifact.format}`;
             return (
               <button key={artifact.id} type="button" className="text-action" disabled={busy}
-                onClick={() => void download(artifact)}> <Icon size={16} aria-hidden="true" />
+                onClick={() => void download(path, filename)}> <Icon size={16} aria-hidden="true" />
                 {formatLabel(artifact.format)}
               </button>
             );
           })}
           {reference && <button type="button" className="text-action" onClick={() => {
             closeMenu();
-            saveStructure(new Blob([reference.structure_text]), `proteinlab-reference-${reference.id}.${reference.format}`);
+            saveDownload(new Blob([reference.structure_text]), `proteinlab-reference-${reference.id}.${reference.format}`);
           }}>
             <FileBox size={16} aria-hidden="true" /> Reference {formatLabel(reference.format)}
           </button>}
-          <button type="button" className="text-action" disabled><FileText size={16} aria-hidden="true" /> PDF unavailable</button>
+          <button type="button" className="text-action" disabled={!reportStage || busy} onClick={() => {
+            if (!reportStage) return;
+            const path = resourcePath(apiRoutes.downloadRunReport.path, "run_id", run.id);
+            void download(path + "?stage=" + reportStage, `proteinlab-${run.id}-${reportStage}.pdf`, true);
+          }}>
+            <FileText size={16} aria-hidden="true" /> PDF
+          </button>
         </div>
       </details>
       {error && <p role="alert">{error}</p>}
@@ -243,7 +256,7 @@ type HybridStageControls = {
 
 function RunControls({
   run, entry, navigate, onTitleSaved, refreshRun, display, setDisplay, hasModel, molecule, stages, stageModel,
-  selectStage, showProteinLab, referenceView, reference,
+  reportStage, selectStage, showProteinLab, referenceView, reference,
 }: {
   run: RunView;
   entry: EntryView;
@@ -256,6 +269,7 @@ function RunControls({
   molecule: { current: RunMoleculeHandle | null };
   stages?: HybridStageControls;
   stageModel?: HybridModelView;
+  reportStage?: RunAnalysisView["model_stage"];
   selectStage: (stage: string) => void;
   showProteinLab: boolean;
   referenceView: boolean;
@@ -459,7 +473,7 @@ function RunControls({
       {hasModel && <ViewControls display={display} setDisplay={setDisplay} molecule={molecule}
         reference={referenceView ? reference : undefined} />}
       <StructureDownloads key={stageModel?.stage ?? "default"} run={run} stageModel={stageModel}
-        showProteinLab={showProteinLab} reference={reference} />
+        reportStage={reportStage} showProteinLab={showProteinLab} reference={reference} />
     </>
   );
 }
@@ -571,6 +585,7 @@ function WorkspaceView({
           <RunControls run={run} entry={entry.data} navigate={navigate} onTitleSaved={onTitleSaved}
             refreshRun={retryRun} display={views[activeDisplay]} setDisplay={changeDisplay}
             hasModel={!!model} molecule={molecule} stages={stages} stageModel={stageModel}
+            reportStage={model ? model.model_stage ?? "backbone" : undefined}
             showProteinLab={showProteinLab} referenceView={referenceView} reference={showReference ? reference : undefined}
             selectStage={(nextStage) => navigate(workspaceModelPath(run.id, view, nextStage))} />
         ) : (

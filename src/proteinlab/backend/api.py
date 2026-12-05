@@ -14,6 +14,7 @@ from proteinlab.backend.artifacts import ArtifactUnavailable
 from proteinlab.backend.initial_preview import create_initial_preview
 from proteinlab.backend.models import Artifact, EntrySource
 from proteinlab.backend.reference_views import download_reference, get_reference, request_reference
+from proteinlab.backend.report_pdf import build_report_pdf
 from proteinlab.backend.run_analysis import run_analysis
 from proteinlab.backend.runs import Runs, missing
 from proteinlab.backend.schemas import (
@@ -234,6 +235,32 @@ def get_run_analysis(
     run_id: UUID, runs: Service, stage: StructureStage = "backbone"
 ) -> Envelope[RunAnalysisView]:
     return ok(run_analysis(runs, run_id, stage))
+
+
+@router.get(
+    "/runs/{run_id}/report",
+    response_class=Response,
+    responses={
+        200: {"content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}},
+        410: {"model": Envelope[None], "description": "Saved structure unavailable"},
+    },
+    operation_id="downloadRunReport",
+)
+def download_run_report(
+    run_id: UUID, runs: Service, request: Request, stage: StructureStage = "backbone"
+) -> Response:
+    analysis = run_analysis(runs, run_id, stage)
+    run = runs.get(run_id)
+    title = runs.entry(run.entry_id).title
+    reference = get_reference(runs, run_id, stage, request.app.state.usalign_executable)
+    return Response(
+        build_report_pdf(title, run, analysis, reference),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="proteinlab-{run_id}-{stage}.pdf"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/runs/{run_id}/reference", operation_id="getRunReference")
