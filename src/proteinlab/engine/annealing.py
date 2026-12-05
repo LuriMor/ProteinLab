@@ -22,6 +22,7 @@ from proteinlab.engine.contracts import (
 )
 from proteinlab.engine.geometry import BackboneModel, Torsions, build_backbone
 from proteinlab.engine.moves import TorsionMoves, seed_trans_proline
+from proteinlab.engine.structure import validate_geometry, validate_model_integrity
 
 SEARCH_VERSION = "sa-wrapped-torsion-v1"
 MAX_INITIALIZATION_EVALUATIONS = 8
@@ -176,6 +177,7 @@ def anneal_backbone(
     budget: ExecutionBudget,
     seed: int,
     context: ExecutionContext | None = None,
+    initial_model: BackboneModel | None = None,
 ) -> AnnealingResult:
     """Search a frozen sequence and return the best valid state within the requested budget."""
     started = monotonic()
@@ -254,10 +256,19 @@ def anneal_backbone(
     seed = SEED_ADAPTER.validate_python(seed)
     rng = Generator(PCG64(seed))
     moves = TorsionMoves.for_sequence(sequence, config.torsion_step_deg)
-    base = build_backbone(sequence)
-    start_angles = seed_trans_proline(sequence, base.torsions)
-    if start_angles != base.torsions:
-        base = build_backbone(sequence, start_angles)
+    if initial_model is None:
+        base = build_backbone(sequence)
+        start_angles = seed_trans_proline(sequence, base.torsions)
+        if start_angles != base.torsions:
+            base = build_backbone(sequence, start_angles)
+    else:
+        if initial_model.sequence != sequence:
+            raise ValueError("Starting backbone sequence does not match the requested sequence")
+        validate_model_integrity(initial_model)
+        if not validate_geometry(initial_model).valid:
+            raise ValueError("Starting backbone does not match the fixed geometry")
+        base = initial_model
+        start_angles = base.torsions
     initial, reason = scored(start_angles, base)
     while initial is None and evaluations < min(
         budget.max_evaluations, MAX_INITIALIZATION_EVALUATIONS

@@ -32,6 +32,7 @@ class InstalledSolver:
     required_artifacts: tuple[ArtifactKind, ...] = (ArtifactKind.STRUCTURE,)
     max_sequence_length: int | None = None
     max_budget: ExecutionBudget | None = None
+    min_evaluations: int | None = None
 
     @property
     def key(self) -> tuple[str, str]:
@@ -52,9 +53,13 @@ class InstalledSolver:
             specification["max_sequence_length"] = self.max_sequence_length
         if self.max_budget is not None:
             specification["max_budget"] = self.max_budget.model_dump(mode="json")
+        if self.min_evaluations is not None:
+            specification["min_evaluations"] = self.min_evaluations
         return specification
 
     def check_limits(self, sequence: str, budget: ExecutionBudget) -> None:
+        if self.min_evaluations is not None and budget.max_evaluations < self.min_evaluations:
+            raise ValueError(f"This solver requires at least {self.min_evaluations} evaluations")
         if self.max_sequence_length is not None and len(sequence) > self.max_sequence_length:
             raise ValueError(f"This solver supports at most {self.max_sequence_length} residues")
         if self.max_budget is not None and (
@@ -136,6 +141,7 @@ def run_solver(
 def _installed_solvers() -> SolverRegistry:
     from proteinlab.engine.energy_data import ScoreDataUnavailable
     from proteinlab.engine.ga_solver import installed_ga
+    from proteinlab.engine.hybrid_solver import installed_hybrid
     from proteinlab.engine.remc_solver import installed_remc
     from proteinlab.engine.sa_solver import installed_sa
 
@@ -143,6 +149,10 @@ def _installed_solvers() -> SolverRegistry:
         solvers = (installed_sa(), installed_ga(), installed_remc())
     except ScoreDataUnavailable:
         return SolverRegistry()
+    try:
+        solvers += (installed_hybrid(),)
+    except ScoreDataUnavailable:
+        pass
     return SolverRegistry(solvers)
 
 

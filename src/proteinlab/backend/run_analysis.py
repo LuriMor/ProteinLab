@@ -1,6 +1,7 @@
 """Read-only analysis of a completed run's verified backbone and optimizer artifacts."""
 
 import json
+from dataclasses import asdict
 from uuid import UUID
 
 import numpy as np
@@ -13,30 +14,39 @@ from proteinlab.backend.schemas import (
     AnalysisSourceView,
     AnnealingTracePointView,
     ApiProblem,
+    ArtifactView,
+    AtomicStericAuditView,
     BackboneContactView,
     BackboneHydrogenBondView,
     GeneticTracePointView,
     GeometryReportView,
+    HybridAnalysisView,
+    HybridModelView,
     RamachandranView,
     ReplicaExchangeTracePointView,
     ReplicaTraversalView,
     RunAnalysisView,
     RunAtomView,
     RunResidueView,
+    StructureStage,
 )
 from proteinlab.engine import chemistry, diagnostics, ramachandran
-from proteinlab.engine.backbone_io import read_mmcif_backbone, read_pdb_backbone
-from proteinlab.engine.backbone_result import MMCIF_SCHEMA, PDB_SCHEMA
+from proteinlab.engine.atomic import atomic_sites, audit_atomic_sterics
+from proteinlab.engine.backbone_io import (
+    BACKBONE_LAYOUT,
+    read_mmcif_backbone,
+    read_mmcif_sites,
+    read_pdb_sites,
+)
 from proteinlab.engine.contracts import ArtifactKind, Representation, RunSnapshot
 from proteinlab.engine.energy_data import score_parameters
 from proteinlab.engine.ga_solver import GA_SUMMARY_SCHEMA
 from proteinlab.engine.geometry import (
-    BACKBONE_ATOMS,
-    BACKBONE_ELEMENTS,
     CHAIN_ID,
     extract_torsions,
     optional_degrees,
 )
+from proteinlab.engine.hybrid_solver import HYBRID_SUMMARY_SCHEMA, STRUCTURE_SCHEMAS
 from proteinlab.engine.remc_solver import REMC_SUMMARY_SCHEMA
 from proteinlab.engine.sa_solver import SA_SUMMARY_SCHEMA
 
@@ -56,7 +66,7 @@ def read_artifact(runs: Runs, artifact: Artifact) -> str:
         return content.read().decode("utf-8")
 
 
-def run_analysis(runs: Runs, run_id: UUID) -> RunAnalysisView:
+def run_analysis(runs: Runs, run_id: UUID, stage: StructureStage = "backbone") -> RunAnalysisView:
     with runs.sessions() as session:
         run = session.get(Run, run_id)
         if run is None:
@@ -75,50 +85,156 @@ def run_analysis(runs: Runs, run_id: UUID) -> RunAnalysisView:
             (artifact.kind, artifact.format, artifact.schema_version): artifact
             for artifact in run.result.artifacts
         }
-    pdb_artifact = artifacts.get((ArtifactKind.STRUCTURE, "pdb", PDB_SCHEMA))
-    mmcif_artifact = artifacts.get((ArtifactKind.STRUCTURE, "mmcif", MMCIF_SCHEMA))
+    models = {}
+    for name, (pdb_schema, mmcif_schema) in STRUCTURE_SCHEMAS.items():
+        pdb = artifacts.get((ArtifactKind.STRUCTURE, "pdb", pdb_schema))
+        mmcif = artifacts.get((ArtifactKind.STRUCTURE, "mmcif", mmcif_schema))
+        if pdb is not None:
+            models[name] = (pdb, mmcif)
+    if stage == "backbone" and stage not in models:
+        raise ApiProblem(
+            409, "analysis_unavailable", "No supported saved backbone PDB is available"
+        )
+    if stage not in models or (stage != "backbone" and snapshot.algorithm_id != "hybrid"):
+        raise ApiProblem(
+            409, "structure_stage_unavailable", "The selected saved structure stage is unavailable"
+        )
+    pdb_artifact, selected_mmcif = models[stage]
+    heavy = stage in ("reconstructed", "refined")
+    mmcif_artifact = models.get("backbone", (None, None))[1] if heavy else selected_mmcif
     summary_schema = {
         "sa": SA_SUMMARY_SCHEMA,
         "ga": GA_SUMMARY_SCHEMA,
         "remc": REMC_SUMMARY_SCHEMA,
+        "hybrid": HYBRID_SUMMARY_SCHEMA,
     }.get(snapshot.algorithm_id)
     summary_artifact = artifacts.get((ArtifactKind.METRICS, "json", summary_schema))
-    if pdb_artifact is None:
-        raise ApiProblem(
-            409, "analysis_unavailable", "No supported saved backbone PDB is available"
-        )
+    summary = read_summary(runs, summary_artifact, fingerprint)
+    hybrid = None
+    if snapshot.algorithm_id == "hybrid":
+        try:
+            hybrid = HybridAnalysisView.model_validate(
+                {
+                    **summary,
+                    "models": [
+                        HybridModelView(
+                            stage=name,
+                            representation=(
+                                "heavy_atom" if name in ("reconstructed", "refined") else "backbone"
+                            ),
+                            pdb=ArtifactView.model_validate(pdb),
+                            mmcif=ArtifactView.model_validate(mmcif) if mmcif is not None else None,
+                        )
+                        for name, (pdb, mmcif) in models.items()
+                    ],
+                }
+            )
+        except ValueError:
+            pass
+        if hybrid is not None and hybrid.atomic is not None:
+            read_legacy_hard_sterics(runs, snapshot.sequence, hybrid, models)
     try:
-        return describe_run(
-            runs, snapshot, fingerprint, pdb_artifact, mmcif_artifact, summary_artifact
-        )
+        return describe_run(runs, snapshot, stage, pdb_artifact, mmcif_artifact, summary, hybrid)
     except (ArtifactUnavailable, ValueError, FloatingPointError):
         raise ApiProblem(
-            410, "artifact_unavailable", "The saved backbone is unavailable or inconsistent"
+            410, "artifact_unavailable", "The saved structure is unavailable or inconsistent"
         ) from None
+
+
+def read_summary(runs: Runs, artifact: Artifact | None, fingerprint: str) -> dict:
+    if artifact is None:
+        return {}
+    try:
+        summary = json.loads(read_artifact(runs, artifact))
+    except (ArtifactUnavailable, ValueError):
+        return {}
+    return (
+        summary
+        if isinstance(summary, dict) and summary.get("snapshot_fingerprint") == fingerprint
+        else {}
+    )
+
+
+def heavy_layout(sequence: str) -> tuple[tuple[tuple[str, str], ...], ...]:
+    grouped_atoms = [[] for _ in sequence]
+    for atom in atomic_sites(sequence):
+        grouped_atoms[atom.residue_index].append((atom.name, atom.element))
+    return tuple(tuple(atoms) for atoms in grouped_atoms)
+
+
+def read_legacy_hard_sterics(
+    runs: Runs,
+    sequence: str,
+    hybrid: HybridAnalysisView,
+    models: dict[StructureStage, tuple[Artifact, Artifact | None]],
+) -> None:
+    """Audit older heavy outputs from verified bytes without rewriting saved history."""
+    assert hybrid.atomic is not None
+    for stage, model in (
+        ("reconstructed", hybrid.atomic.reconstructed),
+        ("refined", hybrid.atomic.refined),
+    ):
+        if model.audit.hard_sterics is not None or stage not in models:
+            continue
+        _, artifact = models[stage]
+        if artifact is None:
+            continue
+        try:
+            coordinates = read_mmcif_sites(
+                read_artifact(runs, artifact), sequence, heavy_layout(sequence)
+            )
+        except (ArtifactUnavailable, ValueError):
+            continue
+        measured = asdict(audit_atomic_sterics(sequence, coordinates))
+        model.audit.hard_sterics = AtomicStericAuditView.model_validate(measured)
 
 
 def describe_run(
     runs: Runs,
     snapshot: RunSnapshot,
-    fingerprint: str,
+    stage: StructureStage,
     pdb_artifact: Artifact,
     mmcif_artifact: Artifact | None,
-    summary_artifact: Artifact | None,
+    summary: dict,
+    hybrid: HybridAnalysisView | None,
 ) -> RunAnalysisView:
     sequence = snapshot.sequence
     pdb = read_artifact(runs, pdb_artifact)
-    display_coordinates = read_pdb_backbone(pdb, sequence)
-    coordinates = display_coordinates
+    heavy = stage in ("reconstructed", "refined")
+    if heavy:
+        layout = heavy_layout(sequence)
+    else:
+        layout = (BACKBONE_LAYOUT,) * len(sequence)
+    displayed = read_pdb_sites(pdb, sequence, layout)
+    if any(atoms[:4] != BACKBONE_LAYOUT for atoms in layout):
+        raise ValueError("Saved structure layout does not preserve backbone atoms")
+    displayed_backbone = np.asarray([positions[:4] for positions in displayed])
+    atomic_bonds = None
+    if heavy:
+        if hybrid is None or hybrid.atomic is None:
+            raise ValueError("The saved heavy-atom covalent graph is unavailable")
+        atomic_bonds = hybrid.atomic.bonds
+        atom_count = sum(len(atoms) for atoms in layout)
+        pairs = {(bond.first, bond.second) for bond in atomic_bonds}
+        if len(pairs) != len(atomic_bonds) or any(
+            not 0 <= first < second < atom_count for first, second in pairs
+        ):
+            raise ValueError("Saved covalent pairs do not match the atom map")
+    coordinates = displayed_backbone
     if mmcif_artifact is not None:
         coordinates = read_mmcif_backbone(read_artifact(runs, mmcif_artifact), sequence)
         # The two formats are rounded independently to three and six decimal places.
-        if np.max(np.abs(coordinates - display_coordinates)) > 0.000501:
-            raise ValueError("Saved PDB and mmCIF coordinates differ beyond export precision")
+        if np.max(np.abs(coordinates - displayed_backbone)) > 0.000501:
+            raise ValueError("Saved backbone coordinates differ beyond export precision")
     torsions = extract_torsions(coordinates)
     unavailable = {
         "per_residue_energy": "This score has no saved per-residue attribution.",
         "secondary_structure": "No secondary-structure assignment was calculated.",
-        "all_atom_validation": "The saved output contains backbone atoms only.",
+        "all_atom_validation": (
+            "The saved heavy-atom model uses implicit hydrogens."
+            if heavy
+            else "The saved output contains backbone atoms only."
+        ),
     }
     contour_version = snapshot.science.datasets.get("top8000_contours")
     if contour_version == ramachandran.reference_version():
@@ -148,17 +264,6 @@ def describe_run(
             "The source-matched hydrogen-bond parameters are unavailable."
         )
 
-    summary = {}
-    if summary_artifact is not None:
-        try:
-            artifact_summary = json.loads(read_artifact(runs, summary_artifact))
-            if (
-                isinstance(artifact_summary, dict)
-                and artifact_summary.get("snapshot_fingerprint") == fingerprint
-            ):
-                summary = artifact_summary
-        except (ArtifactUnavailable, ValueError):
-            pass
     trace = genetic_trace = None
     replica_exchange_trace = replica_temperatures = replica_traversals = None
     try:
@@ -174,10 +279,20 @@ def describe_run(
             )
     except (KeyError, ValueError):
         pass
-    if trace is None and genetic_trace is None and replica_exchange_trace is None:
+    if (
+        trace is None
+        and genetic_trace is None
+        and replica_exchange_trace is None
+        and hybrid is None
+    ):
         unavailable["trace"] = "No verified optimizer trace is available."
     try:
-        validation = GeometryReportView.model_validate(summary["fixed_backbone_geometry"])
+        if stage in ("ga", "remc"):
+            report = summary["intermediate_backbone_geometry"][stage]
+        else:
+            field = "initial_backbone_geometry" if stage == "initial" else "fixed_backbone_geometry"
+            report = summary[field]
+        validation = GeometryReportView.model_validate(report)
     except (KeyError, ValueError):
         validation = None
         unavailable["validation"] = "No verified full-precision geometry report is available."
@@ -201,8 +316,8 @@ def describe_run(
                 else None,
                 atoms=[
                     RunAtomView(name=name, element=element, xyz_angstrom=position.tolist())
-                    for name, element, position in zip(
-                        BACKBONE_ATOMS, BACKBONE_ELEMENTS, display_coordinates[index], strict=True
+                    for (name, element), position in zip(
+                        layout[index], displayed[index], strict=True
                     )
                 ],
                 exposure_angstrom2=exposure[index],
@@ -213,7 +328,8 @@ def describe_run(
     return RunAnalysisView(
         run_id=pdb_artifact.run_id,
         sequence=sequence,
-        representation="backbone",
+        representation="heavy_atom" if heavy else "backbone",
+        model_stage=stage,
         format="pdb",
         pdb=pdb,
         residues=sites,
@@ -223,6 +339,8 @@ def describe_run(
         replica_exchange_trace=replica_exchange_trace,
         replica_temperatures=replica_temperatures,
         replica_traversals=replica_traversals,
+        hybrid=hybrid,
+        atomic_bonds=atomic_bonds,
         radius_of_gyration_angstrom=diagnostics.alpha_carbon_radius_of_gyration(alpha_carbons),
         contacts=[
             BackboneContactView.model_validate(contact)

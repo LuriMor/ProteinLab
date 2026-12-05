@@ -17,6 +17,8 @@ from uuid import uuid4
 
 from Bio.PDB import MMCIFParser, PDBParser
 
+from proteinlab.engine.chemistry import residue as residue_chemistry
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -109,6 +111,7 @@ def main() -> None:
     direct = json.loads((args.output / "direct" / "result.json").read_text())
     assert direct["objective"] == objective
     structures = 0
+    heavy_structures = 0
     for artifact in completed["result"]["artifacts"]:
         with urlopen(
             args.api + f"/runs/{run_id}/artifacts/{artifact['id']}", timeout=15
@@ -135,10 +138,41 @@ def main() -> None:
             model = decoder.get_structure("result", StringIO(content.decode()))[0]
             residues = list(model.get_residues())
             assert len(residues) == len(sequence)
-            assert all(
-                {atom.name for atom in residue} == {"N", "CA", "C", "O"} for residue in residues
-            )
+            names = [{atom.name for atom in residue} for residue in residues]
+            heavy = any(atoms != {"N", "CA", "C", "O"} for atoms in names)
+            heavy_structures += heavy
+            for index, (code, residue, atoms) in enumerate(
+                zip(sequence, residues, names, strict=True)
+            ):
+                chemistry = residue_chemistry(code)
+                assert residue.resname == chemistry.component_id
+                expected = {"N", "CA", "C", "O"}
+                if heavy:
+                    expected = {
+                        atom.name
+                        for atom in chemistry.atoms
+                        if atom.element != "H" and atom.name != "OXT"
+                    }
+                    if index == len(sequence) - 1:
+                        expected.add("OXT")
+                    assert all(atom.element in {"C", "N", "O", "S"} for atom in residue)
+                assert atoms == expected
     assert structures
+    if args.algorithm == "hybrid":
+        assert heavy_structures >= 4, "Both reconstructed and refined PDB/mmCIF stages are required"
+        analysis = request(f"/runs/{run_id}/analysis")
+        hybrid = analysis["hybrid"]
+        assert hybrid["atomic"] is not None and hybrid["atomic_unavailable_reason"] is None
+        assert {model["stage"] for model in hybrid["models"]} == {
+            "initial",
+            "ga",
+            "remc",
+            "backbone",
+            "reconstructed",
+            "refined",
+        }
+        assert sum(stage["evaluations"] for stage in hybrid["stages"]) == completed["evaluations"]
+        (args.output / "analysis.json").write_text(json.dumps(analysis, indent=2) + "\n")
     reused = request("/runs", "POST", payload)
     assert reused["disposition"] == "reused" and reused["run"]["id"] == run_id
     cancel_payload = {
@@ -164,6 +198,7 @@ def main() -> None:
                 "objective": objective,
                 "observed_updates": len(observations),
                 "structure_artifacts": structures,
+                "heavy_structure_artifacts": heavy_structures,
                 "direct_parity": True,
                 "reused": True,
                 "cancelled": True,

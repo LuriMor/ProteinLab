@@ -3,11 +3,15 @@ import type { ReactNode } from "react";
 import { resourcePath, sendJson, useResource } from "../api";
 import { apiRoutes } from "../api.generated";
 import type {
-  AlgorithmView, AlgorithmVersionView, ArtifactView, EntryView, RunAnalysisView, RunView, SubmissionView, SubmitRun,
+  AlgorithmView, AlgorithmVersionView, ArtifactView, EntryView, HybridModelView, RunAnalysisView, RunView,
+  SubmissionView, SubmitRun,
 } from "../api.generated";
-import { object, parameterProperties, retainCompatibleParameters } from "../parameters";
+import {
+  object, parameterGroups, parameterProperties, parameterProperty, parameterValues, retainCompatibleParameters,
+} from "../parameters";
 import { AdvancedParameters } from "./AdvancedParameters";
 import { RunHistory } from "./Library";
+import { isModelStage, modelStages } from "./hybrid-stages";
 import { RunMolecule } from "./RunMolecule";
 import type { RunMoleculeHandle, WorkspaceColoring, WorkspaceRepresentation, WorkspaceSelectionMode } from "./RunMolecule";
 import { WorkspaceResults } from "./WorkspaceResults";
@@ -21,11 +25,16 @@ type DisplayOptions = {
   representation: WorkspaceRepresentation;
   coloring: WorkspaceColoring;
   selectionMode: WorkspaceSelectionMode;
+  showHydrogenBonds: boolean;
+  showDisulfideBonds: boolean;
 };
 
 const defaultDisplay: DisplayOptions = {
   representation: "ball-and-stick", coloring: "element", selectionMode: "residue",
+  showHydrogenBonds: false, showDisulfideBonds: false,
 };
+const savedDisplay = new Map<string, DisplayOptions>();
+const displayCacheLimit = 16;
 
 type Panel = "controls" | "results";
 
@@ -53,16 +62,20 @@ function enabledVersion(algorithm: AlgorithmView | undefined) {
   return algorithm?.available ? algorithm.versions.find((version) => version.available && version.enabled) : undefined;
 }
 
-function scalarParameters(parameters: Record<string, unknown>) {
-  return Object.fromEntries(Object.entries(parameters).flatMap(([key, value]) =>
-    typeof value === "string" || typeof value === "number" || typeof value === "boolean"
-      ? [[key, value] as const] : [],
-  ));
-}
-
 function UsedInputs({ run, version }: { run: RunView; version?: AlgorithmVersionView }) {
   const snapshot = run.snapshot;
   const schema = parameterProperties(version);
+  function row(name: string, value: unknown, properties: Record<string, unknown>, group?: string) {
+    const property = parameterProperty(properties[name], version);
+    const label = typeof property.title === "string" ? property.title : name;
+    const reducedTemperature = (snapshot.algorithm_id === "remc" || group === "replica_exchange") &&
+      (name === "cold_temperature" || name === "hot_temperature");
+    const unit = typeof property.unit === "string" ? " " + property.unit : reducedTemperature ? " reduced" : "";
+    return <div className="metric-row" key={group ? group + "." + name : name}>
+      <dt>{group ? (parameterGroups[group] ?? group) + " · " : ""}{label}</dt>
+      <dd>{String(value)}{unit}</dd>
+    </div>;
+  }
   return (
     <details className="workspace-details">
       <summary>Used inputs</summary>
@@ -73,15 +86,10 @@ function UsedInputs({ run, version }: { run: RunView; version?: AlgorithmVersion
         <dt>Representation</dt><dd>{snapshot.representation}</dd>
         <dt>Evaluation cap</dt><dd>{number(snapshot.budget.max_evaluations)}</dd>
         <dt>Time cap</dt><dd>{number(snapshot.budget.max_wall_ms / 1000)} s</dd>
-        {Object.entries(snapshot.parameters).map(([name, value]) => {
-          const property = object(schema[name]);
-          const label = typeof property.title === "string" ? property.title : name;
-          const reducedTemperature = snapshot.algorithm_id === "remc" &&
-            (name === "cold_temperature" || name === "hot_temperature");
-          const unit = typeof property.unit === "string" ? " " + property.unit : reducedTemperature ? " reduced" : "";
-          return <div className="metric-row" key={name}><dt>{label}</dt>
-            <dd>{typeof value === "object" ? JSON.stringify(value) : String(value)}{unit}</dd></div>;
-        })}
+        {Object.entries(snapshot.parameters).flatMap(([name, value]) => value && typeof value === "object"
+          ? Object.entries(object(value)).map(([field, child]) =>
+            row(field, child, object(parameterProperty(schema[name], version).properties), name))
+          : [row(name, value, schema)])}
       </dl>
     </details>
   );
@@ -96,21 +104,32 @@ function ViewControls({ display, setDisplay, molecule }: {
     <fieldset className="view-controls">
       <legend className="field-label">View</legend>
       <label>Representation
-        <select className="line-input" value={display.representation}
+        <select className="line-input" aria-label="Representation" value={display.representation}
           onChange={(event) => setDisplay({ ...display, representation: event.target.value as WorkspaceRepresentation })}>
           <option value="ball-and-stick">Ball and stick</option>
           <option value="backbone">Backbone</option>
+          <option value="cartoon">Cartoon</option>
+          <option value="cartoon-and-atoms">Cartoon + atoms</option>
         </select>
       </label>
       <label>Color
-        <select className="line-input" value={display.coloring}
+        <select className="line-input" aria-label="Color" value={display.coloring}
           onChange={(event) => setDisplay({ ...display, coloring: event.target.value as WorkspaceColoring })}>
           <option value="element">Element</option>
           <option value="sequence">Sequence</option>
+          <option value="secondary-structure">Secondary structure</option>
         </select>
       </label>
+      <label>Backbone H-bonds
+        <input type="checkbox" checked={display.showHydrogenBonds}
+          onChange={(event) => setDisplay({ ...display, showHydrogenBonds: event.target.checked })} />
+      </label>
+      <label>Disulfide bonds
+        <input type="checkbox" checked={display.showDisulfideBonds}
+          onChange={(event) => setDisplay({ ...display, showDisulfideBonds: event.target.checked })} />
+      </label>
       <label>Selection
-        <select className="line-input" value={display.selectionMode}
+        <select className="line-input" aria-label="Selection" value={display.selectionMode}
           onChange={(event) => setDisplay({ ...display, selectionMode: event.target.value as WorkspaceSelectionMode })}>
           <option value="residue">Single residue</option>
           <option value="range">Residue range</option>
@@ -124,10 +143,12 @@ function ViewControls({ display, setDisplay, molecule }: {
   );
 }
 
-function StructureDownloads({ run }: { run: RunView }) {
+function StructureDownloads({ run, stageModel }: { run: RunView; stageModel?: HybridModelView }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const structures = run.result?.artifacts.filter((artifact) => artifact.kind === "structure") ?? [];
+  const structures = stageModel ? [stageModel.pdb, ...(stageModel.mmcif ? [stageModel.mmcif] : [])]
+    : run.snapshot.algorithm_id === "hybrid" ? []
+      : run.result?.artifacts.filter((artifact) => artifact.kind === "structure") ?? [];
 
   async function download(artifact: ArtifactView) {
     setBusy(true);
@@ -139,7 +160,7 @@ function StructureDownloads({ run }: { run: RunView }) {
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = `proteinlab-${run.id}.${artifact.format}`;
+      link.download = `proteinlab-${run.id}${stageModel ? "-" + stageModel.stage : ""}.${artifact.format}`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -165,8 +186,15 @@ function StructureDownloads({ run }: { run: RunView }) {
   );
 }
 
+type HybridStageControls = {
+  requested: string | null;
+  stage: HybridModelView["stage"];
+  models: HybridModelView[];
+  fallback: boolean;
+};
+
 function RunControls({
-  run, entry, navigate, onTitleSaved, refreshRun, display, setDisplay, hasModel, molecule,
+  run, entry, navigate, onTitleSaved, refreshRun, display, setDisplay, hasModel, molecule, stages, stageModel,
 }: {
   run: RunView;
   entry: EntryView;
@@ -177,6 +205,8 @@ function RunControls({
   setDisplay: (value: DisplayOptions) => void;
   hasModel: boolean;
   molecule: { current: RunMoleculeHandle | null };
+  stages?: HybridStageControls;
+  stageModel?: HybridModelView;
 }) {
   const { title, edit, status: titleStatus, flush } = useWorkspaceTitle(entry, onTitleSaved);
   const { resource: catalogue, retry: retryCatalogue } = useResource<AlgorithmView[]>(apiRoutes.listAlgorithms.path);
@@ -185,7 +215,7 @@ function RunControls({
   const recordedVersion = current?.versions.find((version) => version.version === run.snapshot.implementation_version);
   const availableVersion = enabledVersion(current);
   const canSubmitCurrent = availableVersion?.version === recordedVersion?.version && !!recordedVersion;
-  const [parameters, setParameters] = useState(() => scalarParameters(run.requested.parameters ?? {}));
+  const [parameters, setParameters] = useState(() => parameterValues(run.requested.parameters ?? {}));
   const [settingsChanged, setSettingsChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -330,8 +360,25 @@ function RunControls({
           onClick={() => void submit(recordedVersion!, run.snapshot.algorithm_id, run.snapshot.parameters)}>Retry run</button>
       )}
       {notice && <p role="status">{notice}</p>}
+      {stages && (
+        <label className="workspace-algorithm">
+          <span className="field-label">Model stage</span>
+          <select className="line-input" value={stages.stage} onChange={(event) =>
+            navigate("/workspace/" + run.id + "?stage=" + event.target.value)}>
+            {Object.entries(modelStages).map(([stage, label]) => {
+              const available = stages.models.some((model) => model.stage === stage);
+              return <option key={stage} value={stage} disabled={!available}>
+                {label}{available ? "" : " (unavailable)"}
+              </option>;
+            })}
+          </select>
+        </label>
+      )}
+      {stages?.fallback && <p className="muted" role="status">
+        {(isModelStage(stages.requested) ? modelStages[stages.requested] : "Requested stage") + " unavailable. Showing optimized backbone."}
+      </p>}
       {hasModel && <ViewControls display={display} setDisplay={setDisplay} molecule={molecule} />}
-      <StructureDownloads run={run} />
+      <StructureDownloads key={stageModel?.stage ?? "default"} run={run} stageModel={stageModel} />
       <RunHistoryDisclosure entry={entry} navigate={(path) => void go(path)} currentRunId={run.id} />
     </>
   );
@@ -349,8 +396,9 @@ function RunHistoryDisclosure({ entry, navigate, currentRunId }: {
   );
 }
 
-function WorkspaceView({ run, navigate, error, retryRun, onTitleSaved }: {
+function WorkspaceView({ run, selectedStage, navigate, error, retryRun, onTitleSaved }: {
   run: RunView;
+  selectedStage: string | null;
   navigate: Navigate;
   error?: "missing" | "unavailable";
   retryRun: () => void;
@@ -359,14 +407,44 @@ function WorkspaceView({ run, navigate, error, retryRun, onTitleSaved }: {
   const { resource: entry, retry: retryEntry } = useResource<EntryView>(
     resourcePath(apiRoutes.getEntry.path, "entry_id", run.entry_id),
   );
-  const { resource: analysis, retry: retryAnalysis } = useResource<RunAnalysisView>(run.status === "completed"
-    ? resourcePath(apiRoutes.getRunAnalysis.path, "run_id", run.id) : null);
+  const hybrid = run.snapshot.algorithm_id === "hybrid";
+  const analysisPath = run.status === "completed" ? resourcePath(apiRoutes.getRunAnalysis.path, "run_id", run.id) : null;
+  const { resource: backbone, retry: retryBackbone } = useResource<RunAnalysisView>(analysisPath);
+  const baseModel = backbone.status === "ready" ? backbone.data : undefined;
+  const known = hybrid && isModelStage(selectedStage) ? selectedStage : "backbone";
+  const availableModels = baseModel?.hybrid?.models;
+  const omitted = availableModels && !availableModels.some((model) => model.stage === known);
+  const stage = omitted ? "backbone" : known;
+  const { resource: alternate, retry: retryAlternate } = useResource<RunAnalysisView>(
+    analysisPath && stage !== "backbone" ? analysisPath + "?stage=" + stage : null,
+  );
+  const analysis = stage === "backbone" ? backbone : alternate;
+  const retryAnalysis = stage === "backbone" ? retryBackbone : retryAlternate;
   const model = analysis.status === "ready" ? analysis.data : undefined;
-  const [display, setDisplay] = useState(defaultDisplay);
+  const [lastModel, setLastModel] = useState<RunAnalysisView>();
+  useEffect(() => { if (model) setLastModel(model); }, [model]);
+  const retainedModel = model ?? lastModel;
+  const ledger = baseModel?.hybrid ?? model?.hybrid;
+  const stages: HybridStageControls | undefined = ledger ? {
+    requested: selectedStage, stage, models: ledger.models,
+    fallback: !!selectedStage && (selectedStage !== known || !!omitted),
+  } : undefined;
+  const stageModel = model && ledger?.models.find((item) => item.stage === model.model_stage);
+  const [display, setDisplay] = useState(() => savedDisplay.get(run.id) ?? defaultDisplay);
   const [panel, setPanel] = useState<Panel>();
   const mobileButtons = useRef<HTMLDivElement>(null);
   const backRequest = useRef<HTMLAnchorElement>(null);
   const molecule = useRef<RunMoleculeHandle>(null);
+
+  function changeDisplay(next: DisplayOptions) {
+    setDisplay(next);
+    savedDisplay.delete(run.id);
+    savedDisplay.set(run.id, next);
+    if (savedDisplay.size > displayCacheLimit) {
+      const oldest = savedDisplay.keys().next().value;
+      if (oldest) savedDisplay.delete(oldest);
+    }
+  }
 
   function closePanel() {
     mobileButtons.current?.querySelector<HTMLButtonElement>("[aria-expanded='true']")?.focus();
@@ -401,7 +479,8 @@ function WorkspaceView({ run, navigate, error, retryRun, onTitleSaved }: {
         }}>
         {entry.status === "ready" ? (
           <RunControls run={run} entry={entry.data} navigate={navigate} onTitleSaved={onTitleSaved}
-            refreshRun={retryRun} display={display} setDisplay={setDisplay} hasModel={!!model} molecule={molecule} />
+            refreshRun={retryRun} display={display} setDisplay={changeDisplay} hasModel={!!model} molecule={molecule}
+            stages={stages} stageModel={stageModel} />
         ) : (
           <>
             <Back navigate={navigate} />
@@ -411,16 +490,21 @@ function WorkspaceView({ run, navigate, error, retryRun, onTitleSaved }: {
         )}
       </aside>
       <main className="workspace-model" aria-label="Model">
-        {model ? (
-          <RunMolecule key={model.run_id} analysis={model} ref={molecule}
-            representation={display.representation} coloring={display.coloring} selectionMode={display.selectionMode} />
-        ) : (
+        {retainedModel && (
+          <div className="workspace-active-model" aria-hidden={!model} inert={!model}>
+            <RunMolecule key={retainedModel.run_id} analysis={retainedModel} ref={molecule}
+              representation={display.representation} coloring={display.coloring} selectionMode={display.selectionMode}
+              showHydrogenBonds={display.showHydrogenBonds} showDisulfideBonds={display.showDisulfideBonds} />
+          </div>
+        )}
+        {!model && (
           <>
             <div className="workspace-sequence glass" tabIndex={0} aria-label="Run sequence" role="region">
               {run.snapshot.sequence}
             </div>
             <div className="workspace-message">
-              {run.status === "completed" && analysis.status === "loading" && <p role="status">Loading saved backbone…</p>}
+              {run.status === "completed" && analysis.status === "loading" &&
+                <p role="status">{hybrid ? "Loading saved model…" : "Loading saved backbone…"}</p>}
               {run.status === "completed" && analysis.status === "error" && (
                 <>
                   <p role="alert">{analysis.responseStatus === 410 ? "Saved structure is missing or corrupted." : "Saved structure unavailable."}</p>
@@ -440,17 +524,18 @@ function WorkspaceView({ run, navigate, error, retryRun, onTitleSaved }: {
           <p role="alert">Run status unavailable.</p>
           <button type="button" className="text-action" onClick={retryRun}>Retry status</button>
         </div>}
-        <WorkspaceResults run={run} analysis={model} />
+        <WorkspaceResults run={run} analysis={model} hybrid={ledger} />
       </aside>
     </div>
   );
 }
 
-function RunWorkspace({ runId, navigate, onTitleSaved }: {
-  runId: string; navigate: Navigate; onTitleSaved: (entry: EntryView) => void;
+function RunWorkspace({ runId, selectedStage, navigate, onTitleSaved }: {
+  runId: string; selectedStage: string | null; navigate: Navigate; onTitleSaved: (entry: EntryView) => void;
 }) {
   const { run, error, retry } = useRunStatus(runId);
-  if (run) return <WorkspaceView run={run} navigate={navigate} error={error} retryRun={retry} onTitleSaved={onTitleSaved} />;
+  if (run) return <WorkspaceView run={run} selectedStage={selectedStage} navigate={navigate} error={error}
+    retryRun={retry} onTitleSaved={onTitleSaved} />;
   return (
     <Placeholder navigate={navigate}>
       {!error ? <p className="muted" role="status">Loading run…</p>
@@ -460,9 +545,10 @@ function RunWorkspace({ runId, navigate, onTitleSaved }: {
   );
 }
 
-export function Workspace({ runId, navigate, onTitleSaved }: {
-  runId?: string; navigate: Navigate; onTitleSaved: (entry: EntryView) => void;
+export function Workspace({ runId, selectedStage, navigate, onTitleSaved }: {
+  runId?: string; selectedStage: string | null; navigate: Navigate; onTitleSaved: (entry: EntryView) => void;
 }) {
-  if (runId) return <RunWorkspace key={runId} runId={runId} navigate={navigate} onTitleSaved={onTitleSaved} />;
+  if (runId) return <RunWorkspace key={runId} runId={runId} selectedStage={selectedStage} navigate={navigate}
+    onTitleSaved={onTitleSaved} />;
   return <Placeholder navigate={navigate}><p className="muted">No run selected.</p></Placeholder>;
 }

@@ -801,6 +801,19 @@ h3 {
   gap: 0.25rem;
 }
 
+.parameter-group {
+  display: grid;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+}
+
+.parameter-group legend {
+  padding: 0 0.25rem;
+}
+
 .parameter-footer {
   margin-top: 0.75rem;
   justify-content: space-between;

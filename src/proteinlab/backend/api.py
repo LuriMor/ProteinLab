@@ -30,6 +30,7 @@ from proteinlab.backend.schemas import (
     ResidueChemistryView,
     RunAnalysisView,
     RunView,
+    StructureStage,
     SubmissionView,
     SubmitRun,
 )
@@ -253,11 +254,13 @@ def get_run(run_id: UUID, runs: Service) -> Envelope[RunView]:
 
 @router.get(
     "/runs/{run_id}/analysis",
-    responses={410: {"model": Envelope[None], "description": "Saved backbone unavailable"}},
+    responses={410: {"model": Envelope[None], "description": "Saved structure unavailable"}},
     operation_id="getRunAnalysis",
 )
-def get_run_analysis(run_id: UUID, runs: Service) -> Envelope[RunAnalysisView]:
-    return ok(run_analysis(runs, run_id))
+def get_run_analysis(
+    run_id: UUID, runs: Service, stage: StructureStage = "backbone"
+) -> Envelope[RunAnalysisView]:
+    return ok(run_analysis(runs, run_id, stage))
 
 
 @router.post("/runs/{run_id}/cancellation", operation_id="cancelRun")

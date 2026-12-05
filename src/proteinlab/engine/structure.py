@@ -1,6 +1,7 @@
 """Backbone consistency measurements and standard coordinate exports."""
 
 from dataclasses import dataclass
+from functools import cache
 from math import acos, degrees, isfinite
 
 import numpy as np
@@ -64,6 +65,12 @@ def _orientation(n: Vector, ca: Vector, c: Vector, cb: Vector) -> float:
     return float(np.dot(np.cross(n - ca, c - ca), cb - ca))
 
 
+@cache
+def _template_orientation(code: str) -> float:
+    source = {atom.name: np.asarray(atom.xyz_angstrom) for atom in residue(code).atoms}
+    return _orientation(source["N"], source["CA"], source["C"], source["CB"])
+
+
 def validate_geometry(model: BackboneModel) -> GeometryReport:
     """Check connectivity, bond metrics, peptide planes and template Cβ handedness."""
     if (
@@ -97,9 +104,7 @@ def validate_geometry(model: BackboneModel) -> GeometryReport:
         if code != "G":
             if cb is None or not np.isfinite(cb).all():
                 raise ValueError("A non-Gly residue requires a finite template Cβ reference")
-            source = {atom.name: np.asarray(atom.xyz_angstrom) for atom in residue(code).atoms}
-            expected = _orientation(source["N"], source["CA"], source["C"], source["CB"])
-            opposite += int(expected * _orientation(n, ca, c, cb) <= 0)
+            opposite += int(_template_orientation(code) * _orientation(n, ca, c, cb) <= 0)
             checked += 1
         if index + 1 < len(model.sequence):
             nn, nca, _, _ = model.coordinates[index + 1]

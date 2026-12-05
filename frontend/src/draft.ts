@@ -8,8 +8,11 @@ export type Draft = {
   title: string;
   sequence: string;
   algorithm: string;
-  parameters: Record<string, string | number | boolean>;
+  parameters: ParameterValues;
 };
+
+export type ParameterValue = string | number | boolean | ParameterValues;
+export type ParameterValues = { [name: string]: ParameterValue };
 
 type Journal = { id: string; draft: Draft; saved?: EntryCreate };
 type SaveStatus = "idle" | "restoring" | "pending" | "saved" | "error" | "invalid";

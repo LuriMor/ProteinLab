@@ -1,8 +1,14 @@
 import type { AlgorithmVersionView } from "./api.generated";
-import type { Draft } from "./draft";
+import type { ParameterValue, ParameterValues } from "./draft";
 
 type Schema = Record<string, unknown>;
-type Scalar = Draft["parameters"][string];
+type Scalar = Exclude<ParameterValue, ParameterValues>;
+
+export const parameterGroups: Record<string, string> = {
+  genetic: "Genetic algorithm",
+  replica_exchange: "Replica exchange",
+  annealing: "Simulated annealing",
+};
 
 export function object(value: unknown): Schema {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Schema : {};
@@ -14,6 +20,24 @@ export function numeric(value: unknown) {
 
 export function parameterProperties(version?: AlgorithmVersionView) {
   return object(object(version?.specification.parameter_schema).properties);
+}
+
+export function parameterProperty(raw: unknown, version?: AlgorithmVersionView) {
+  const property = object(raw);
+  const schema = object(version?.specification.parameter_schema);
+  const definition = typeof property.$ref === "string" && /^#\/\$defs\/\w+$/.test(property.$ref)
+    ? object(object(schema.$defs)[property.$ref.split("/").at(-1)!]) : {};
+  return { ...definition, ...property };
+}
+
+export function parameterValues(raw: Record<string, unknown>): ParameterValues {
+  return Object.fromEntries(Object.entries(raw).flatMap(([name, value]): [string, ParameterValue][] => {
+    if (typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value)) {
+      return [[name, value]];
+    }
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? [[name, parameterValues(object(value))]] : [];
+  }));
 }
 
 function accepts(property: Schema, value: Scalar) {
@@ -53,16 +77,17 @@ function accepts(property: Schema, value: Scalar) {
 }
 
 export function retainCompatibleParameters(
-  parameters: Draft["parameters"], previous?: AlgorithmVersionView, next?: AlgorithmVersionView,
+  parameters: ParameterValues, previous?: AlgorithmVersionView, next?: AlgorithmVersionView,
 ) {
   const source = parameterProperties(previous);
   const target = parameterProperties(next);
-  const retained: Draft["parameters"] = {};
+  const retained: ParameterValues = {};
   const semanticKeys = ["type", "unit", "units", "title", "description", "format", "$ref"] as const;
   for (const [name, value] of Object.entries(parameters)) {
     const before = object(source[name]);
     const after = object(target[name]);
-    if (semanticKeys.every((key) => before[key] === after[key]) && accepts(before, value) && accepts(after, value)) {
+    if (typeof value !== "object" && semanticKeys.every((key) => before[key] === after[key]) &&
+      accepts(before, value) && accepts(after, value)) {
       retained[name] = value;
     }
   }
