@@ -21,6 +21,7 @@ from Bio.PDB import MMCIFParser, PDBParser
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api", default="http://127.0.0.1:8000/v1")
+    parser.add_argument("--algorithm", default="sa", help="Installed molecular algorithm ID")
     parser.add_argument("--output", type=Path, required=True, help="New evidence directory")
     parser.add_argument("--evaluations", type=int, default=128)
     args = parser.parse_args()
@@ -63,11 +64,11 @@ def main() -> None:
     request(
         f"/entries/{entry_id}",
         "PUT",
-        {"title": "SA integration verification", "sequence": sequence},
+        {"title": f"{args.algorithm.upper()} integration verification", "sequence": sequence},
     )
     payload = {
         "entry_id": entry_id,
-        "algorithm_id": "sa",
+        "algorithm_id": args.algorithm,
         "seed": 20261205,
         "parameters": {},
         "budget": {"max_evaluations": args.evaluations, "max_wall_ms": 120000},
