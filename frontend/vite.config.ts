@@ -3,6 +3,10 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react()],
+  optimizeDeps: {
+    // Discover lazy Mol* dependencies before the first draft can trigger a dev reload.
+    entries: ["index.html", "src/ui/preview-molstar.ts"],
+  },
   server: {
     host: "127.0.0.1",
     port: 5174,
