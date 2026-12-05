@@ -1,6 +1,6 @@
 # ProteinLab
 
-Independent continuous 3D protein-folding project. Phases 0–1 provide isolated local infrastructure, typed persistence/execution contracts and a live service-status screen. Scientific solvers and molecular rendering remain pending; installing Mol* does not implement a viewer.
+Independent continuous 3D protein-folding project. Phases 0–2 provide isolated local infrastructure, typed persistence/execution contracts and the graphite composer/workspace foundation. Scientific solvers and molecular rendering remain pending; installing Mol* does not implement a viewer.
 
 ## Local setup
 
@@ -51,6 +51,12 @@ npm run test:browser
 ```
 
 Browser tests require the real backend/database and exercise desktop/narrow layouts, keyboard/touch retry and offline recovery. Generated browser screenshots/results are ignored. Production frontend build is verified separately; hosting/proxy configuration for deployment remains future work.
+
+## Frontend foundation
+
+`/` opens the composer with exactly Examples/Saved tabs, live catalogue data, editable local name/sequence drafts and optional Advanced dialog. All solver options and Fold it remain unavailable until the scientific implementations pass their gates. `/workspace` opens an empty workspace; `/workspace/{run_id}` reads that run's actual metadata or displays its real unavailable/not-found state. Browser Back/Forward preserves the local draft and selected library tab within the same document. Durable draft submission/autosave and molecular previews are later increments.
+
+Keyboard, touch, Escape, reduced motion and solid-surface fallback are verified on desktop and narrow Chromium layouts. `/status` retains local service diagnostics, outside the product navigation. No molecular result or example sequence is fabricated to fill the current empty states.
 
 ## Contracts and execution
 
