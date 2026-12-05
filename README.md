@@ -1,6 +1,6 @@
 # ProteinLab
 
-Independent continuous 3D protein-folding project. Phases 0–2 provide isolated local infrastructure, typed persistence/execution contracts and the graphite composer/workspace foundation. Scientific solvers and molecular rendering remain pending; installing Mol* does not implement a viewer.
+Independent continuous 3D protein-folding project. Phases 0–3 provide isolated local infrastructure, typed persistence/execution contracts and the graphite composer/workspace foundation. The current build adds a real initial Mol* backbone preview. Folding solvers remain unavailable.
 
 ## Local setup
 
@@ -54,9 +54,28 @@ Browser tests require the real backend/database and exercise desktop/narrow layo
 
 ## Frontend foundation
 
-`/` opens the composer with exactly Examples/Saved tabs, live catalogue data, editable local name/sequence drafts and optional Advanced dialog. All solver options and Fold it remain unavailable until the scientific implementations pass their gates. `/workspace` opens an empty workspace; `/workspace/{run_id}` reads that run's actual metadata or displays its real unavailable/not-found state. Browser Back/Forward preserves the local draft and selected library tab within the same document. Durable draft submission/autosave and molecular previews are later increments.
+`/` opens the composer with exactly Examples/Saved tabs, live catalogue data, editable local name/sequence drafts and optional Advanced dialog. All solver options and Fold it remain unavailable until the scientific implementations pass their gates. `/workspace` opens an empty workspace; `/workspace/{run_id}` reads that run's actual metadata or displays its real unavailable/not-found state. Browser Back/Forward preserves the local draft and selected library tab within the same document. Durable draft submission/autosave and the full amino-acid composer remain later increments.
 
 Keyboard, touch, Escape, reduced motion and solid-surface fallback are verified on desktop and narrow Chromium layouts. `/status` retains local service diagnostics, outside the product navigation. No molecular result or example sequence is fabricated to fill the current empty states.
+
+## Initial molecular geometry
+
+Typing a valid sequence prepares a real initial N/CA/C/O backbone through `POST /api/v1/previews`. Mol* loads those coordinates and synchronizes residue selection with the sequence strip; Fit view, rotation and zoom operate on the molecule. This is unoptimized geometry, not a predicted fold. The preview endpoint supports up to 256 residues and a 64 KiB request body on this development host, returning errors rather than truncating input. Chemistry and preview endpoints work without a database connection.
+
+The same geometry runs directly from Python:
+
+```python
+from proteinlab.engine.geometry import build_backbone
+from proteinlab.engine.structure import export_mmcif, validate_geometry
+
+model = build_backbone("ACDEFGHIKLMNPQRSTVWY")
+report = validate_geometry(model)
+cif_text = export_mmcif(model)
+```
+
+Coordinates use ångströms; internal torsions use radians. Undefined terminal angles are `None`. Omega belongs to the incoming peptide bond. Exported PDB/mmCIF files contain only the modeled backbone atoms. Separate CCD-derived side-chain centers and Cβ references support modeling and handedness checks; they are not extra exported atoms. Full side-chain geometry, Pro ring closure, pH-dependent charges and chemical/thermodynamic validity remain outside this representation.
+
+Small source snapshots and their licenses/attribution are bundled with the engine. Verify them offline with `.venv/bin/python scripts/acquire_phase3_data.py`. Use `--download` only to reproduce the pinned upstream inputs; changed upstream bytes leave the bundled snapshot intact and require a deliberate data revision. The Top8000 values are percentile contours. Their validation and uniform favored-center proposal do not establish an empirical probability density or a torsion energy. [Scientific provenance and limitations](codex/logs/phase-03/science.md) · [Independent numerical verification](codex/logs/phase-03/independent-science.md) · [Live viewer evidence](codex/logs/phase-03/viewer.md)
 
 ## Contracts and execution
 
