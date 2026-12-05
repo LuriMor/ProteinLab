@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr
+    usalign_executable: Path = Path(".local/tools/USalign")
     artifact_root: Path = Path(".local/artifacts")
 
     @field_validator("database_url")

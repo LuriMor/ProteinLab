@@ -31,6 +31,7 @@ from proteinlab.backend.schemas import (
     normalize_draft_sequence,
 )
 from proteinlab.engine.contracts import MAX_SEED, RunSnapshot
+from proteinlab.engine.reference_structure import MAX_REFERENCE_RESIDUES
 from proteinlab.engine.registry import InstalledSolver, SolverRegistry
 
 ACTIVE = (RunStatus.QUEUED, RunStatus.RUNNING)
@@ -82,6 +83,7 @@ class Runs:
                         family=algorithm.family,
                         available=any(version.available for version in versions),
                         versions=versions,
+                        max_submission_sequence_length=MAX_REFERENCE_RESIDUES,
                     )
                 )
             return catalogue
@@ -240,6 +242,12 @@ class Runs:
                     and all(self.artifacts.verify(item) for item in run.result.artifacts)
                 ):
                     return SubmissionView(run=RunView.model_validate(run), disposition="reused")
+            if len(entry.sequence) > MAX_REFERENCE_RESIDUES:
+                raise ApiProblem(
+                    422,
+                    "sequence_limit",
+                    f"New folding runs accept up to {MAX_REFERENCE_RESIDUES} residues",
+                )
             run = Run(
                 entry_id=entry.id,
                 algorithm_version_id=version.id,

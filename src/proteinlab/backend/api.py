@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from typing import Annotated, BinaryIO
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, FastAPI, Query, Request, Response
@@ -11,6 +12,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from proteinlab.backend.artifacts import ArtifactUnavailable
 from proteinlab.backend.models import Artifact, EntrySource
+from proteinlab.backend.reference_views import download_reference, get_reference, request_reference
 from proteinlab.backend.run_analysis import run_analysis
 from proteinlab.backend.runs import Runs, missing
 from proteinlab.backend.schemas import (
@@ -29,6 +31,7 @@ from proteinlab.backend.schemas import (
     RamachandranView,
     ResidueChemistryView,
     RunAnalysisView,
+    RunReferenceView,
     RunView,
     StructureStage,
     SubmissionView,
@@ -261,6 +264,47 @@ def get_run_analysis(
     run_id: UUID, runs: Service, stage: StructureStage = "backbone"
 ) -> Envelope[RunAnalysisView]:
     return ok(run_analysis(runs, run_id, stage))
+
+
+@router.get("/runs/{run_id}/reference", operation_id="getRunReference")
+def get_run_reference(
+    run_id: UUID, runs: Service, request: Request, stage: StructureStage = "backbone"
+) -> Envelope[RunReferenceView]:
+    return ok(get_reference(runs, run_id, stage, request.app.state.usalign_executable))
+
+
+@router.post("/runs/{run_id}/reference", operation_id="requestRunReference")
+def request_run_reference(
+    run_id: UUID,
+    runs: Service,
+    request: Request,
+    stage: StructureStage = "backbone",
+    retry: bool = False,
+) -> Envelope[RunReferenceView]:
+    request_reference(runs, run_id, retry)
+    return ok(get_reference(runs, run_id, stage, request.app.state.usalign_executable))
+
+
+@router.get(
+    "/runs/{run_id}/reference/artifacts/{artifact_id}",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            }
+        },
+        410: {"model": Envelope[None], "description": "Source artifact is missing or corrupted"},
+    },
+    operation_id="downloadReferenceArtifact",
+)
+def download_reference_artifact(run_id: UUID, artifact_id: UUID, runs: Service) -> Response:
+    content, filename, media_type = download_reference(runs, run_id, artifact_id)
+    return Response(
+        content,
+        media_type=media_type,
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}"},
+    )
 
 
 @router.post("/runs/{run_id}/cancellation", operation_id="cancelRun")
