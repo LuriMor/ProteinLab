@@ -63,10 +63,9 @@ function mapStructure(structure: Structure, preview: PreviewView) {
   return { residues, loci };
 }
 
-export async function createPreviewViewer(
+export async function initializePreviewContext(
   host: HTMLDivElement,
   element: HTMLCanvasElement,
-  onPick: (preview: PreviewView, index: number | null) => void,
   onContextLoss: (lost: boolean) => void,
   signal: AbortSignal,
 ) {
@@ -100,13 +99,34 @@ export async function createPreviewViewer(
   }
 
   const canvas = plugin.canvas3d;
+  const resize = new ResizeObserver(plugin.handleResize);
+  resize.observe(host);
+  const lost = plugin.canvas3dContext?.contextLost?.subscribe(() => onContextLoss(true));
+  const restored = canvas.webgl.contextRestored.subscribe(() => onContextLoss(false));
+  return {
+    plugin,
+    canvas,
+    disconnect() {
+      lost?.unsubscribe();
+      restored.unsubscribe();
+      resize.disconnect();
+    },
+  };
+}
+
+export async function createPreviewViewer(
+  host: HTMLDivElement,
+  element: HTMLCanvasElement,
+  onPick: (preview: PreviewView, index: number | null) => void,
+  onContextLoss: (lost: boolean) => void,
+  signal: AbortSignal,
+) {
+  const { plugin, canvas, disconnect } = await initializePreviewContext(host, element, onContextLoss, signal);
   let active: (ReturnType<typeof mapStructure> & { preview: PreviewView; structure: Structure }) | undefined;
   let marked: StructureElement.Loci | undefined;
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
 
-  const resize = new ResizeObserver(plugin.handleResize);
-  resize.observe(host);
   const click = plugin.behaviors.interaction.click.subscribe(({ current, button }) => {
     if (!active || button !== ButtonsType.Flag.Primary) return;
     const { loci } = current;
@@ -115,9 +135,6 @@ export async function createPreviewViewer(
       ? StructureElement.Loci.getFirstLocation(atoms) : undefined;
     onPick(active.preview, location ? active.residues.get(locationKey(location))?.index ?? null : null);
   });
-  const lost = plugin.canvas3dContext?.contextLost?.subscribe(() => onContextLoss(true));
-  const restored = canvas.webgl.contextRestored.subscribe(() => onContextLoss(false));
-
   return {
     load(preview: PreviewView, loadSignal: AbortSignal) {
       // The plugin owns one mutable data tree. Serialize edits and abandon superseded loads.
@@ -163,9 +180,7 @@ export async function createPreviewViewer(
       if (disposed) return;
       disposed = true;
       click.unsubscribe();
-      lost?.unsubscribe();
-      restored.unsubscribe();
-      resize.disconnect();
+      disconnect();
       void queue.then(() => plugin.dispose());
     },
   };

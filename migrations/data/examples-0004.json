@@ -1,0 +1,145 @@
+{
+  "archive_license": "CC0-1.0",
+  "examples": [
+    {
+      "id": "1896288e-06a2-5cf8-9dc0-494b5ee0e0d7",
+      "provenance": {
+        "author_chain_id": "A",
+        "author_residue_end": 10,
+        "author_residue_start": 1,
+        "entity_id": "1",
+        "entry_version": "1.4",
+        "label_chain_id": "A",
+        "pdb_id": "1UAO",
+        "revision_date": "2023-12-27",
+        "sequence_sha256": "539b322bacb5376ca1c0a5ccad3196eb77b38dae8a09ae4a6cb83f40826936a7",
+        "source": "wwpdb",
+        "source_url": "https://www.rcsb.org/structure/1UAO"
+      },
+      "sequence": "GYDPETGTWG",
+      "title": "Chignolin"
+    },
+    {
+      "id": "563e935d-9ce9-5318-8275-5f88b2c1a0d3",
+      "provenance": {
+        "author_chain_id": "A",
+        "author_residue_end": 20,
+        "author_residue_start": 1,
+        "entity_id": "1",
+        "entry_version": "1.5",
+        "label_chain_id": "A",
+        "pdb_id": "1L2Y",
+        "revision_date": "2024-05-08",
+        "sequence_sha256": "19cebf871155837d795f57cbb6fcc40d006098dfebed5a1b449ee106ff6d0c30",
+        "source": "wwpdb",
+        "source_url": "https://www.rcsb.org/structure/1L2Y"
+      },
+      "sequence": "NLYIQWLKDGGPSSGRPPPS",
+      "title": "Trp-cage TC5b"
+    },
+    {
+      "id": "37e5279e-adc0-5426-9eb6-0763db044e25",
+      "provenance": {
+        "author_chain_id": "A",
+        "author_residue_end": 76,
+        "author_residue_start": 41,
+        "entity_id": "1",
+        "entry_version": "1.4",
+        "label_chain_id": "A",
+        "pdb_id": "1VII",
+        "revision_date": "2024-05-22",
+        "sequence_sha256": "4611fbd99ec215fde112c852a42435eb79d59906457ef09d8bf5116732b6a587",
+        "source": "wwpdb",
+        "source_url": "https://www.rcsb.org/structure/1VII",
+        "uniprot_alignment": {
+          "accession": "P02640",
+          "construct_begin": 2,
+          "construct_end": 36,
+          "entry_version": 163,
+          "reference_begin": 792,
+          "reference_end": 826,
+          "sequence_version": 2
+        }
+      },
+      "sequence": "MLSDEDFKAVFGMTRSAFANLPLWKQQNLKKEKGLF",
+      "title": "Villin headpiece"
+    }
+  ],
+  "license_url": "https://www.wwpdb.org/about/usage-policies",
+  "retrieved": "2026-12-05",
+  "sources": {
+    "1L2Y.entity.json": {
+      "bytes": 3190,
+      "sha256": "ab629614deb72c71f3df6b89c55f61a651782245ec7323497eff0a52829da4b6",
+      "url": "https://data.rcsb.org/rest/v1/core/polymer_entity/1L2Y/1"
+    },
+    "1L2Y.entry.json": {
+      "bytes": 10718,
+      "sha256": "03aae84eaf542e34f8a8ba331967499f1f6ab047592b08db0920f98643e0bcc1",
+      "url": "https://data.rcsb.org/rest/v1/core/entry/1L2Y"
+    },
+    "1L2Y.fasta": {
+      "bytes": 47,
+      "fasta": ">1L2Y_1|Chain A|TC5b|null\nNLYIQWLKDGGPSSGRPPPS\n",
+      "sha256": "bb69f436df4243ef0fb0d1efb4acf2d4839509997b77f715e73cfaa91f70c7d5",
+      "url": "https://www.rcsb.org/fasta/entry/1L2Y/display"
+    },
+    "1L2Y.instance.json": {
+      "bytes": 2964,
+      "sha256": "58fb0c9462aa2222936cb4a1b8ff6e31b04c601d14ed1d50d3f338b9a93bd65e",
+      "url": "https://data.rcsb.org/rest/v1/core/polymer_entity_instance/1L2Y/A"
+    },
+    "1UAO.entity.json": {
+      "bytes": 2965,
+      "sha256": "d7684590603556d53b5b6d46cd6833d14463692df7370887030549651f70cf35",
+      "url": "https://data.rcsb.org/rest/v1/core/polymer_entity/1UAO/1"
+    },
+    "1UAO.entry.json": {
+      "bytes": 8837,
+      "sha256": "c3fecbe99fef4e144fd4e0f48e2dc6b8faf70bd4bfcd64ae1fcad1165ccc558a",
+      "url": "https://data.rcsb.org/rest/v1/core/entry/1UAO"
+    },
+    "1UAO.fasta": {
+      "bytes": 42,
+      "fasta": ">1UAO_1|Chain A|Chignolin|null\nGYDPETGTWG\n",
+      "sha256": "047be99ed60b2fcda4e0aa43af01b7b11a2cf11c84a398c4d7c4ff6695670147",
+      "url": "https://www.rcsb.org/fasta/entry/1UAO/display"
+    },
+    "1UAO.instance.json": {
+      "bytes": 3041,
+      "sha256": "14aba7fa297257fb2bbeff55597e51a1c795171a45f095a7f2763a817c408063",
+      "url": "https://data.rcsb.org/rest/v1/core/polymer_entity_instance/1UAO/A"
+    },
+    "1VII.entity.json": {
+      "bytes": 45140,
+      "sha256": "cb9be3415d88a09fcad03f4692df69bf64c304b3356a9f6e5450c1d15892f080",
+      "url": "https://data.rcsb.org/rest/v1/core/polymer_entity/1VII/1"
+    },
+    "1VII.entry.json": {
+      "bytes": 8839,
+      "sha256": "c0185e8ab3f7440bbf717cf593d6ee112e1ad7c6e1aa1e5faa723a7a2c38ea0f",
+      "url": "https://data.rcsb.org/rest/v1/core/entry/1VII"
+    },
+    "1VII.fasta": {
+      "bytes": 81,
+      "fasta": ">1VII_1|Chain A|VILLIN|Gallus gallus (9031)\nMLSDEDFKAVFGMTRSAFANLPLWKQQNLKKEKGLF\n",
+      "sha256": "0a38c300a7028266f1c8a32c83fb13958c7de18d8d80e1c4c9a75e10f405d3a0",
+      "url": "https://www.rcsb.org/fasta/entry/1VII/display"
+    },
+    "1VII.instance.json": {
+      "bytes": 5290,
+      "sha256": "cdbd8e7f20bc98c03176af935f1e48736ab717bc107008d0965b5f4b00efd3dc",
+      "url": "https://data.rcsb.org/rest/v1/core/polymer_entity_instance/1VII/A"
+    },
+    "P02640.fasta": {
+      "bytes": 914,
+      "sha256": "70205738ed406c8ee29c393a82833611ac256ae88041ebfbddbbc680fad80327",
+      "url": "https://rest.uniprot.org/uniprotkb/P02640.fasta"
+    },
+    "P02640.json": {
+      "bytes": 41936,
+      "sha256": "233c8630545cfe9e3fb76a5747c70879508e2620d3add3cc2ca91535d7da96f0",
+      "url": "https://rest.uniprot.org/uniprotkb/P02640.json"
+    }
+  }
+}

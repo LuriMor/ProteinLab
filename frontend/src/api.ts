@@ -32,7 +32,7 @@ export function resourcePath(template: string, parameter: string, value: string)
   return template.replace("{" + parameter + "}", encodeURIComponent(value));
 }
 
-export function useResource<T>(path: string) {
+export function useResource<T>(path: string, revision?: unknown) {
   const [result, setResult] = useState<{ path: string; resource: Resource<T> }>();
   const [attempt, setAttempt] = useState(0);
 
@@ -47,7 +47,7 @@ export function useResource<T>(path: string) {
       current = false;
       controller.abort();
     };
-  }, [path, attempt]);
+  }, [path, revision, attempt]);
 
   function retry() {
     setResult(undefined);
@@ -89,4 +89,26 @@ export function useInitialPreview(draft: string) {
   const resource: Resource<PreviewView> | { status: "empty" } = !sequence ? { status: "empty" }
     : result?.sequence === sequence && result.attempt === attempt ? result.resource : { status: "loading" };
   return { resource, retry: () => setAttempt((previous) => previous + 1) };
+}
+
+export async function sendJson<T>(path: string, method: string, body: object) {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(path, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!response.ok) return { ok: false as const, status: response.status };
+    const envelope = await response.json() as { success: boolean; data: T | null };
+    if (envelope?.success && envelope.data != null) return { ok: true as const, data: envelope.data };
+    return { ok: false as const, status: response.status };
+  } catch {
+    return { ok: false as const, status: 0 };
+  } finally {
+    window.clearTimeout(timeout);
+  }
 }

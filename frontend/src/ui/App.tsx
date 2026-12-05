@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { EntrySource } from "../api.generated";
+import { useComposerDraft } from "../draft";
 import { Composer } from "./Composer";
-import type { Draft } from "./Composer";
 import { StatusPage } from "./StatusPage";
 import { Workspace } from "./Workspace";
 import { AppLink } from "./primitives";
@@ -15,11 +15,14 @@ function pathFromLocation() {
 export function App() {
   const [path, setPath] = useState(pathFromLocation);
   const previousPath = useRef(path);
-  const [draft, setDraft] = useState<Draft>({ title: "", sequence: "", algorithm: "" });
+  const navigation = useRef(0);
+  const draft = useComposerDraft();
   const [library, setLibrary] = useState<EntrySource>("example");
 
   useEffect(() => {
     function pop() {
+      navigation.current++;
+      if (previousPath.current === "/") void draft.flush();
       setPath(pathFromLocation());
     }
 
@@ -37,26 +40,32 @@ export function App() {
     return () => window.cancelAnimationFrame(handler);
   }, [path]);
 
-  function navigate(next: string) {
+  async function navigate(next: string) {
     if (next === path) return;
+    const ticket = ++navigation.current;
+    if (path === "/") {
+      const saved = await draft.flush();
+      if (!saved && draft.status !== "invalid") return;
+    }
+    if (navigation.current !== ticket) return;
     window.history.pushState(null, "", next);
     setPath(next);
     window.scrollTo(0, 0);
   }
 
   if (path === "/") {
-    return <Composer draft={draft} setDraft={setDraft} library={library} setLibrary={setLibrary} navigate={navigate} />;
+    return <Composer draftState={draft} library={library} setLibrary={setLibrary} navigate={(next) => void navigate(next)} />;
   }
   if (path === "/status") return <StatusPage />;
 
   const match = runPath.exec(path);
   if (match || path === "/workspace" || path === "/workspace/") {
-    return <Workspace runId={match?.[1]} navigate={navigate} />;
+    return <Workspace runId={match?.[1]} navigate={(next) => void navigate(next)} />;
   }
   return (
     <main className="setup">
       <h1 tabIndex={-1}>Page not found</h1>
-      <AppLink href="/" navigate={navigate} className="text-action">Back to composer</AppLink>
+      <AppLink href="/" navigate={(next) => void navigate(next)} className="text-action">Back to composer</AppLink>
     </main>
   );
 }

@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useResource, resourcePath } from "../api";
 import { apiRoutes } from "../api.generated";
-import type { EntrySource, EntryView, RunView } from "../api.generated";
+import type { EntryCreate, EntrySource, EntryView, RunView } from "../api.generated";
 import { AppLink, Card } from "./primitives";
 import type { Navigate } from "./primitives";
 
@@ -41,14 +41,21 @@ function RunHistory({ entry, navigate }: { entry: EntryView; navigate: Navigate 
   );
 }
 
-function SavedCard({ entry, navigate }: { entry: EntryView; navigate: Navigate }) {
+function SavedCard({ entry, navigate, onOpenDraft }: {
+  entry: EntryView;
+  navigate: Navigate;
+  onOpenDraft: (entry: EntryView) => void;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
     <Card>
       <details onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary>{entry.title}</summary>
-        {open && <RunHistory entry={entry} navigate={navigate} />}
+        {open && <>
+          <button type="button" className="text-action" onClick={() => onOpenDraft(entry)}>Open draft</button>
+          <RunHistory entry={entry} navigate={navigate} />
+        </>}
       </details>
     </Card>
   );
@@ -73,10 +80,41 @@ function Pagination({
   );
 }
 
-function EntryList({ source, navigate }: { source: EntrySource; navigate: Navigate }) {
+type LibraryActions = {
+  onExample: (entry: EntryView) => void;
+  canLaunchExample: boolean;
+  onOpenDraft: (entry: EntryView) => void;
+  savedRevision?: EntryCreate;
+};
+
+function ExampleCard({ entry, onExample, available }: {
+  entry: EntryView;
+  onExample: (entry: EntryView) => void;
+  available: boolean;
+}) {
+  const pdb = entry.provenance?.pdb_id;
+  const source = entry.provenance?.source_url;
+  return (
+    <Card>
+      <button className="text-action example-launch" type="button" disabled={!available}
+        aria-describedby={!available ? "algorithm-status" : undefined} onClick={() => onExample(entry)}>
+        {entry.title}
+      </button>
+      <p className="muted">{entry.sequence_length} residues</p>
+      {typeof pdb === "string" && typeof source === "string" && source.startsWith("https://www.rcsb.org/structure/") && (
+        <a className="example-source" href={source} target="_blank" rel="noreferrer">PDB {pdb}</a>
+      )}
+    </Card>
+  );
+}
+
+function EntryList({ source, navigate, onExample, canLaunchExample, onOpenDraft, savedRevision }: {
+  source: EntrySource;
+  navigate: Navigate;
+} & LibraryActions) {
   const [offset, setOffset] = useState(0);
   const path = apiRoutes.listEntries.path + "?source=" + source + "&limit=" + pageSize + "&offset=" + offset;
-  const { resource, retry } = useResource<EntryView[]>(path);
+  const { resource, retry } = useResource<EntryView[]>(path, source === "user" ? savedRevision : undefined);
 
   if (resource.status === "loading") return <p className="muted" role="status">Loading…</p>;
   if (resource.status === "error") {
@@ -94,8 +132,8 @@ function EntryList({ source, navigate }: { source: EntrySource; navigate: Naviga
         <p className="muted">{source === "example" ? "No examples yet." : "No saved proteins yet."}</p>
       )}
       {resource.data.map((entry) => source === "user"
-        ? <SavedCard key={entry.id} entry={entry} navigate={navigate} />
-        : <Card key={entry.id}><h3>{entry.title}</h3><p className="muted">{entry.sequence_length} residues</p></Card>)}
+        ? <SavedCard key={entry.id} entry={entry} navigate={navigate} onOpenDraft={onOpenDraft} />
+        : <ExampleCard key={entry.id} entry={entry} onExample={onExample} available={canLaunchExample} />)}
       <Pagination length={resource.data.length} offset={offset} setOffset={setOffset} />
     </>
   );
@@ -105,11 +143,12 @@ export function Library({
   source,
   setSource,
   navigate,
+  ...actions
 }: {
   source: EntrySource;
   setSource: (source: EntrySource) => void;
   navigate: Navigate;
-}) {
+} & LibraryActions) {
   const tablist = useRef<HTMLDivElement>(null);
 
   function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
@@ -161,7 +200,7 @@ export function Library({
           hidden={source !== tab.source}
           tabIndex={0}
         >
-          {source === tab.source && <EntryList source={source} navigate={navigate} />}
+          {source === tab.source && <EntryList source={source} navigate={navigate} {...actions} />}
         </div>
       ))}
     </aside>
