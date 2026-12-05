@@ -30,13 +30,15 @@ class InstalledSolver:
     default_budget: ExecutionBudget
     execute: Callable[[RunSnapshot, ExecutionContext], SolverResult]
     required_artifacts: tuple[ArtifactKind, ...] = (ArtifactKind.STRUCTURE,)
+    max_sequence_length: int | None = None
+    max_budget: ExecutionBudget | None = None
 
     @property
     def key(self) -> tuple[str, str]:
         return self.algorithm_id, self.implementation_version
 
     def manifest(self) -> dict:
-        return {
+        specification = {
             "parameter_schema_version": self.parameter_schema_version,
             "default_policy_version": self.default_policy_version,
             "science": self.science.model_dump(mode="json"),
@@ -46,6 +48,23 @@ class InstalledSolver:
             "default_budget": self.default_budget.model_dump(mode="json"),
             "required_artifacts": list(self.required_artifacts),
         }
+        if self.max_sequence_length is not None:
+            specification["max_sequence_length"] = self.max_sequence_length
+        if self.max_budget is not None:
+            specification["max_budget"] = self.max_budget.model_dump(mode="json")
+        return specification
+
+    def check_limits(self, sequence: str, budget: ExecutionBudget) -> None:
+        if self.max_sequence_length is not None and len(sequence) > self.max_sequence_length:
+            raise ValueError(f"This solver supports at most {self.max_sequence_length} residues")
+        if self.max_budget is not None and (
+            budget.max_evaluations > self.max_budget.max_evaluations
+            or budget.max_wall_ms > self.max_budget.max_wall_ms
+        ):
+            raise ValueError(
+                f"This solver allows at most {self.max_budget.max_evaluations} evaluations "
+                f"and {self.max_budget.max_wall_ms} milliseconds"
+            )
 
 
 class SolverRegistry:
@@ -67,9 +86,6 @@ class SolverRegistry:
         return self._solvers.get((algorithm_id, implementation_version))
 
 
-INSTALLED_SOLVERS = SolverRegistry()
-
-
 def run_solver(
     registry: SolverRegistry, snapshot: RunSnapshot, context: ExecutionContext | None = None
 ) -> SolverResult:
@@ -77,6 +93,7 @@ def run_solver(
     solver = registry.lookup(snapshot.algorithm_id, snapshot.implementation_version)
     if solver is None:
         raise LookupError("The resolved solver version is unavailable")
+    solver.check_limits(snapshot.sequence, snapshot.budget)
     parameters = solver.parameter_model.model_validate(snapshot.parameters).model_dump(mode="json")
     if (
         snapshot.science != solver.science
@@ -99,7 +116,11 @@ def run_solver(
             raise ValueError("The solver exceeded its evaluation budget")
         caller.publish(progress)
 
-    guarded = ExecutionContext(checkpoint=checkpoint, progress=publish)
+    guarded = ExecutionContext(
+        checkpoint=checkpoint,
+        progress=publish,
+        remaining_seconds=lambda: max(0.0, deadline - monotonic()),
+    )
     guarded.checkpoint()
     result = solver.execute(snapshot.model_copy(deep=True), guarded)
     guarded.checkpoint()
@@ -110,3 +131,17 @@ def run_solver(
     if not set(solver.required_artifacts) <= {artifact.kind for artifact in result.artifacts}:
         raise ValueError("The solver omitted a required artifact")
     return result
+
+
+def _installed_solvers() -> SolverRegistry:
+    from proteinlab.engine.energy_data import ScoreDataUnavailable
+    from proteinlab.engine.sa_solver import installed_sa
+
+    try:
+        solver = installed_sa()
+    except ScoreDataUnavailable:
+        return SolverRegistry()
+    return SolverRegistry((solver,))
+
+
+INSTALLED_SOLVERS = _installed_solvers()

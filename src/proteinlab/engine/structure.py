@@ -194,11 +194,12 @@ def validate_model_integrity(model: BackboneModel) -> None:
                 raise ValueError("Backbone proxies disagree with the CCD template and local frame")
 
 
-def export_pdb(model: BackboneModel) -> str:
+def export_pdb(model: BackboneModel, *, optimized: bool = False) -> str:
     """Export modeled backbone atoms only using one-based PDB author numbering."""
     if len(model.residues) > 9999:
         raise ValueError("This model exceeds the PDB residue-number field")
-    lines = ["REMARK 900 INITIAL BACKBONE GEOMETRY", "MODEL        1"]
+    title = "BEST-SCORED BACKBONE GEOMETRY" if optimized else "INITIAL BACKBONE GEOMETRY"
+    lines = [f"REMARK 900 {title}", "MODEL        1"]
     serial = 0
     for site, positions in zip(model.residues, model.coordinates, strict=True):
         for atom, element, position in zip(
@@ -223,11 +224,12 @@ def export_pdb(model: BackboneModel) -> str:
     return "\n".join(lines) + "\n"
 
 
-def export_mmcif(model: BackboneModel) -> str:
+def export_mmcif(model: BackboneModel, *, optimized: bool = False) -> str:
     """Export the same model with explicit mmCIF label and author identity fields."""
+    title = "Best-scored backbone geometry" if optimized else "Initial backbone geometry"
     lines = [
         "data_proteinlab",
-        "_struct.title 'Initial backbone geometry'",
+        f"_struct.title '{title}'",
         "_entity.id 1",
         "_entity.type polymer",
         "_entity_poly.entity_id 1",

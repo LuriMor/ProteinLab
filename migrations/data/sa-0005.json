@@ -1,0 +1,113 @@
+{
+  "algorithm_id": "sa",
+  "id": "3b386bf5-d3ca-5843-9920-0b8c977e7484",
+  "specification": {
+    "default_budget": {
+      "max_evaluations": 512,
+      "max_wall_ms": 20000
+    },
+    "default_policy_version": "local-exploratory-sa-v1",
+    "default_representation": "backbone",
+    "max_budget": {
+      "max_evaluations": 100000,
+      "max_wall_ms": 120000
+    },
+    "max_sequence_length": 64,
+    "parameter_schema": {
+      "additionalProperties": false,
+      "description": "One typed catalogue schema for the search controls and energy weights.",
+      "properties": {
+        "electrostatic": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Electrostatic weight",
+          "type": "number"
+        },
+        "final_temperature_fraction": {
+          "default": 0.05,
+          "description": "Geometric cooling endpoint relative to the calibrated starting temperature.",
+          "maximum": 1,
+          "minimum": 0.001,
+          "title": "Final temperature fraction",
+          "type": "number"
+        },
+        "hbond": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Hydrogen bond weight",
+          "type": "number"
+        },
+        "mj": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Miyazawa\u2013Jernigan contact weight",
+          "type": "number"
+        },
+        "solvation": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Solvation weight",
+          "type": "number"
+        },
+        "stagnation_steps": {
+          "default": 0,
+          "description": "Stop after this many proposals without a new best score. Zero disables it.",
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Stagnation limit",
+          "type": "integer"
+        },
+        "steric": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Steric weight",
+          "type": "number"
+        },
+        "target_uphill_acceptance": {
+          "default": 0.8,
+          "description": "Target mean acceptance for the scored uphill calibration proposals.",
+          "maximum": 0.95,
+          "minimum": 0.05,
+          "title": "Initial uphill acceptance target",
+          "type": "number"
+        },
+        "torsion": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Torsion weight",
+          "type": "number"
+        },
+        "torsion_step_deg": {
+          "default": 25.0,
+          "description": "Standard deviation in degrees for a wrapped Gaussian torsion move.",
+          "maximum": 180,
+          "minimum": 0.1,
+          "title": "Torsion step scale",
+          "type": "number"
+        }
+      },
+      "title": "AnnealingParameters",
+      "type": "object"
+    },
+    "parameter_schema_version": "sa-energy-search-v1",
+    "representations": [
+      "backbone"
+    ],
+    "required_artifacts": [
+      "structure",
+      "metrics"
+    ],
+    "science": {
+      "chemistry": "ccd20-2026-12-05-92b2aff85c1b",
+      "datasets": {
+        "mj1996_table3": "a2d7ad24f8116f953aa834903cb7372faf9a4a1d0cf616d50d91352e5f6bf6f6",
+        "score_parameters": "e1fc3e81c4f1b3ce09da3b6ad5d4a8d237462e0b2d7cbeabea96ff4367613da1",
+        "top2018_rama": "e89f153662cf89ae0facfaf2bfa03d7269dcf6c692ef2bd9cf2e2b36d982137a",
+        "top8000_contours": "top8000-7b0c33dd2885"
+      },
+      "geometry": "nerf-backbone-v1-pb1.1.0-ed5b509dd78a",
+      "score": "reduced-backbone-centroid-v1"
+    }
+  },
+  "version": "sa-backbone-v1"
+}
