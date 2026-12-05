@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ChartNoAxesCombined, FlaskConical, GitCompareArrows } from "lucide-react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { AnnealingTracePointView, GeneticTracePointView, HybridAnalysisView, RunAnalysisView, RunView } from "../api.generated";
 import { object } from "../parameters";
 import { HeavyAtomChemistry, HybridOptimizer } from "./HybridResults";
@@ -9,9 +10,9 @@ import { number, TracePlot } from "./workspace-plots";
 import type { Series } from "./workspace-plots";
 
 const resultTabs = [
-  { key: "optimizer", label: "Optimizer", symbol: "trend" },
-  { key: "chemistry", label: "Chemistry", symbol: "geometry" },
-  { key: "comparison", label: "Comparison", symbol: "compare" },
+  { key: "optimizer", label: "Optimizer", Icon: ChartNoAxesCombined },
+  { key: "chemistry", label: "Chemistry", Icon: FlaskConical },
+  { key: "comparison", label: "Comparison", Icon: GitCompareArrows },
 ] as const;
 type ResultTab = typeof resultTabs[number]["key"];
 
@@ -262,22 +263,12 @@ function Chemistry({ analysis }: { analysis?: RunAnalysisView }) {
   );
 }
 
-function TabIcon({ symbol }: { symbol: typeof resultTabs[number]["symbol"] }) {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {symbol === "trend" && <path d="M3 4v16h18M6 8l5 6 4-4 5 5" />}
-      {symbol === "geometry" && <><path d="m6 7 6 10 6-10Z" /><circle cx="6" cy="7" r="2" /><circle cx="18" cy="7" r="2" /><circle cx="12" cy="17" r="2" /></>}
-      {symbol === "compare" && <><circle cx="9" cy="12" r="6" /><circle cx="15" cy="12" r="6" /></>}
-    </svg>
-  );
-}
-
-export function WorkspaceResults({ run, analysis, hybrid }: {
-  run: RunView; analysis?: RunAnalysisView; hybrid?: HybridAnalysisView | null;
+export function WorkspaceResults({ run, analysis, hybrid, comparisonContent, referenceSelected }: {
+  run: RunView; analysis?: RunAnalysisView; hybrid?: HybridAnalysisView | null; comparisonContent: ReactNode; referenceSelected: boolean;
 }) {
   const isHybrid = run.snapshot.algorithm_id === "hybrid";
-  const [tab, setTab] = useState<ResultTab>("optimizer");
+  const [tab, setTab] = useState<ResultTab>(referenceSelected ? "comparison" : "optimizer");
+  useEffect(() => { if (referenceSelected) setTab("comparison"); }, [referenceSelected]);
   const tablist = useRef<HTMLDivElement>(null);
   function switchTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next: number;
@@ -302,7 +293,7 @@ export function WorkspaceResults({ run, analysis, hybrid }: {
             aria-controls={"result-panel-" + item.key} tabIndex={tab === item.key ? 0 : -1}
             aria-selected={tab === item.key} onClick={() => setTab(item.key)}
             onKeyDown={(event) => switchTab(event, index)}>
-            <TabIcon symbol={item.symbol} />
+            <item.Icon size={20} aria-hidden="true" />
             <span aria-hidden="true" className="result-tab-hint">{item.label}</span>
           </button>
         ))}
@@ -321,7 +312,7 @@ export function WorkspaceResults({ run, analysis, hybrid }: {
               {tab === "optimizer" && (isHybrid ? <HybridOptimizer run={run} ledger={hybrid} />
                 : <Optimizer run={run} analysis={analysis} />)}
               {tab === "chemistry" && <Chemistry analysis={analysis} />}
-              {tab === "comparison" && <p className="muted">No reference structure available for this run.</p>}
+              {tab === "comparison" && comparisonContent}
             </>
           )}
         </div>

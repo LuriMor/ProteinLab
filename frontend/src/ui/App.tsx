@@ -33,13 +33,15 @@ export function App() {
 
   useEffect(() => {
     if (previousPath.current === path) return;
+    const previous = previousPath.current.split("?", 1)[0];
     previousPath.current = path;
+    if (previous === pathname) return;
     const handler = window.requestAnimationFrame(() => {
       const title = document.querySelector<HTMLElement>("h1[tabindex='-1']");
       if (title && document.activeElement === document.body) title.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(handler);
-  }, [path]);
+  }, [path, pathname]);
 
   async function navigate(next: string) {
     if (next === path) return;
@@ -61,7 +63,10 @@ export function App() {
 
   const match = runPath.exec(pathname);
   if (match || pathname === "/workspace" || pathname === "/workspace/") {
-    return <Workspace runId={match?.[1]} selectedStage={new URLSearchParams(search).get("stage")}
+    const query = new URLSearchParams(search);
+    const view = query.get("view") ?? query.get("section");
+    return <Workspace runId={match?.[1]} selectedStage={query.get("stage")}
+      view={view === "reference" || view === "both" ? view : "proteinlab"}
       navigate={(next) => void navigate(next)} onTitleSaved={draft.adoptWorkspaceTitle} />;
   }
   return (

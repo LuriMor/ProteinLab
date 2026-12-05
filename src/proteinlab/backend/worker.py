@@ -14,10 +14,18 @@ from uuid import UUID, uuid4
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
-from proteinlab.backend.artifacts import ArtifactStore
+from proteinlab.backend.artifacts import ArtifactStore, ArtifactUnavailable
 from proteinlab.backend.config import Settings
 from proteinlab.backend.database import make_engine
 from proteinlab.backend.models import AlgorithmVersion, Run, RunResult, RunStatus
+from proteinlab.backend.reference_provider import ReferenceProvider, ReferenceProviderError
+from proteinlab.backend.reference_store import (
+    enqueue_reference,
+    fail_reference,
+    next_reference,
+    reference_artifacts,
+    save_reference,
+)
 from proteinlab.backend.runs import Runs
 from proteinlab.engine.contracts import (
     ExecutionCancelled,
@@ -115,6 +123,36 @@ class Worker:
                 },
                 artifacts=artifacts,
             )
+            if run.snapshot["algorithm_id"] in ("sa", "ga", "remc", "hybrid"):
+                enqueue_reference(session, run.snapshot["sequence"])
+
+    def retrieve_reference(
+        self,
+        reference_id: UUID,
+        sequence: str,
+        provider: ReferenceProvider,
+        stopping: Event,
+        verify_lock: Callable[[], None],
+    ) -> None:
+        storage = reference_artifacts(self.runs.artifacts)
+        try:
+            prediction = provider.fetch(sequence)
+        except ReferenceProviderError as error:
+            if not stopping.is_set():
+                verify_lock()
+                with self.runs.sessions.begin() as session:
+                    fail_reference(session, reference_id, error.code)
+            return
+        if stopping.is_set():
+            return
+        verify_lock()
+        try:
+            with self.runs.sessions.begin() as session:
+                save_reference(session, storage, reference_id, prediction)
+        except (ArtifactUnavailable, OSError, ValueError) as error:
+            log.warning("Could not store reference %s (%s)", reference_id, type(error).__name__)
+            with self.runs.sessions.begin() as session:
+                fail_reference(session, reference_id, "artifact_unavailable")
 
     def terminate(
         self, run_id: UUID, termination: str, failure: str | None, elapsed_ms: int
@@ -191,6 +229,7 @@ class Worker:
             self.terminate(run_id, "failed", "execution_failed", elapsed())
 
     def run(self, stopping: Event, ready: Callable[[], None] = lambda: None) -> None:
+        provider = ReferenceProvider()
         # Keep the owning PostgreSQL session checked out for the worker's lifetime.
         with self.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as lock:
             if not lock.scalar(
@@ -211,10 +250,15 @@ class Worker:
                 while not stopping.is_set():
                     verify_lock()
                     job = self.claim()
-                    if job is None:
-                        stopping.wait(POLL_INTERVAL)
+                    if job is not None:
+                        self.execute(*job, stopping, verify_lock)
                         continue
-                    self.execute(*job, stopping, verify_lock)
+                    with self.runs.sessions() as session:
+                        pending = next_reference(session)
+                    if pending is not None:
+                        self.retrieve_reference(*pending, provider, stopping, verify_lock)
+                    else:
+                        stopping.wait(POLL_INTERVAL)
             finally:
                 if not lock.invalidated:
                     lock.execute(

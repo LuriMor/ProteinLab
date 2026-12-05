@@ -8,7 +8,7 @@
   height: clamp(8rem, 20svh, 11rem);
   overflow: hidden;
   border-radius: 0.625rem;
-  background: #191919;
+  background: var(--canvas, #171717);
 }
 
 .residue-molecule-host,

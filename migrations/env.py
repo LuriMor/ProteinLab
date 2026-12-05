@@ -1,6 +1,6 @@
 from alembic import context
 
-from proteinlab.backend import models
+from proteinlab.backend import models, reference_store  # noqa: F401
 from proteinlab.backend.config import Settings
 from proteinlab.backend.database import make_engine
 

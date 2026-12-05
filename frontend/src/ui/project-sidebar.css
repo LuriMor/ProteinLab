@@ -1,0 +1,284 @@
+.composer-shell.composer-shell--projects {
+  --project-sidebar-width: clamp(16rem, 24vw, 21rem);
+  max-width: none;
+  height: 100svh;
+  padding: 0;
+  overflow: hidden;
+}
+
+.composer-shell--projects .composer-layout {
+  grid-template-columns: var(--project-sidebar-width) minmax(0, 1fr);
+  height: 100%;
+  gap: 0;
+}
+
+.composer-shell--projects .composer {
+  width: min(100%, 80rem);
+  height: 100%;
+  margin-inline: auto;
+  padding: clamp(0.75rem, 2.25vw, 1.75rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.project-sidebar {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100svh;
+  min-width: 0;
+  padding: 0.75rem;
+  background: var(--sidebar);
+}
+
+.project-sidebar-header {
+  display: grid;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.project-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  padding-inline: 0.375rem;
+}
+
+.project-brand h1,
+.composer-mobile-header h1 {
+  font-size: 1.125rem;
+  margin: 0;
+}
+
+.project-sidebar .project-new {
+  justify-self: start;
+  background: var(--surface);
+}
+
+.project-search-field {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding-inline: 0.5rem;
+  color: var(--muted);
+  background: var(--surface);
+  border-radius: 0.5rem;
+}
+
+.project-search {
+  width: 100%;
+  min-height: 2.5rem;
+  padding-inline: 0.125rem;
+  border: 0;
+  border-radius: 0.5rem;
+  color: var(--ink);
+  background: transparent;
+}
+
+.project-list {
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 0.375rem;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.project-card {
+  position: relative;
+  margin-bottom: 0.5rem;
+  border-radius: 0.625rem;
+  background: var(--surface);
+  box-shadow: 0 0.2rem 0.6rem #0002;
+}
+
+.project-card:hover,
+.project-card:focus-within,
+.project-card[data-selected="true"] {
+  box-shadow: 0 0 0 2px var(--selection-ring), 0 0.25rem 0.75rem #0003;
+}
+
+.project-card-open {
+  display: grid;
+  grid-template-columns: 3.375rem minmax(0, 1fr) 1.125rem;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  text-align: start;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.project-thumbnail {
+  display: grid;
+  place-items: center;
+  height: 3.375rem;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: var(--canvas);
+}
+
+.project-thumbnail :is(img, canvas, svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.project-card-text {
+  display: grid;
+  min-width: 0;
+  gap: 0.2rem;
+}
+
+.project-card-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+
+.project-card time {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.project-open-arrow {
+  color: var(--muted);
+}
+
+.project-card-actions {
+  position: absolute;
+  inset-inline-end: 0.375rem;
+  bottom: 0.25rem;
+  display: flex;
+  z-index: 1;
+  padding: 0.125rem;
+  border-radius: 0.4375rem;
+  background: var(--surface);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.project-card-actions .text-action {
+  min-height: 1.75rem;
+  padding: 0.25rem;
+}
+
+.project-card:hover .project-card-actions,
+.project-card:focus-within .project-card-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .project-card-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.composer-shell .composer-mobile-header {
+  display: none;
+}
+
+@media (max-width: 52rem) {
+  .composer-shell--projects .composer-layout {
+    display: block;
+  }
+
+  .composer-shell .composer-mobile-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+  }
+
+  .project-drawer-trigger[aria-expanded="true"] {
+    position: fixed;
+    z-index: 11;
+    top: 0.5rem;
+    right: 0.5rem;
+    background: var(--surface);
+  }
+
+  .project-sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 10;
+    width: min(85vw, 21rem);
+    box-shadow: 0 0.5rem 1.75rem #0006;
+  }
+
+  .project-sidebar[data-expanded="false"] {
+    display: none;
+  }
+
+  .composer-shell--projects .preview-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-height: 4rem;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .composer-shell--projects .preview-toolbar > button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .composer-shell--projects .preview-selection {
+    grid-column: 1 / -1;
+    min-height: 1.25rem;
+    overflow: hidden;
+    line-height: 1.25rem;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .composer-shell--projects .sequence-field textarea {
+    height: 3.75rem;
+    min-height: 3.5rem;
+  }
+
+  .composer-shell--projects .preview-canvas {
+    height: clamp(11rem, 31svh, 22rem);
+  }
+
+  .composer-shell--projects .molecular-preview {
+    min-height: calc(clamp(11rem, 31svh, 22rem) + 4rem);
+  }
+}
+
+.project-dialog::backdrop {
+  background: #0009;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.project-dialog form {
+  margin-top: 0;
+  text-align: start;
+}
+
+.project-dialog-name {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.project-dialog-actions {
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+}
+
+.project-confirm {
+  background: var(--hover);
+}

@@ -2,14 +2,16 @@
   color-scheme: dark;
   --ink: #ededed;
   --muted: #b8b8b8;
-  --canvas: #151515;
-  --surface: #252525;
-  --surface-glass: #262626d4;
+  --canvas: #171717;
+  --sidebar: #101010;
+  --surface: #212121;
+  --surface-glass: #212121e8;
   --border: #3c3c3c;
   --hover: #383838;
   --focus: #d4d4d4;
+  --selection-ring: #d4d4d434;
   --radius: 1rem;
-  --shadow: 0 1.25rem 3.5rem #0004;
+  --shadow: 0 0.75rem 1.75rem #0003;
   --gutter: clamp(0.75rem, 3vw, 2.5rem);
   --rail-width: clamp(12rem, 21vw, 17rem);
   color: var(--ink);
@@ -25,8 +27,8 @@
 
 body {
   margin: 0;
-  min-height: 100vh;
-  background: radial-gradient(ellipse at 68% 5%, #232323 0%, var(--canvas) 68%);
+  min-height: 100svh;
+  background: var(--canvas);
 }
 
 [hidden] {
@@ -84,7 +86,6 @@ h3 {
 }
 
 .glass {
-  border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -293,8 +294,7 @@ h3 {
 }
 
 .fold-action {
-  border: 1px solid var(--border);
-  background: #2b2b2b;
+  background: var(--hover);
 }
 
 .catalogue-status {
@@ -358,10 +358,10 @@ h3 {
 
 .preview-canvas {
   position: relative;
-  height: clamp(15rem, 43svh, 27rem);
+  height: clamp(12rem, 36svh, 26rem);
   overflow: hidden;
   border-radius: var(--radius);
-  background: #191919;
+  background: var(--canvas);
 }
 
 .preview-canvas[data-visible="false"] {
@@ -378,25 +378,6 @@ h3 {
   inset: 0;
   display: block;
   touch-action: none;
-}
-
-.preview-sequence {
-  position: relative;
-  display: flex;
-  gap: 0.125rem;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  padding: 0.375rem;
-}
-
-.preview-residue {
-  flex: 0 0 2.5rem;
-  font-family: ui-monospace, monospace;
-}
-
-.preview-residue[aria-pressed="true"] {
-  color: #ffc571;
-  background: #36302a;
 }
 
 .help {
@@ -420,9 +401,8 @@ h3 {
   width: max-content;
   max-width: min(14rem, calc(100vw - 2rem));
   padding: 0.5rem 0.625rem;
-  border: 1px solid var(--border);
   border-radius: 0.5rem;
-  background: #303030;
+  background: var(--hover);
   color: var(--ink);
   box-shadow: 0 0.625rem 1.25rem #0005;
   font-size: 0.8125rem;
@@ -431,6 +411,7 @@ h3 {
 
 .modal {
   position: fixed;
+  border: 0;
   width: min(26rem, calc(100vw - 2rem));
   max-height: calc(100svh - 2rem);
   padding: 1.5rem;
@@ -644,7 +625,7 @@ h3 {
 }
 
 .sequence-field {
-  margin-top: clamp(0.75rem, 3vw, 2.5rem);
+  margin-top: 0.75rem;
 }
 
 .sequence-field textarea {
@@ -659,7 +640,6 @@ h3 {
 
 .sequence-order {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 0.25rem 0.75rem;
@@ -667,8 +647,9 @@ h3 {
 }
 
 .sequence-chips {
+  position: relative;
   display: flex;
-  flex: 1 1 15rem;
+  flex: 1 1 auto;
   align-items: center;
   min-width: 0;
   overflow-x: auto;
@@ -686,7 +667,18 @@ h3 {
 
 .sequence-chip[aria-pressed="true"] {
   background: var(--hover);
-  box-shadow: inset 0 -2px #b4b4b4;
+  box-shadow: inset 0 0 0 1px var(--selection-ring);
+}
+
+.sequence-tools {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.sequence-tools .text-action {
+  min-height: 2rem;
+  width: 2rem;
+  padding: 0;
 }
 
 .sequence-count {
@@ -720,14 +712,14 @@ h3 {
   padding: 0.5rem;
   text-align: start;
   box-shadow: 0 0.375rem 0.75rem #0003;
+  border: 1px solid transparent;
   transition: transform 120ms ease, box-shadow 120ms ease;
   cursor: grab;
   -webkit-tap-highlight-color: transparent;
 }
 
 .palette-card[data-present="true"] {
-  border-color: #848484;
-  box-shadow: inset 0 -2px #b4b4b4, 0 0.375rem 0.75rem #0003;
+  box-shadow: inset 0 0 0 1px var(--selection-ring), 0 0.375rem 0.75rem #0003;
 }
 
 .palette-card[aria-expanded="true"] {
@@ -807,7 +799,9 @@ h3 {
   min-inline-size: 0;
   margin: 0;
   padding: 0.5rem;
-  border: 1px solid var(--border);
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--sidebar);
 }
 
 .parameter-group legend {

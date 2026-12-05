@@ -95,6 +95,7 @@ class AlgorithmView(BaseModel):
     family: AlgorithmFamily
     available: bool
     versions: list[AlgorithmVersionView]
+    max_submission_sequence_length: int
 
 
 class RequestedRun(RequestModel):
@@ -220,6 +221,7 @@ class ChemistryCatalogueView(BaseModel):
 
 class PreviewRequest(RequestModel):
     sequence: str = Field(max_length=16384)
+    representation: Literal["backbone", "heavy_atom"] = "backbone"
 
 
 class RamachandranView(BaseModel):
@@ -228,6 +230,19 @@ class RamachandranView(BaseModel):
     category: Category
     contour: float
     region: ContourRegion
+
+
+class RunAtomView(BaseModel):
+    name: str
+    element: Literal["N", "C", "O", "S"]
+    xyz_angstrom: list[float] = Field(min_length=3, max_length=3)
+
+
+class AtomicBondView(BaseModel):
+    first: int = Field(ge=0)
+    second: int = Field(ge=0)
+    order: str
+    aromatic: bool
 
 
 class PreviewResidueView(BaseModel):
@@ -240,6 +255,7 @@ class PreviewResidueView(BaseModel):
     psi_deg: float | None
     omega_deg: float | None = Field(description="Incoming peptide-bond omega in degrees")
     ramachandran: RamachandranView | None
+    atoms: list[RunAtomView]
 
 
 class GeometryReportView(BaseModel):
@@ -262,7 +278,7 @@ class GeometryReportView(BaseModel):
 class PreviewView(BaseModel):
     sequence: str
     kind: Literal["initial"]
-    representation: Literal["backbone"]
+    representation: Literal["backbone", "heavy_atom"]
     format: Literal["pdb"]
     pdb: str
     residues: list[PreviewResidueView]
@@ -270,16 +286,12 @@ class PreviewView(BaseModel):
     geometry_version: str
     ramachandran_version: str
     validation: GeometryReportView
-
-
-class RunAtomView(BaseModel):
-    name: str
-    element: Literal["N", "C", "O", "S"]
-    xyz_angstrom: list[float] = Field(min_length=3, max_length=3)
+    atomic_bonds: list[AtomicBondView] | None = None
+    atomic_version: str | None = None
+    heavy_unavailable: Literal["proline_ring_closure"] | None = None
 
 
 class RunResidueView(PreviewResidueView):
-    atoms: list[RunAtomView]
     exposure_angstrom2: float | None
     hydropathy: float | None
 
@@ -400,13 +412,6 @@ class HybridModelView(BaseModel):
     representation: Literal["backbone", "heavy_atom"]
     pdb: ArtifactView
     mmcif: ArtifactView | None
-
-
-class AtomicBondView(BaseModel):
-    first: int = Field(ge=0)
-    second: int = Field(ge=0)
-    order: str
-    aromatic: bool
 
 
 class AtomicRotamerView(BaseModel):
@@ -559,3 +564,151 @@ class ApiProblem(Exception):
         self.status = status
         self.code = code
         self.message = message
+
+
+class ReferenceArtifactView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    kind: Literal["structure", "plddt", "pae", "metadata"]
+    filename: str
+    media_type: str
+    source_url: str
+    sha256: str
+    size_bytes: int
+
+
+class ReferenceAtomView(BaseModel):
+    name: str
+    element: Literal["N", "C", "O", "S", "H"]
+    xyz_angstrom: list[float] = Field(min_length=3, max_length=3)
+
+
+class ReferenceResidueView(BaseModel):
+    index: int
+    number: int
+    insertion_code: str
+    code: str
+    component_id: str
+    atoms: list[ReferenceAtomView]
+
+
+class ReferenceModelView(BaseModel):
+    id: UUID
+    identity: str
+    policy_version: str
+    sequence: str
+    provider: Literal["afdb", "esmfold"]
+    model: str
+    model_id: str
+    model_version: str | None
+    record_version: int | None
+    retrieved_at: datetime
+    source_url: str
+    request_id: str | None
+    format: Literal["pdb", "mmcif"]
+    structure_text: str
+    structure_sha256: str
+    chain_id: str
+    residues: list[ReferenceResidueView]
+    atomic_bonds: list[AtomicBondView]
+    ca_plddt: list[float] | None
+    pae_angstrom: list[list[float]] | None
+    confidence_source: str | None
+    artifacts: list[ReferenceArtifactView]
+
+
+class ReferenceCorrespondenceView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    residue_pairs: list[Annotated[list[int], Field(min_length=2, max_length=2)]]
+    ca_pairs: list[Annotated[list[int], Field(min_length=2, max_length=2)]]
+    model_length: int
+    reference_length: int
+    model_resolved_ca: int
+    reference_resolved_ca: int
+    identical_residues: int
+    sequence_identity: float | None
+    aligned_model_coverage: float
+    aligned_reference_coverage: float
+    model_coverage: float
+    reference_coverage: float
+
+
+class ReferenceSuperpositionView(BaseModel):
+    rmsd_angstrom: float
+    rotation: list[list[float]] = Field(description="Row-vector rotation from model to reference")
+    translation_angstrom: list[float]
+
+
+class ReferenceLocalDistanceView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    score: float | None
+    scores_by_reference_residue: list[float | None]
+    eligible_pairs: int
+    observed_model_pairs: int
+    eligible_pairs_by_reference_residue: list[int]
+    passed_threshold_tests: int
+    inclusion_radius_angstrom: float
+    thresholds_angstrom: list[float]
+    minimum_reference_index_separation: int
+
+
+class ReferenceContactView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    eligible_pairs: int
+    true_positives: int
+    false_positives: int
+    false_negatives: int
+    precision: float | None
+    recall: float | None
+    f1: float | None
+    cutoff_angstrom: float
+    minimum_sequence_separation: int
+
+
+class ReferenceTMScoreView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    score: float
+    normalized_reference_length: int
+    matched_ca: int
+    scale_angstrom: float
+    tool_version: str
+    source_commit: str
+
+
+class ReferenceComparisonView(BaseModel):
+    stage: StructureStage
+    model_structure_sha256: str
+    model_coordinate_format: Literal["pdb", "mmcif"]
+    method_version: str
+    correspondence: ReferenceCorrespondenceView
+    superposition: ReferenceSuperpositionView | None
+    lddt_ca: ReferenceLocalDistanceView
+    contacts_ca: ReferenceContactView
+    tm_score: ReferenceTMScoreView | None
+    tm_score_unavailable: str | None
+
+
+ReferenceStatus = Literal["pending", "ready", "unavailable", "not_requested"]
+ReferenceReason = Literal[
+    "sequence_limit",
+    "classical_run_pending",
+    "classical_run_unavailable",
+    "provider_unavailable",
+    "provider_invalid_result",
+    "artifact_unavailable",
+    "comparison_unavailable",
+]
+
+
+class RunReferenceView(BaseModel):
+    run_id: UUID
+    status: ReferenceStatus
+    reason: ReferenceReason | None = None
+    retryable: bool = False
+    reference: ReferenceModelView | None = None
+    comparison: ReferenceComparisonView | None = None

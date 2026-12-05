@@ -2,7 +2,7 @@
   position: absolute;
   inset: 0;
   min-width: 0;
-  background: #191919;
+  background: var(--canvas, #171717);
 }
 
 .run-canvas-host,
@@ -133,7 +133,7 @@
   height: 7rem;
   overflow: hidden;
   border-radius: 0.625rem;
-  background: #191919;
+  background: var(--canvas, #171717);
 }
 
 .run-residue-facts {

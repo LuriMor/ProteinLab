@@ -36,9 +36,11 @@ def create_app(
             config = settings or Settings()
             app.state.db = make_engine(config)
             root = config.artifact_root
+            app.state.usalign_executable = config.usalign_executable
         else:
             app.state.db = engine
             root = settings.artifact_root if settings else Path(".local/artifacts")
+            app.state.usalign_executable = settings.usalign_executable if settings else None
         app.state.runs = Runs(app.state.db, registry, artifacts or ArtifactStore(root))
         try:
             yield

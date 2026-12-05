@@ -1,64 +1,37 @@
-import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useInitialPreview } from "../api";
 import type { PreviewView } from "../api.generated";
-import type { PreviewViewer } from "./preview-molstar";
+import { previewModel } from "./preview-model";
+import { useWorkspaceViewer } from "./RunMolecule";
+import type { WorkspaceViewer } from "./workspace-molstar";
 
-export function MolecularPreview({ sequence }: { sequence: string }) {
+export function MolecularPreview({ sequence, selectedIndex, onSelectIndex }: {
+  sequence: string;
+  selectedIndex: number | null;
+  onSelectIndex: (index: number | null) => void;
+}) {
   const { resource, retry } = useInitialPreview(sequence);
   const preview = resource.status === "ready" ? resource.data : undefined;
-  const host = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const strip = useRef<HTMLDivElement>(null);
   const [started, setStarted] = useState(false);
-  const [viewer, setViewer] = useState<PreviewViewer>();
-  const [viewerUnavailable, setViewerUnavailable] = useState(false);
-  const [contextLost, setContextLost] = useState(false);
   const [model, setModel] = useState<{ preview: PreviewView; ready: boolean }>();
-  const [selection, setSelection] = useState<{ preview: PreviewView; index: number | null }>();
-  const selected = selection && selection.preview === preview ? selection.index : null;
-  const modelIsCurrent = model && model.preview === preview;
-  const ready = !!(modelIsCurrent && model.ready && !contextLost);
+  const [selectedAtomCount, setSelectedAtomCount] = useState(0);
+  const selected = selectedIndex == null ? undefined : preview?.residues[selectedIndex];
+  const current = model?.preview === preview ? model : undefined;
+  const { host, element, viewer, unavailable } = useWorkspaceViewer((pick) => {
+    if (current?.ready && !unavailable) onSelectIndex(pick?.index ?? null);
+  }, undefined, started);
+  const ready = Boolean(current?.ready && !unavailable);
+  const heavy = preview?.representation === "heavy_atom";
+  const invalid = resource.status === "error" ? resource.invalid : undefined;
+  const load = useEffectEvent((instance: WorkspaceViewer, data: PreviewView, signal: AbortSignal) =>
+    instance.load(previewModel(data), { representation: "ball-and-stick", coloring: "element" }, signal, { previewOnly: true }));
 
-  useEffect(() => {
-    if (preview) setStarted(true);
-  }, [preview]);
-
-  useEffect(() => {
-    if (!started || !host.current || !canvas.current) return;
-    const element = canvas.current;
-    const parent = host.current;
-    const controller = new AbortController();
-    let mountedViewer: PreviewViewer | undefined;
-
-    async function initialize() {
-      try {
-        const { createPreviewViewer } = await import("./preview-molstar");
-        controller.signal.throwIfAborted();
-        mountedViewer = await createPreviewViewer(
-          parent, element,
-          (source, index) => setSelection({ preview: source, index }),
-          setContextLost,
-          controller.signal,
-        );
-        if (controller.signal.aborted) mountedViewer.dispose();
-        else setViewer(mountedViewer);
-      } catch {
-        if (!controller.signal.aborted) setViewerUnavailable(true);
-      }
-    }
-
-    void initialize();
-    return () => {
-      controller.abort();
-      mountedViewer?.dispose();
-    };
-  }, [started]);
+  useEffect(() => { if (preview) setStarted(true); }, [preview]);
 
   useEffect(() => {
     if (!viewer || !preview) return;
     const controller = new AbortController();
-    void viewer.load(preview, controller.signal).then(
+    void load(viewer, preview, controller.signal).then(
       () => { if (!controller.signal.aborted) setModel({ preview, ready: true }); },
       () => { if (!controller.signal.aborted) setModel({ preview, ready: false }); },
     );
@@ -66,44 +39,13 @@ export function MolecularPreview({ sequence }: { sequence: string }) {
   }, [viewer, preview]);
 
   useEffect(() => {
-    if (!ready || !viewer || !preview) return;
-    viewer.select(preview, selected);
-    if (selected == null) return;
-    const row = strip.current;
-    const button = row?.children[selected];
-    if (!row || !(button instanceof HTMLElement)) return;
-    if (button.offsetLeft < row.scrollLeft) row.scrollLeft = button.offsetLeft;
-    const end = button.offsetLeft + button.offsetWidth;
-    if (end > row.scrollLeft + row.clientWidth) row.scrollLeft = end - row.clientWidth;
-  }, [preview, ready, selected, viewer]);
-
-  function chooseByKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (!preview) return;
-    let next: number;
-    switch (event.key) {
-      case "ArrowLeft": next = Math.max(0, index - 1); break;
-      case "ArrowRight": next = Math.min(preview.residues.length - 1, index + 1); break;
-      case "Home": next = 0; break;
-      case "End": next = preview.residues.length - 1; break;
-      default: return;
-    }
-    event.preventDefault();
-    setSelection({ preview, index: next });
-    const button = strip.current?.children[next];
-    if (button instanceof HTMLButtonElement) button.focus({ preventScroll: true });
-  }
-
-  const residue = preview && selected != null ? preview.residues[selected] : undefined;
-  const invalid = resource.status === "error" ? resource.invalid : undefined;
-  const unavailable = viewerUnavailable || contextLost || (modelIsCurrent && !model.ready);
+    if (ready && viewer) setSelectedAtomCount(viewer.select(selected?.index ?? null, selected?.index ?? null));
+  }, [ready, selected, viewer]);
 
   return (
-    <section className="molecular-preview" aria-label="Initial backbone preview"
-      hidden={resource.status === "empty"}
+    <section className="molecular-preview" aria-label="Initial molecular preview" hidden={resource.status === "empty"}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && preview && selected != null) {
-          setSelection({ preview, index: null });
-        }
+        if (event.key === "Escape" && selectedIndex != null) onSelectIndex(null);
       }}>
       {resource.status === "loading" && <p className="preview-message muted" role="status">Preparing preview…</p>}
       {resource.status === "error" && (
@@ -112,36 +54,25 @@ export function MolecularPreview({ sequence }: { sequence: string }) {
           {!invalid && <button type="button" className="text-action" onClick={retry}>Retry preview</button>}
         </div>
       )}
-      {preview && !ready && (
-        <p className="preview-message muted" role="status">
-          {unavailable ? "3D preview unavailable." : "Loading 3D preview…"}
-        </p>
-      )}
+      {preview && !ready && <p className="preview-message muted" role="status">
+        {unavailable || current?.ready === false ? "3D preview unavailable." : "Loading 3D preview…"}
+      </p>}
       <div className="preview-toolbar" hidden={!ready}>
-        <h2>Initial backbone</h2>
+        <div>
+          <h2>Initial model</h2>
+          <p className="muted">{heavy ? "Reconstructed heavy atoms · Hydrogens implicit" : "Backbone"}</p>
+          {preview?.heavy_unavailable === "proline_ring_closure" && <p className="muted">Heavy preview unavailable for this proline ring geometry.</p>}
+        </div>
         <p className="muted preview-selection" role="status">
-          {residue && `Chain ${residue.chain_id} · ${residue.component_id} ${residue.number}`}
+          {selected && `Chain ${selected.chain_id} · ${selected.component_id} ${selected.number}`}
+          {selected && selectedAtomCount > 0 && ` · ${selectedAtomCount} atoms selected`}
         </p>
         <button className="text-action" type="button" onClick={() => viewer?.fit()}>Fit view</button>
       </div>
-      {started && (
-        <div ref={host} className="preview-canvas" data-visible={ready} aria-hidden={!ready}>
-          <canvas ref={canvas} role="img" aria-label="3D initial backbone" />
-        </div>
-      )}
-      {ready && preview && (
-        <div className="preview-sequence" ref={strip} role="group" aria-label="Preview residues">
-          {preview.residues.map((item) => (
-            <button key={item.index} type="button" className="text-action preview-residue"
-              aria-label={`${item.component_id} ${item.number} · chain ${item.chain_id}`}
-              aria-pressed={selected === item.index} tabIndex={(selected ?? 0) === item.index ? 0 : -1}
-              onClick={() => setSelection({ preview, index: selected === item.index ? null : item.index })}
-              onKeyDown={(event) => chooseByKey(event, item.index)}>
-              {item.code}
-            </button>
-          ))}
-        </div>
-      )}
+      {started && <div ref={host} className="preview-canvas" data-visible={ready} aria-hidden={!ready}>
+        <canvas ref={element} role="img" tabIndex={ready ? 0 : -1}
+          aria-label={heavy ? "3D initial heavy atoms" : "3D initial backbone"} />
+      </div>}
     </section>
   );
 }

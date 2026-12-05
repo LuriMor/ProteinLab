@@ -1,14 +1,17 @@
-import { useRef, useState } from "react";
-import { sendJson, useResource } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { PanelLeft } from "lucide-react";
+import { loadResource, resourcePath, sendJson, useResource } from "../api";
 import { apiRoutes } from "../api.generated";
 import type {
-  AlgorithmView, ChemistryCatalogueView, EntrySource, EntryView, SubmissionView, SubmitRun,
+  AlgorithmView, ChemistryCatalogueView, EntrySource, EntryView, RunView, SubmissionView, SubmitRun,
 } from "../api.generated";
 import type { useComposerDraft } from "../draft";
 import { retainCompatibleParameters } from "../parameters";
 import { draftSequenceLimit, plainSequence } from "../sequence";
 import { AdvancedParameters } from "./AdvancedParameters";
 import { Library } from "./Library";
+import { ProjectDialog } from "./ProjectDialog";
+import type { ProjectAction } from "./ProjectDialog";
 import { SequenceEditor } from "./SequenceEditor";
 import { Help } from "./primitives";
 import type { Navigate } from "./primitives";
@@ -19,7 +22,10 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
   setLibrary: (source: EntrySource) => void;
   navigate: Navigate;
 }) {
-  const { draft, edit, status, flush, id, open, saved, startNew } = draftState;
+  const {
+    draft, edit, status, flush, id, open, saved, startNew, project,
+    settleProject, discardDeletedProject, adoptWorkspaceTitle,
+  } = draftState;
   const { resource: catalogue, retry } = useResource<AlgorithmView[]>(apiRoutes.listAlgorithms.path);
   const { resource: chemistry, retry: retryChemistry } =
     useResource<ChemistryCatalogueView>(apiRoutes.listResidueChemistry.path);
@@ -29,20 +35,91 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
   const selected = available.find((algorithm) => algorithm.id === draft.algorithm);
   const version = selected?.versions.find((candidate) => candidate.available && candidate.enabled);
   const sequence = plainSequence(draft.sequence);
+  const submissionLimit = selected?.max_submission_sequence_length;
+  const exceedsLimit = submissionLimit != null && (sequence?.length ?? 0) > submissionLimit;
   const activeRequest = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState("");
   const [parameterNotice, setParameterNotice] = useState("");
+  const [drawer, setDrawer] = useState(false);
+  const [action, setAction] = useState<ProjectAction>();
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  const projectTrigger = useRef<HTMLButtonElement>(null);
+  const routeRequest = useRef<AbortController | undefined>(undefined);
+  const readOnly = project?.source === "example";
 
-  async function submit(example?: EntryView) {
-    if (!selected || !version || activeRequest.current || (!example && !sequence)) return;
+  useEffect(() => () => routeRequest.current?.abort(), []);
+
+  function closeProjects() {
+    if (!drawer) return;
+    setDrawer(false);
+    window.requestAnimationFrame(() => projectTrigger.current?.focus({ preventScroll: true }));
+  }
+
+  async function openProject(entry: EntryView) {
+    if (activeRequest.current) return;
+    routeRequest.current?.abort();
+    const controller = new AbortController();
+    routeRequest.current = controller;
+    setSubmissionError("");
+    const path = resourcePath(apiRoutes.listEntryRuns.path, "entry_id", entry.id);
+    const history = await loadResource<RunView[]>(path + "?limit=1", controller);
+    if (routeRequest.current !== controller) return;
+    if (history.status !== "ready") {
+      setSubmissionError("Project could not be opened. Try again.");
+      return;
+    }
+    if (!await open(entry, controller.signal) || routeRequest.current !== controller) return;
+    setParameterNotice("");
+    closeProjects();
+    if (history.data[0]) navigate("/workspace/" + history.data[0].id);
+  }
+
+  async function newProject() {
+    routeRequest.current?.abort();
+    routeRequest.current = undefined;
+    if (activeRequest.current || !await startNew()) return;
+    setLibrary("user");
+    setSubmissionError("");
+    setParameterNotice("");
+    closeProjects();
+  }
+
+  async function applyProjectAction(projectAction: ProjectAction, title: string) {
+    const { entry, kind } = projectAction;
+    if (!await settleProject(entry.id)) return "Project is still opening. Try again.";
+    try {
+      if (kind === "rename") {
+        const route = apiRoutes.updateEntry;
+        const updated = await sendJson<EntryView>(resourcePath(route.path, "entry_id", entry.id), route.method, { title });
+        if (!updated.ok) return "Project could not be renamed.";
+        adoptWorkspaceTitle(updated.data, true);
+      } else {
+        const route = apiRoutes.deleteEntry;
+        const response = await fetch(resourcePath(route.path, "entry_id", entry.id), {
+          method: route.method, cache: "no-store", signal: AbortSignal.timeout(8000),
+        });
+        if (response.status === 409) return "Finish or cancel active runs before deleting this project.";
+        if (!response.ok && response.status !== 404) return "Project could not be deleted.";
+        discardDeletedProject(entry.id);
+      }
+      setRefreshRevision((revision) => revision + 1);
+    } finally {
+      void flush();
+    }
+  }
+
+  async function submit() {
+    if (!selected || !version || activeRequest.current || !sequence || exceedsLimit) return;
+    routeRequest.current?.abort();
+    routeRequest.current = undefined;
     activeRequest.current = true;
     setSubmitting(true);
     setSubmissionError("");
 
     try {
-      if (!await flush() && (!example || status !== "invalid")) return;
-      const entryId = example?.id ?? id();
+      if (!await flush()) return;
+      const entryId = id();
       if (!entryId) return;
       const request: SubmitRun = {
         entry_id: entryId,
@@ -62,27 +139,35 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
     }
   }
 
-  const cannotFold = !selected || !sequence || draft.sequence.length > draftSequenceLimit ||
+  const cannotFold = !selected || !sequence || exceedsLimit || draft.sequence.length > draftSequenceLimit ||
     status === "restoring" || submitting;
 
   return (
-    <div className="composer-shell">
-      <header className="app-header">
-        <h1 tabIndex={-1}>ProteinLab</h1>
-        {id() && <button type="button" className="text-action" disabled={submitting}
-          onClick={() => void startNew()}>New draft</button>}
-      </header>
+    <div className="composer-shell composer-shell--projects">
       <div className="composer-layout">
-        <Library source={library} setSource={setLibrary} navigate={navigate}
-          onExample={(entry) => void submit(entry)} canLaunchExample={!!selected && !submitting}
-          onOpenDraft={(entry) => { if (!submitting) void open(entry); }} savedRevision={saved} />
+        <Library source={library} setSource={setLibrary} selectedId={id()}
+          expanded={drawer} onClose={closeProjects} onNew={() => void newProject()} onOpen={(entry) => void openProject(entry)}
+          onAction={(next) => {
+            if (!activeRequest.current) {
+              routeRequest.current?.abort();
+              routeRequest.current = undefined;
+              setAction(next);
+            }
+          }} savedRevision={saved} refreshRevision={refreshRevision} />
         <main className="composer">
+          <header className="composer-mobile-header">
+            <h1 tabIndex={-1}>ProteinLab</h1>
+            <button ref={projectTrigger} type="button" className="text-action project-drawer-trigger"
+              aria-controls="projects" aria-expanded={drawer} onClick={() => { if (drawer) closeProjects(); else setDrawer(true); }}>
+              <PanelLeft size={16} aria-hidden="true" /> Projects
+            </button>
+          </header>
           <fieldset className="composer-fields" disabled={submitting} aria-label="Protein composer">
             <div className="composer-toolbar">
               <label className="name-field">
                 <span className="field-label">Name</span>
                 <input name="name" className="line-input" value={draft.title}
-                  placeholder="Untitled protein" maxLength={200}
+                  placeholder="Untitled protein" maxLength={200} readOnly={readOnly}
                   onChange={(event) => edit({ ...draft, title: event.target.value })} />
               </label>
               <div className="algorithm-field">
@@ -122,12 +207,13 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
                 {catalogue.status === "loading" && "Loading algorithms…"}
                 {catalogue.status === "error" && "Algorithm catalogue unavailable."}
                 {catalogue.status === "ready" && available.length === 0 && "No folding algorithms available."}
+                {exceedsLimit && `New folds support up to ${submissionLimit} residues.`}
               </p>
               {catalogue.status === "error" && <button type="button" className="text-action" onClick={retry}>Retry</button>}
             </div>
             {submissionError && <p className="sequence-feedback" role="alert">{submissionError}</p>}
             {parameterNotice && <p className="draft-status muted" role="status">{parameterNotice}</p>}
-            {status !== "idle" && (
+            {!readOnly && status !== "idle" && (
               <div className="draft-status muted">
                 <span role="status">
                   {status === "pending" && "Saving draft…"}
@@ -139,7 +225,13 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
                 {status === "error" && <button type="button" className="text-action" onClick={() => void flush()}>Retry save</button>}
               </div>
             )}
-            <SequenceEditor value={draft.sequence} onChange={(value) => edit({ ...draft, sequence: value })}
+            {readOnly && typeof project.provenance?.source_url === "string" &&
+              project.provenance.source_url.startsWith("https://www.rcsb.org/structure/") && (
+                <a className="example-source" href={project.provenance.source_url} target="_blank" rel="noreferrer">
+                  PDB {String(project.provenance.pdb_id)}
+                </a>
+            )}
+            <SequenceEditor value={draft.sequence} onChange={(value) => edit({ ...draft, sequence: value })} readOnly={readOnly}
               chemistry={chemistry.status === "ready" ? chemistry.data : undefined} />
             {chemistry.status === "error" && (
               <div className="catalogue-status">
@@ -150,6 +242,8 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
           </fieldset>
         </main>
       </div>
+      {action && <ProjectDialog key={action.kind + action.entry.id} action={action} apply={applyProjectAction}
+        close={() => setAction(undefined)} />}
     </div>
   );
 }

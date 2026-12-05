@@ -17,6 +17,7 @@ export type AlgorithmView = {
   "family": AlgorithmFamily;
   "available": boolean;
   "versions": Array<AlgorithmVersionView>;
+  "max_submission_sequence_length": number;
 };
 
 export type AnalysisSourceView = {
@@ -232,6 +233,13 @@ export type Envelope_RunAnalysisView_ = {
   "error": (ErrorDetail | null);
 };
 
+export type Envelope_RunReferenceView_ = {
+  "success": boolean;
+  "message": string;
+  "data": (RunReferenceView | null);
+  "error": (ErrorDetail | null);
+};
+
 export type Envelope_RunView_ = {
   "success": boolean;
   "message": string;
@@ -395,6 +403,7 @@ export type Objective = {
 
 export type PreviewRequest = {
   "sequence": string;
+  "representation"?: "backbone" | "heavy_atom";
 };
 
 export type PreviewResidueView = {
@@ -407,12 +416,13 @@ export type PreviewResidueView = {
   "psi_deg": (number | null);
   "omega_deg": (number | null);
   "ramachandran": (RamachandranView | null);
+  "atoms": Array<RunAtomView>;
 };
 
 export type PreviewView = {
   "sequence": string;
   "kind": "initial";
-  "representation": "backbone";
+  "representation": "backbone" | "heavy_atom";
   "format": "pdb";
   "pdb": string;
   "residues": Array<PreviewResidueView>;
@@ -420,12 +430,132 @@ export type PreviewView = {
   "geometry_version": string;
   "ramachandran_version": string;
   "validation": GeometryReportView;
+  "atomic_bonds"?: (Array<AtomicBondView> | null);
+  "atomic_version"?: (string | null);
+  "heavy_unavailable"?: ("proline_ring_closure" | null);
 };
 
 export type RamachandranView = {
   "category": Category;
   "contour": number;
   "region": ContourRegion;
+};
+
+export type ReferenceArtifactView = {
+  "id": string;
+  "kind": "structure" | "plddt" | "pae" | "metadata";
+  "filename": string;
+  "media_type": string;
+  "source_url": string;
+  "sha256": string;
+  "size_bytes": number;
+};
+
+export type ReferenceAtomView = {
+  "name": string;
+  "element": "N" | "C" | "O" | "S" | "H";
+  "xyz_angstrom": Array<number>;
+};
+
+export type ReferenceComparisonView = {
+  "stage": "initial" | "ga" | "remc" | "backbone" | "reconstructed" | "refined";
+  "model_structure_sha256": string;
+  "model_coordinate_format": "pdb" | "mmcif";
+  "method_version": string;
+  "correspondence": ReferenceCorrespondenceView;
+  "superposition": (ReferenceSuperpositionView | null);
+  "lddt_ca": ReferenceLocalDistanceView;
+  "contacts_ca": ReferenceContactView;
+  "tm_score": (ReferenceTMScoreView | null);
+  "tm_score_unavailable": (string | null);
+};
+
+export type ReferenceContactView = {
+  "eligible_pairs": number;
+  "true_positives": number;
+  "false_positives": number;
+  "false_negatives": number;
+  "precision": (number | null);
+  "recall": (number | null);
+  "f1": (number | null);
+  "cutoff_angstrom": number;
+  "minimum_sequence_separation": number;
+};
+
+export type ReferenceCorrespondenceView = {
+  "residue_pairs": Array<Array<number>>;
+  "ca_pairs": Array<Array<number>>;
+  "model_length": number;
+  "reference_length": number;
+  "model_resolved_ca": number;
+  "reference_resolved_ca": number;
+  "identical_residues": number;
+  "sequence_identity": (number | null);
+  "aligned_model_coverage": number;
+  "aligned_reference_coverage": number;
+  "model_coverage": number;
+  "reference_coverage": number;
+};
+
+export type ReferenceLocalDistanceView = {
+  "score": (number | null);
+  "scores_by_reference_residue": Array<(number | null)>;
+  "eligible_pairs": number;
+  "observed_model_pairs": number;
+  "eligible_pairs_by_reference_residue": Array<number>;
+  "passed_threshold_tests": number;
+  "inclusion_radius_angstrom": number;
+  "thresholds_angstrom": Array<number>;
+  "minimum_reference_index_separation": number;
+};
+
+export type ReferenceModelView = {
+  "id": string;
+  "identity": string;
+  "policy_version": string;
+  "sequence": string;
+  "provider": "afdb" | "esmfold";
+  "model": string;
+  "model_id": string;
+  "model_version": (string | null);
+  "record_version": (number | null);
+  "retrieved_at": string;
+  "source_url": string;
+  "request_id": (string | null);
+  "format": "pdb" | "mmcif";
+  "structure_text": string;
+  "structure_sha256": string;
+  "chain_id": string;
+  "residues": Array<ReferenceResidueView>;
+  "atomic_bonds": Array<AtomicBondView>;
+  "ca_plddt": (Array<number> | null);
+  "pae_angstrom": (Array<Array<number>> | null);
+  "confidence_source": (string | null);
+  "artifacts": Array<ReferenceArtifactView>;
+};
+
+export type ReferenceResidueView = {
+  "index": number;
+  "number": number;
+  "insertion_code": string;
+  "code": string;
+  "component_id": string;
+  "atoms": Array<ReferenceAtomView>;
+};
+
+export type ReferenceSuperpositionView = {
+  "rmsd_angstrom": number;
+  "rotation": Array<Array<number>>;
+  "translation_angstrom": Array<number>;
+};
+
+export type ReferenceTMScoreView = {
+  "score": number;
+  "normalized_reference_length": number;
+  "matched_ca": number;
+  "scale_angstrom": number;
+  "tool_version": string;
+  "source_commit": string;
 };
 
 export type ReplicaExchangeTracePointView = {
@@ -531,6 +661,15 @@ export type RunProgress = {
   "objective_units"?: (string | null);
 };
 
+export type RunReferenceView = {
+  "run_id": string;
+  "status": "pending" | "ready" | "unavailable" | "not_requested";
+  "reason"?: ("sequence_limit" | "classical_run_pending" | "classical_run_unavailable" | "provider_unavailable" | "provider_invalid_result" | "artifact_unavailable" | "comparison_unavailable" | null);
+  "retryable"?: boolean;
+  "reference"?: (ReferenceModelView | null);
+  "comparison"?: (ReferenceComparisonView | null);
+};
+
 export type RunResidueView = {
   "index": number;
   "number": number;
@@ -611,6 +750,7 @@ export const apiRoutes = {
   listAlgorithms: { method: "GET", path: "/api/v1/algorithms" },
   listResidueChemistry: { method: "GET", path: "/api/v1/chemistry/residues" },
   listEntries: { method: "GET", path: "/api/v1/entries" },
+  deleteEntry: { method: "DELETE", path: "/api/v1/entries/{entry_id}" },
   getEntry: { method: "GET", path: "/api/v1/entries/{entry_id}" },
   updateEntry: { method: "PATCH", path: "/api/v1/entries/{entry_id}" },
   createEntry: { method: "PUT", path: "/api/v1/entries/{entry_id}" },
@@ -621,4 +761,7 @@ export const apiRoutes = {
   getRunAnalysis: { method: "GET", path: "/api/v1/runs/{run_id}/analysis" },
   downloadArtifact: { method: "GET", path: "/api/v1/runs/{run_id}/artifacts/{artifact_id}" },
   cancelRun: { method: "POST", path: "/api/v1/runs/{run_id}/cancellation" },
+  getRunReference: { method: "GET", path: "/api/v1/runs/{run_id}/reference" },
+  requestRunReference: { method: "POST", path: "/api/v1/runs/{run_id}/reference" },
+  downloadReferenceArtifact: { method: "GET", path: "/api/v1/runs/{run_id}/reference/artifacts/{artifact_id}" },
 } as const;

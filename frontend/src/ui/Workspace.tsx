@@ -1,29 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { ArrowLeft, Check, ChevronDown, Download, FileBox, FileCode, FileText, Focus, Pencil, Scan } from "lucide-react";
 import { resourcePath, sendJson, useResource } from "../api";
 import { apiRoutes } from "../api.generated";
 import type {
-  AlgorithmView, AlgorithmVersionView, ArtifactView, EntryView, HybridModelView, RunAnalysisView, RunView,
+  AlgorithmView, AlgorithmVersionView, ArtifactView, EntryView, HybridModelView, ReferenceModelView, RunAnalysisView,
+  RunReferenceView, RunView,
   SubmissionView, SubmitRun,
 } from "../api.generated";
 import {
   object, parameterGroups, parameterProperties, parameterProperty, parameterValues, retainCompatibleParameters,
 } from "../parameters";
 import { AdvancedParameters } from "./AdvancedParameters";
-import { RunHistory } from "./Library";
 import { isModelStage, modelStages } from "./hybrid-stages";
+import { ReferenceModelStatus, ReferenceResults } from "./ReferenceResults";
 import { RunMolecule } from "./RunMolecule";
-import type { RunMoleculeHandle, WorkspaceColoring, WorkspaceRepresentation, WorkspaceSelectionMode } from "./RunMolecule";
+import type {
+  ReferenceColoring, RunMoleculeHandle, WorkspaceLayer, WorkspaceRepresentation, WorkspaceSelectionMode,
+} from "./RunMolecule";
 import { WorkspaceResults } from "./WorkspaceResults";
+import { useRunReference } from "./use-run-reference";
 import { number } from "./workspace-plots";
+import { workspaceModelPath } from "./workspace-models";
+import type { WorkspaceViewMode } from "./workspace-models";
 import { findCompatibleRun, isActive, useRunStatus, useWorkspaceTitle } from "./workspace-state";
-import { AppLink } from "./primitives";
+import { AppLink, ModalAction } from "./primitives";
 import type { Navigate } from "./primitives";
 import "./workspace.css";
 
 type DisplayOptions = {
   representation: WorkspaceRepresentation;
-  coloring: WorkspaceColoring;
+  coloring: ReferenceColoring;
   selectionMode: WorkspaceSelectionMode;
   showHydrogenBonds: boolean;
   showDisulfideBonds: boolean;
@@ -33,7 +40,7 @@ const defaultDisplay: DisplayOptions = {
   representation: "ball-and-stick", coloring: "element", selectionMode: "residue",
   showHydrogenBonds: false, showDisulfideBonds: false,
 };
-const savedDisplay = new Map<string, DisplayOptions>();
+const savedDisplay = new Map<string, Record<"proteinlab" | "reference", DisplayOptions>>();
 const displayCacheLimit = 16;
 
 type Panel = "controls" | "results";
@@ -41,7 +48,7 @@ type Panel = "controls" | "results";
 function Back({ navigate }: { navigate: Navigate }) {
   return (
     <AppLink href="/" navigate={navigate} className="text-action back-link">
-      <span aria-hidden="true">←</span> Back
+      <ArrowLeft size={16} aria-hidden="true" /> Back
     </AppLink>
   );
 }
@@ -77,8 +84,7 @@ function UsedInputs({ run, version }: { run: RunView; version?: AlgorithmVersion
     </div>;
   }
   return (
-    <details className="workspace-details">
-      <summary>Used inputs</summary>
+    <ModalAction title="Used inputs">
       <dl className="run-metrics">
         <dt>Solver version</dt><dd>{snapshot.implementation_version}</dd>
         <dt>Defaults</dt><dd>{snapshot.default_policy_version}</dd>
@@ -91,14 +97,15 @@ function UsedInputs({ run, version }: { run: RunView; version?: AlgorithmVersion
             row(field, child, object(parameterProperty(schema[name], version).properties), name))
           : [row(name, value, schema)])}
       </dl>
-    </details>
+    </ModalAction>
   );
 }
 
-function ViewControls({ display, setDisplay, molecule }: {
+function ViewControls({ display, setDisplay, molecule, reference }: {
   display: DisplayOptions;
   setDisplay: (value: DisplayOptions) => void;
   molecule: { current: RunMoleculeHandle | null };
+  reference?: ReferenceModelView;
 }) {
   return (
     <fieldset className="view-controls">
@@ -114,20 +121,21 @@ function ViewControls({ display, setDisplay, molecule }: {
       </label>
       <label>Color
         <select className="line-input" aria-label="Color" value={display.coloring}
-          onChange={(event) => setDisplay({ ...display, coloring: event.target.value as WorkspaceColoring })}>
+          onChange={(event) => setDisplay({ ...display, coloring: event.target.value as DisplayOptions["coloring"] })}>
           <option value="element">Element</option>
           <option value="sequence">Sequence</option>
           <option value="secondary-structure">Secondary structure</option>
+          {!!reference?.ca_plddt?.length && <option value="plddt">pLDDT</option>}
         </select>
       </label>
-      <label>Backbone H-bonds
+      {!reference && <label>Backbone H-bonds
         <input type="checkbox" checked={display.showHydrogenBonds}
           onChange={(event) => setDisplay({ ...display, showHydrogenBonds: event.target.checked })} />
-      </label>
-      <label>Disulfide bonds
+      </label>}
+      {!reference && <label>Disulfide bonds
         <input type="checkbox" checked={display.showDisulfideBonds}
           onChange={(event) => setDisplay({ ...display, showDisulfideBonds: event.target.checked })} />
-      </label>
+      </label>}
       <label>Selection
         <select className="line-input" aria-label="Selection" value={display.selectionMode}
           onChange={(event) => setDisplay({ ...display, selectionMode: event.target.value as WorkspaceSelectionMode })}>
@@ -136,33 +144,55 @@ function ViewControls({ display, setDisplay, molecule }: {
         </select>
       </label>
       <div className="workspace-actions">
-        <button type="button" className="text-action" onClick={() => molecule.current?.fit()}>Fit model</button>
-        <button type="button" className="text-action" onClick={() => molecule.current?.clearSelection()}>Clear selection</button>
+        <button type="button" className="text-action" onClick={() => molecule.current?.fit()}>
+          <Focus size={15} aria-hidden="true" /> Fit model
+        </button>
+        <button type="button" className="text-action" onClick={() => molecule.current?.clearSelection()}>
+          <Scan size={15} aria-hidden="true" /> Clear selection
+        </button>
       </div>
     </fieldset>
   );
 }
 
-function StructureDownloads({ run, stageModel }: { run: RunView; stageModel?: HybridModelView }) {
+function saveStructure(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function formatLabel(format: string) {
+  return format === "mmcif" ? "mmCIF" : format.toUpperCase();
+}
+
+function StructureDownloads({ run, stageModel, showProteinLab, reference }: {
+  run: RunView; stageModel?: HybridModelView; showProteinLab: boolean; reference?: ReferenceModelView;
+}) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const structures = stageModel ? [stageModel.pdb, ...(stageModel.mmcif ? [stageModel.mmcif] : [])]
+  const menu = useRef<HTMLDetailsElement>(null);
+  const structures = !showProteinLab ? [] : stageModel ? [stageModel.pdb, ...(stageModel.mmcif ? [stageModel.mmcif] : [])]
     : run.snapshot.algorithm_id === "hybrid" ? []
       : run.result?.artifacts.filter((artifact) => artifact.kind === "structure") ?? [];
 
+  function closeMenu() {
+    if (!menu.current?.open) return;
+    menu.current.open = false;
+    menu.current.querySelector("summary")?.focus({ preventScroll: true });
+  }
+
   async function download(artifact: ArtifactView) {
+    closeMenu();
     setBusy(true);
     setError("");
     try {
       const path = resourcePath(resourcePath(apiRoutes.downloadArtifact.path, "run_id", run.id), "artifact_id", artifact.id);
       const response = await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw new Error("Structure download failed");
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `proteinlab-${run.id}${stageModel ? "-" + stageModel.stage : ""}.${artifact.format}`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      saveStructure(await response.blob(), `proteinlab-${run.id}${stageModel ? "-" + stageModel.stage : ""}.${artifact.format}`);
     } catch {
       setError("Structure download unavailable.");
     } finally {
@@ -172,15 +202,33 @@ function StructureDownloads({ run, stageModel }: { run: RunView; stageModel?: Hy
 
   return (
     <div className="workspace-downloads">
-      <div className="workspace-actions">
-        {structures.map((artifact) => (
-          <button key={artifact.id} type="button" className="text-action" disabled={busy}
-            onClick={() => void download(artifact)}>
-            Download {artifact.format === "mmcif" ? "mmCIF" : artifact.format.toUpperCase()}
-          </button>
-        ))}
-        <button type="button" className="text-action" disabled>PDF unavailable</button>
-      </div>
+      <details ref={menu} className="workspace-download-menu" onKeyDown={(event) => {
+        if (event.key === "Escape" && menu.current?.open) {
+          event.preventDefault();
+          closeMenu();
+        }
+      }}>
+        <summary className="text-action"><Download size={16} aria-hidden="true" /> Download
+          <ChevronDown size={14} aria-hidden="true" /></summary>
+        <div className="workspace-download-options">
+          {structures.map((artifact) => {
+            const Icon = artifact.format === "mmcif" ? FileCode : FileBox;
+            return (
+              <button key={artifact.id} type="button" className="text-action" disabled={busy}
+                onClick={() => void download(artifact)}> <Icon size={16} aria-hidden="true" />
+                {formatLabel(artifact.format)}
+              </button>
+            );
+          })}
+          {reference && <button type="button" className="text-action" onClick={() => {
+            closeMenu();
+            saveStructure(new Blob([reference.structure_text]), `proteinlab-reference-${reference.id}.${reference.format}`);
+          }}>
+            <FileBox size={16} aria-hidden="true" /> Reference {formatLabel(reference.format)}
+          </button>}
+          <button type="button" className="text-action" disabled><FileText size={16} aria-hidden="true" /> PDF unavailable</button>
+        </div>
+      </details>
       {error && <p role="alert">{error}</p>}
     </div>
   );
@@ -195,6 +243,7 @@ type HybridStageControls = {
 
 function RunControls({
   run, entry, navigate, onTitleSaved, refreshRun, display, setDisplay, hasModel, molecule, stages, stageModel,
+  selectStage, showProteinLab, referenceView, reference,
 }: {
   run: RunView;
   entry: EntryView;
@@ -207,11 +256,17 @@ function RunControls({
   molecule: { current: RunMoleculeHandle | null };
   stages?: HybridStageControls;
   stageModel?: HybridModelView;
+  selectStage: (stage: string) => void;
+  showProteinLab: boolean;
+  referenceView: boolean;
+  reference?: ReferenceModelView;
 }) {
   const { title, edit, status: titleStatus, flush } = useWorkspaceTitle(entry, onTitleSaved);
   const { resource: catalogue, retry: retryCatalogue } = useResource<AlgorithmView[]>(apiRoutes.listAlgorithms.path);
   const algorithms = catalogue.status === "ready" ? catalogue.data : [];
   const current = algorithms.find((algorithm) => algorithm.id === run.snapshot.algorithm_id);
+  const submissionLimit = current?.max_submission_sequence_length;
+  const exceedsLimit = submissionLimit != null && run.snapshot.sequence.length > submissionLimit;
   const recordedVersion = current?.versions.find((version) => version.version === run.snapshot.implementation_version);
   const availableVersion = enabledVersion(current);
   const canSubmitCurrent = availableVersion?.version === recordedVersion?.version && !!recordedVersion;
@@ -219,6 +274,8 @@ function RunControls({
   const [settingsChanged, setSettingsChanged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [editingTitle, setEditingTitle] = useState(false);
+  const editNameButton = useRef<HTMLButtonElement>(null);
   const request = useRef(false);
   const submission = useRef<AbortController | undefined>(undefined);
   const active = isActive(run);
@@ -229,6 +286,13 @@ function RunControls({
 
   async function go(path: string) {
     if (!editable || await flush()) navigate(path);
+  }
+
+  function finishTitle(returnFocus = false) {
+    void flush();
+    if (!title.trim()) return;
+    setEditingTitle(false);
+    if (returnFocus) window.requestAnimationFrame(() => editNameButton.current?.focus());
   }
 
   async function cancel() {
@@ -265,6 +329,11 @@ function RunControls({
       }
       if (controller.signal.aborted) return;
       const inputs = sameSolver ? run.snapshot : restored?.snapshot;
+      const limit = algorithms.find((item) => item.id === algorithm)?.max_submission_sequence_length;
+      if (!restored && limit != null && run.snapshot.sequence.length > limit) {
+        setNotice(exceedsLimit ? "No compatible saved run for this algorithm." : `New folds support up to ${limit} residues.`);
+        return;
+      }
       const body: SubmitRun = {
         entry_id: entry.id,
         algorithm_id: algorithm,
@@ -308,12 +377,24 @@ function RunControls({
   return (
     <>
       <Back navigate={(path) => void go(path)} />
-      {editable ? (
+      <div className="workspace-name">
         <h1 tabIndex={-1} className="workspace-title">
-          <input className="line-input" aria-label="Run title" placeholder="Protein name" maxLength={200} value={title}
-            onBlur={() => void flush()} onChange={(event) => edit(event.target.value)} />
+          {editable && editingTitle ? (
+            <input className="line-input" aria-label="Run title" placeholder="Protein name" maxLength={200} value={title}
+              autoFocus onBlur={() => finishTitle()} onChange={(event) => edit(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === "Escape") {
+                  event.preventDefault();
+                  finishTitle(true);
+                }
+              }} />
+          ) : editable ? title : entry.title}
         </h1>
-      ) : <h1 tabIndex={-1}>{entry.title}</h1>}
+        {editable && !editingTitle && <button ref={editNameButton} type="button" className="text-action workspace-edit-name"
+          aria-label="Edit protein name" onClick={() => setEditingTitle(true)}>
+          <Pencil size={16} aria-hidden="true" />
+        </button>}
+      </div>
       {editable && titleStatus !== "saved" && (
         <div className="workspace-actions">
           <p className="muted" role="status">{titleStatus === "saving" ? "Saving title…" :
@@ -338,24 +419,23 @@ function RunControls({
         </select>
       </label>
       {catalogue.status === "error" && <button type="button" className="text-action" onClick={retryCatalogue}>Retry catalogue</button>}
-      <UsedInputs run={run} version={recordedVersion} />
+      <div className="workspace-settings-actions">
+        <UsedInputs run={run} version={recordedVersion} />
+        {sameSequence && recordedVersion && <AdvancedParameters version={recordedVersion} parameters={parameters}
+          onChange={(values) => { setParameters(values); setSettingsChanged(true); }} />}
+      </div>
+      {exceedsLimit && <p className="muted">New folds support up to {submissionLimit} residues.</p>}
       {!sameSequence ? (
         <p className="muted">Draft sequence changed. Open the draft to fold it.</p>
-      ) : (
-        <div className="workspace-actions">
-          {recordedVersion && <AdvancedParameters version={recordedVersion} parameters={parameters}
-            onChange={(values) => { setParameters(values); setSettingsChanged(true); }} />}
-          {settingsChanged && canSubmitCurrent && !active && (
-            <button type="button" className="text-action" disabled={busy}
-              onClick={() => void submit(recordedVersion!, run.snapshot.algorithm_id, parameters)}>Apply settings</button>
-          )}
-        </div>
+      ) : settingsChanged && canSubmitCurrent && !active && !exceedsLimit && (
+        <button type="button" className="text-action" disabled={busy}
+          onClick={() => void submit(recordedVersion!, run.snapshot.algorithm_id, parameters)}>Apply settings</button>
       )}
       {active && (
         <button type="button" className="text-action" disabled={busy || run.cancel_requested}
           onClick={() => void cancel()}>{run.cancel_requested ? "Cancelling…" : "Cancel run"}</button>
       )}
-      {(run.status === "cancelled" || run.status === "failed") && sameSequence && canSubmitCurrent && (
+      {(run.status === "cancelled" || run.status === "failed") && sameSequence && canSubmitCurrent && !exceedsLimit && (
         <button type="button" className="text-action" disabled={busy}
           onClick={() => void submit(recordedVersion!, run.snapshot.algorithm_id, run.snapshot.parameters)}>Retry run</button>
       )}
@@ -363,8 +443,7 @@ function RunControls({
       {stages && (
         <label className="workspace-algorithm">
           <span className="field-label">Model stage</span>
-          <select className="line-input" value={stages.stage} onChange={(event) =>
-            navigate("/workspace/" + run.id + "?stage=" + event.target.value)}>
+          <select className="line-input" value={stages.stage} onChange={(event) => selectStage(event.target.value)}>
             {Object.entries(modelStages).map(([stage, label]) => {
               const available = stages.models.some((model) => model.stage === stage);
               return <option key={stage} value={stage} disabled={!available}>
@@ -377,28 +456,20 @@ function RunControls({
       {stages?.fallback && <p className="muted" role="status">
         {(isModelStage(stages.requested) ? modelStages[stages.requested] : "Requested stage") + " unavailable. Showing optimized backbone."}
       </p>}
-      {hasModel && <ViewControls display={display} setDisplay={setDisplay} molecule={molecule} />}
-      <StructureDownloads key={stageModel?.stage ?? "default"} run={run} stageModel={stageModel} />
-      <RunHistoryDisclosure entry={entry} navigate={(path) => void go(path)} currentRunId={run.id} />
+      {hasModel && <ViewControls display={display} setDisplay={setDisplay} molecule={molecule}
+        reference={referenceView ? reference : undefined} />}
+      <StructureDownloads key={stageModel?.stage ?? "default"} run={run} stageModel={stageModel}
+        showProteinLab={showProteinLab} reference={reference} />
     </>
   );
 }
 
-function RunHistoryDisclosure({ entry, navigate, currentRunId }: {
-  entry: EntryView; navigate: Navigate; currentRunId: string;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <details className="workspace-details" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Run history</summary>
-      {open && <RunHistory entry={entry} navigate={navigate} currentRunId={currentRunId} />}
-    </details>
-  );
-}
-
-function WorkspaceView({ run, selectedStage, navigate, error, retryRun, onTitleSaved }: {
+function WorkspaceView({
+  run, selectedStage, view, navigate, error, retryRun, onTitleSaved,
+}: {
   run: RunView;
   selectedStage: string | null;
+  view: WorkspaceViewMode;
   navigate: Navigate;
   error?: "missing" | "unavailable";
   retryRun: () => void;
@@ -430,16 +501,35 @@ function WorkspaceView({ run, selectedStage, navigate, error, retryRun, onTitleS
     fallback: !!selectedStage && (selectedStage !== known || !!omitted),
   } : undefined;
   const stageModel = model && ledger?.models.find((item) => item.stage === model.model_stage);
-  const [display, setDisplay] = useState(() => savedDisplay.get(run.id) ?? defaultDisplay);
+  const referenceState = useRunReference(run.id, run.status === "completed");
+  const baseReference = referenceState.state.status === "loaded" ? referenceState.state.data : undefined;
+  const reference = baseReference?.status === "ready" && baseReference.reference?.sequence === run.snapshot.sequence
+    ? baseReference.reference : undefined;
+  const { resource: stageReference, retry: retryStageReference } = useResource<RunReferenceView>(
+    reference && stage !== "backbone" ? resourcePath(apiRoutes.getRunReference.path, "run_id", run.id) + "?stage=" + stage : null,
+  );
+  const comparison = stage === "backbone" ? (baseReference?.comparison ?? null)
+    : stageReference.status === "ready" ? (stageReference.data.comparison ?? null)
+    : stageReference.status === "error" ? null : undefined;
+  const referenceResults = reference ? <ReferenceResults reference={reference} comparison={comparison}
+    retryComparison={stage !== "backbone" && stageReference.status === "error" ? retryStageReference : undefined} />
+    : <ReferenceModelStatus {...referenceState} />;
+  const [views, setViews] = useState(() => savedDisplay.get(run.id) ?? { proteinlab: defaultDisplay, reference: defaultDisplay });
   const [panel, setPanel] = useState<Panel>();
   const mobileButtons = useRef<HTMLDivElement>(null);
   const backRequest = useRef<HTMLAnchorElement>(null);
   const molecule = useRef<RunMoleculeHandle>(null);
+  const showReference = !!reference && view !== "proteinlab";
+  const showProteinLab = !showReference || view !== "reference";
+  const referenceView = showReference && !showProteinLab;
+  const activeDisplay = referenceView ? "reference" : "proteinlab";
+  const layers: WorkspaceLayer[] = showProteinLab ? (showReference ? ["proteinlab", "reference"] : ["proteinlab"]) : ["reference"];
 
   function changeDisplay(next: DisplayOptions) {
-    setDisplay(next);
+    const updated = { ...views, [activeDisplay]: next };
+    setViews(updated);
     savedDisplay.delete(run.id);
-    savedDisplay.set(run.id, next);
+    savedDisplay.set(run.id, updated);
     if (savedDisplay.size > displayCacheLimit) {
       const oldest = savedDisplay.keys().next().value;
       if (oldest) savedDisplay.delete(oldest);
@@ -452,7 +542,7 @@ function WorkspaceView({ run, selectedStage, navigate, error, retryRun, onTitleS
   }
 
   return (
-    <div className="workspace workspace--run" onKeyDown={(event) => {
+    <div className="workspace workspace--run" data-panel={panel} onKeyDown={(event) => {
       if (event.key === "Escape" && panel && !event.defaultPrevented &&
         event.target instanceof Element && event.target.closest(".workspace-controls, .workspace-results, .workspace-mobile")) {
         closePanel();
@@ -479,8 +569,10 @@ function WorkspaceView({ run, selectedStage, navigate, error, retryRun, onTitleS
         }}>
         {entry.status === "ready" ? (
           <RunControls run={run} entry={entry.data} navigate={navigate} onTitleSaved={onTitleSaved}
-            refreshRun={retryRun} display={display} setDisplay={changeDisplay} hasModel={!!model} molecule={molecule}
-            stages={stages} stageModel={stageModel} />
+            refreshRun={retryRun} display={views[activeDisplay]} setDisplay={changeDisplay}
+            hasModel={!!model} molecule={molecule} stages={stages} stageModel={stageModel}
+            showProteinLab={showProteinLab} referenceView={referenceView} reference={showReference ? reference : undefined}
+            selectStage={(nextStage) => navigate(workspaceModelPath(run.id, view, nextStage))} />
         ) : (
           <>
             <Back navigate={navigate} />
@@ -493,8 +585,13 @@ function WorkspaceView({ run, selectedStage, navigate, error, retryRun, onTitleS
         {retainedModel && (
           <div className="workspace-active-model" aria-hidden={!model} inert={!model}>
             <RunMolecule key={retainedModel.run_id} analysis={retainedModel} ref={molecule}
-              representation={display.representation} coloring={display.coloring} selectionMode={display.selectionMode}
-              showHydrogenBonds={display.showHydrogenBonds} showDisulfideBonds={display.showDisulfideBonds} />
+              reference={reference} comparison={comparison} layers={layers}
+              referenceRepresentation={views.reference.representation} referenceColoring={views.reference.coloring}
+              referenceSelectionMode={views.reference.selectionMode}
+              representation={views.proteinlab.representation}
+              coloring={views.proteinlab.coloring === "plddt" ? "element" : views.proteinlab.coloring}
+              selectionMode={views.proteinlab.selectionMode}
+              showHydrogenBonds={views.proteinlab.showHydrogenBonds} showDisulfideBonds={views.proteinlab.showDisulfideBonds} />
           </div>
         )}
         {!model && (
@@ -519,23 +616,42 @@ function WorkspaceView({ run, selectedStage, navigate, error, retryRun, onTitleS
           </>
         )}
       </main>
-      <aside className="workspace-results glass" id="workspace-results" aria-label="Results" data-expanded={panel === "results"}>
-        {error && <div className="workspace-actions">
-          <p role="alert">Run status unavailable.</p>
-          <button type="button" className="text-action" onClick={retryRun}>Retry status</button>
-        </div>}
-        <WorkspaceResults run={run} analysis={model} hybrid={ledger} />
+      <aside className="workspace-results glass" id="workspace-results" aria-label="Results"
+        data-expanded={panel === "results"}>
+        <div className="workspace-results-body">
+          {error && <div className="workspace-actions">
+            <p role="alert">Run status unavailable.</p>
+            <button type="button" className="text-action" onClick={retryRun}>Retry status</button>
+          </div>}
+          <WorkspaceResults run={run} analysis={model} hybrid={ledger} comparisonContent={referenceResults}
+            referenceSelected={view !== "proteinlab"} />
+        </div>
+        <div className="workspace-model-toggle" role="group" aria-label="Structure layers">
+          <button type="button" className="text-action" aria-pressed={showProteinLab} disabled={showProteinLab && !showReference}
+            onClick={() => navigate(workspaceModelPath(run.id, showProteinLab ? "reference" : "both", selectedStage))}>
+            {showProteinLab && <Check size={14} aria-hidden="true" />} ProteinLab
+          </button>
+          <button type="button" className="text-action" aria-label="AI Reference" aria-pressed={showReference}
+            title={reference?.model ?? "AI Reference"} disabled={!reference || referenceView}
+            onClick={() => navigate(workspaceModelPath(run.id, showReference ? "proteinlab" : "both", selectedStage))}>
+            {showReference && <Check size={14} aria-hidden="true" />} AI Reference
+          </button>
+        </div>
       </aside>
     </div>
   );
 }
 
-function RunWorkspace({ runId, selectedStage, navigate, onTitleSaved }: {
-  runId: string; selectedStage: string | null; navigate: Navigate; onTitleSaved: (entry: EntryView) => void;
+function RunWorkspace({ runId, selectedStage, view, navigate, onTitleSaved }: {
+  runId: string;
+  selectedStage: string | null;
+  view: WorkspaceViewMode;
+  navigate: Navigate;
+  onTitleSaved: (entry: EntryView) => void;
 }) {
   const { run, error, retry } = useRunStatus(runId);
-  if (run) return <WorkspaceView run={run} selectedStage={selectedStage} navigate={navigate} error={error}
-    retryRun={retry} onTitleSaved={onTitleSaved} />;
+  if (run) return <WorkspaceView run={run} selectedStage={selectedStage} view={view}
+    navigate={navigate} error={error} retryRun={retry} onTitleSaved={onTitleSaved} />;
   return (
     <Placeholder navigate={navigate}>
       {!error ? <p className="muted" role="status">Loading run…</p>
@@ -545,10 +661,14 @@ function RunWorkspace({ runId, selectedStage, navigate, onTitleSaved }: {
   );
 }
 
-export function Workspace({ runId, selectedStage, navigate, onTitleSaved }: {
-  runId?: string; selectedStage: string | null; navigate: Navigate; onTitleSaved: (entry: EntryView) => void;
+export function Workspace({ runId, selectedStage, view, navigate, onTitleSaved }: {
+  runId?: string;
+  selectedStage: string | null;
+  view: WorkspaceViewMode;
+  navigate: Navigate;
+  onTitleSaved: (entry: EntryView) => void;
 }) {
-  if (runId) return <RunWorkspace key={runId} runId={runId} selectedStage={selectedStage} navigate={navigate}
-    onTitleSaved={onTitleSaved} />;
+  if (runId) return <RunWorkspace key={runId} runId={runId} selectedStage={selectedStage} view={view}
+    navigate={navigate} onTitleSaved={onTitleSaved} />;
   return <Placeholder navigate={navigate}><p className="muted">No run selected.</p></Placeholder>;
 }

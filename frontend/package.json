@@ -13,6 +13,7 @@
     "test:browser": "playwright test"
   },
   "dependencies": {
+    "lucide-react": "1.88.0",
     "molstar": "5.13.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
