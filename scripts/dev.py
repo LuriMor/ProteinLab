@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start, stop and inspect this checkout's PostgreSQL, API and Vite processes."""
+"""Start, stop and inspect this checkout's PostgreSQL, API, worker and Vite processes."""
 
 import argparse
 import fcntl
@@ -21,6 +21,7 @@ import local_db
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / ".local" / "dev"
 STATE = RUNTIME / "processes.json"
+WORKER_READY = RUNTIME / "worker.ready"
 PORTS = {"database": 55432, "api": 8000, "frontend": 5174}
 
 
@@ -123,6 +124,22 @@ def wait_ready(url: str, record: dict, expected: dict | None = None) -> None:
     raise RuntimeError(f"Timed out waiting for {url}; inspect .local/dev logs")
 
 
+def worker_ready(record: dict) -> bool:
+    try:
+        return WORKER_READY.read_text() == f"{record['pid']}\n"
+    except FileNotFoundError:
+        return False
+
+
+def wait_worker(record: dict) -> None:
+    deadline = time.monotonic() + 20
+    while matches(record) and time.monotonic() < deadline:
+        if worker_ready(record):
+            return
+        time.sleep(0.1)
+    raise RuntimeError("Worker did not become ready; inspect .local/dev/worker.log")
+
+
 def spawn(name: str, command: list[str], cwd: Path) -> dict:
     with (RUNTIME / f"{name}.log").open("ab") as output:
         process = subprocess.Popen(
@@ -204,6 +221,22 @@ def start() -> None:
             created.append("api")
             save(state)
         wait_ready("http://127.0.0.1:8000/ready", state["api"], {"status": "ready"})
+        if not state.get("worker") or not matches(state["worker"]):
+            WORKER_READY.unlink(missing_ok=True)
+            state["worker"] = spawn(
+                "worker",
+                [
+                    sys.executable,
+                    "-m",
+                    "proteinlab.backend.worker",
+                    "--ready-file",
+                    str(WORKER_READY),
+                ],
+                ROOT,
+            )
+            created.append("worker")
+            save(state)
+        wait_worker(state["worker"])
         if not state.get("frontend") or not matches(state["frontend"]):
             state["frontend"] = spawn(
                 "frontend",
@@ -225,12 +258,13 @@ def start() -> None:
 
 def stop() -> None:
     state = load()
-    for name in ("frontend", "api", "database"):
+    for name in ("frontend", "worker", "api", "database"):
         record = state.get(name)
         if record:
             stop_record(name, record)
             state.pop(name)
             save(state)
+    WORKER_READY.unlink(missing_ok=True)
     print("Managed ProteinLab services stopped; database files and credentials preserved")
 
 
@@ -245,6 +279,12 @@ def status() -> None:
         else:
             label = "stopped"
         print(f"{name}: {label} (127.0.0.1:{port})")
+    worker = state.get("worker")
+    if worker and matches(worker):
+        label = "ready" if worker_ready(worker) else "starting"
+        print(f"worker: {label} pid={worker['pid']}")
+    else:
+        print("worker: stopped")
 
 
 def main() -> None:
