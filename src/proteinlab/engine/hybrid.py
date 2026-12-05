@@ -129,8 +129,42 @@ def hybrid_backbone(
     seed: int,
     context: ExecutionContext | None = None,
 ) -> HybridResult:
-    """Hand off exact scored states and account for coarse and atomic work separately."""
-    allocation = evaluation_allocation(budget.max_evaluations)
+    """Run the full four-stage hybrid with its registered allocation policy."""
+    return run_pipeline(
+        sequence,
+        evaluate=evaluate,
+        library=library,
+        config=config,
+        budget=budget,
+        seed=seed,
+        allocation=evaluation_allocation(budget.max_evaluations),
+        context=context,
+    )
+
+
+def run_pipeline(
+    sequence: str,
+    *,
+    evaluate: Callable[[BackboneModel], ScoreEvaluation],
+    library: RotamerLibrary,
+    config: HybridConfig,
+    budget: ExecutionBudget,
+    seed: int,
+    allocation: tuple[int, ...],
+    context: ExecutionContext | None = None,
+) -> HybridResult:
+    """Share the same handoff ledger with benchmark policies that omit coarse stages."""
+    if (
+        len(allocation) != len(STAGES)
+        or min(allocation) < 0
+        or sum(allocation) != budget.max_evaluations
+        or not any(allocation[:-1])
+        or allocation[-1] == 0
+    ):
+        raise ValueError(
+            "Pipeline allocation must fund coarse search and packing within its budget"
+        )
+    scheduled = tuple(stage for stage, limit in zip(STAGES, allocation, strict=True) if limit)
     started = monotonic()
     wall_seconds = budget.max_wall_ms / 1000
     deadline = started + wall_seconds
@@ -217,6 +251,8 @@ def hybrid_backbone(
         for child in SeedSequence(seed).spawn(3)
     ]
     for index, (stage, limit) in enumerate(zip(STAGES, allocation, strict=True)):
+        if limit == 0:
+            continue
         checkpoint()
         wall_remaining = remaining()
         if wall_remaining <= reserve:
@@ -371,6 +407,6 @@ def hybrid_backbone(
         termination=termination,
         stages=tuple(stages),
         coarse_models=tuple(coarse_models),
-        pending_stages=STAGES[len(stages) :],
+        pending_stages=scheduled[len(stages) :],
         trace=tuple(trace),
     )
