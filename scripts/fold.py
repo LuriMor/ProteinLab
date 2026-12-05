@@ -39,6 +39,7 @@ def main() -> None:
 
     signal.signal(signal.SIGINT, interrupt)
     with (args.output / "progress.jsonl").open("x") as progress_file:
+
         def progress(value: RunProgress) -> None:
             line = value.model_dump_json()
             progress_file.write(line + "\n")
@@ -62,19 +63,29 @@ def main() -> None:
     for index, artifact in enumerate(result.artifacts):
         name = f"{index:02d}-{artifact.kind.value}.{artifact.format}"
         (args.output / name).write_bytes(artifact.content)
-        artifacts.append({
-            "path": name,
-            "kind": artifact.kind.value,
-            "format": artifact.format,
-            "schema_version": artifact.schema_version,
-            "size": len(artifact.content),
-            "sha256": sha256(artifact.content).hexdigest(),
-        })
+        artifacts.append(
+            {
+                "path": name,
+                "kind": artifact.kind.value,
+                "format": artifact.format,
+                "schema_version": artifact.schema_version,
+                "size": len(artifact.content),
+                "sha256": sha256(artifact.content).hexdigest(),
+            }
+        )
     record = result.model_dump(mode="json", exclude={"artifacts"})
     record["artifacts"] = artifacts
     (args.output / "result.json").write_text(json.dumps(record, indent=2, allow_nan=False) + "\n")
-    print(json.dumps({"output": str(args.output), "termination": result.termination,
-                      "evaluations": result.evaluations, "objective": record["objective"]}))
+    print(
+        json.dumps(
+            {
+                "output": str(args.output),
+                "termination": result.termination,
+                "evaluations": result.evaluations,
+                "objective": record["objective"],
+            }
+        )
+    )
 
 
 if __name__ == "__main__":

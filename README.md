@@ -1,6 +1,6 @@
 # ProteinLab
 
-Independent continuous 3D protein-folding project. Phases 0–4 provide isolated local infrastructure, typed persistence/execution contracts and the graphite composer/workspace foundation. The current build adds a real initial Mol* backbone preview. Folding solvers remain unavailable.
+Independent continuous 3D protein-folding project. Phases 0–5 provide the composer, real initial Mol* previews, a sourced six-term molecular score and independently implemented simulated annealing. Real runs persist settings, progress, best-scored backbone structures and metrics. The full result workspace is Phase 6 work.
 
 ## Local setup
 
@@ -58,7 +58,7 @@ Browser tests require the real backend/database and exercise desktop/narrow layo
 
 Title and sequence edits autosave to the database after a 500 ms debounce, under a stable draft UUID. Navigation flushes pending writes, failures expose Retry, and a per-tab journal preserves unsaved edits and browser-only settings through reload. Saved can reopen drafts and actual run histories. New draft preserves the previous entry before clearing the composer. Historical run snapshots remain unchanged.
 
-Examples are exact read-only Chignolin 1UAO, Trp-cage TC5b 1L2Y and Villin headpiece 1VII constructs. [Construct provenance and hashes](codex/logs/phase-04/backend.md). All solver options and Fold it remain unavailable until trusted implementations pass their gates. Advanced consumes the published schema/default-policy metadata and retains compatible overrides; no parameters are invented for unavailable solvers.
+Examples are exact read-only Chignolin 1UAO, Trp-cage TC5b 1L2Y and Villin headpiece 1VII constructs. [Construct provenance and hashes](codex/logs/phase-04/backend.md). Simulated annealing is available after the verified MJ data are installed; GA, REMC and hybrid remain unavailable until their gates pass. Advanced consumes the published schema/default-policy metadata and retains compatible overrides; no parameters are invented for unavailable solvers.
 
 `/workspace` opens an empty workspace; `/workspace/{run_id}` reads actual run metadata or displays its missing/unavailable state. Back/Forward preserves composer edits and the selected library tab. Keyboard, touch, Escape, reduced motion, solid-surface fallback, and long-input behavior are verified on desktop and narrow Chromium layouts. `/status` retains local diagnostics outside product navigation.
 
@@ -83,13 +83,33 @@ Coordinates use ångströms; internal torsions use radians. Undefined terminal a
 
 Small source snapshots and their licenses/attribution are bundled with the engine. Verify them offline with `.venv/bin/python scripts/acquire_phase3_data.py`. Use `--download` only to reproduce the pinned upstream inputs; changed upstream bytes leave the bundled snapshot intact and require a deliberate data revision. The Top8000 values are percentile contours. Their validation and uniform favored-center proposal do not establish an empirical probability density or a torsion energy. [Scientific provenance and limitations](codex/logs/phase-03/science.md) · [Independent numerical verification](codex/logs/phase-03/independent-science.md) · [Live viewer evidence](codex/logs/phase-03/viewer.md)
 
+## Molecular score and simulated annealing
+
+Install the verified MJ table locally before starting the API/worker:
+
+```bash
+.venv/bin/python scripts/acquire_phase5_data.py --mj-only --download
+```
+
+The source installer verifies the exact primary table against pinned hashes. Its source payload/table remain ignored because redistribution terms were not established. The small derived CC BY 4.0 empirical torsion histogram is bundled; `scripts/acquire_phase5_data.py --download` reproduces it from the pinned observations. Installed wheels use `PROTEINLAB_MJ_DATA=/absolute/path/to/mj1996-table3.json`.
+
+The six enabled terms are backbone sterics, MJ contacts, screened electrostatics, empirical torsion, backbone hydrogen bonds and backbone solvation. Their raw units and reduced contributions are saved separately. The environment is fixed at 298.15 K, pH 7 dominant charges and 0.10 M electrolyte. This exploratory reduced score is not physical free energy or native-fold accuracy. Centroids are proxies; side-chain excluded volume, complete atomic reconstruction and refinement remain later work. [Sources and assumptions](codex/logs/phase-05/score-integration.md).
+
+SA defaults to 512 evaluations / 20 seconds, with a 64-residue limit on this host. Optional Advanced controls use the published search and positive energy-weight schema. Runs record exact effective inputs, seed, scientific versions, actual counters and termination. Reproduce a fully resolved saved snapshot without HTTP or PostgreSQL:
+
+```bash
+.venv/bin/python scripts/fold.py snapshot.json --output .local/my-direct-fold
+```
+
+The output directory must be new. It contains the snapshot, measured progress, objective/metrics and actual PDB/mmCIF artifacts with hashes. Ctrl+C cooperatively cancels. For live end-to-end verification, `scripts/verify_folding.py --output .local/my-fold-verification` creates retained scientific test runs and verifies direct/worker parity, persisted progress, export parsing, reuse and running cancellation. `scripts/measure_score.py` diagnoses fixed synthetic decoys without native reference data. [Phase 5 evidence](codex/logs/phase-05/integration.md).
+
 ## Contracts and execution
 
-The backend exposes `/v1/algorithms`, `/v1/entries`, `/v1/runs` and run artifact/cancellation endpoints. Through Vite, use `/api/v1/...`. Domain responses use a typed success/error envelope; health/readiness keep their bootstrap payloads. Algorithm definitions come from PostgreSQL, and availability requires an enabled version whose saved manifest matches trusted installed code. All four classical solver definitions are currently unavailable; no test solver is installed in the application.
+The backend exposes `/v1/algorithms`, `/v1/entries`, `/v1/runs` and run artifact/cancellation endpoints. Through Vite, use `/api/v1/...`. Domain responses use a typed success/error envelope; health/readiness keep their bootstrap payloads. Algorithm definitions come from PostgreSQL, and availability requires an enabled version whose saved manifest matches trusted installed code. The installed `sa-backbone-v1` version is available with its checksum-verified data; GA, REMC and hybrid remain unavailable. No test solver is installed in the application.
 
 Run snapshots preserve normalized sequence, resolved parameters, seed, computational budgets, implementation/schema/default-policy and scientific versions. Title changes preserve reuse identity; computational changes create distinct histories. Compatible queued/running requests share work, while completed reuse requires intact artifacts. Original requested overrides remain separate from effective values. Entry sequence edits do not alter historical snapshots.
 
-`proteinlab.engine.run_solver` is the independent Python entry point for a fully resolved snapshot and trusted registry. It imports no HTTP/database modules. The local worker claims persisted queued work under a PostgreSQL advisory lock and reconciles interrupted runs after worker restart. Cancellation and wall deadlines use cooperative checkpoints; this phase's infrastructure tests produce no molecular data or scientific measurements. Later solvers must check cancellation/budgets at bounded intervals.
+`proteinlab.engine.run_solver` is the independent Python entry point for a fully resolved snapshot and trusted registry. It imports no HTTP/database modules. The local worker claims persisted queued work under a PostgreSQL advisory lock and reconciles interrupted runs after worker restart. Cancellation and wall deadlines use cooperative checkpoints. The molecular SA implementation counts initialization, temperature calibration and proposals, retains its best valid state and reserves time for serialization without bypassing the hard wall deadline.
 
 Regenerate frontend DTOs and route constants after API changes:
 
@@ -98,7 +118,7 @@ Regenerate frontend DTOs and route constants after API changes:
 .venv/bin/python scripts/generate_contract.py --check
 ```
 
-The local exporter reads FastAPI OpenAPI without a database connection. It generates `frontend/src/api.generated.ts`; unsupported schema constructs fail generation. It is scoped to the project's DTO shapes, not a general OpenAPI client generator. Current production registry contains no solver, so folding requests correctly return `algorithm_unavailable`.
+The local exporter reads FastAPI OpenAPI without a database connection. It generates `frontend/src/api.generated.ts`; unsupported schema constructs fail generation. It is scoped to the project's DTO shapes, not a general OpenAPI client generator. Availability requires both the trusted implementation and exact scientific data; missing MJ data leaves SA unavailable.
 
 - [Project requirements and reading order](codex/project-descriptions/PROJECT.md)
 - [Implementation phases](codex/goals/PHASES.md) and [implementation prompt](codex/goals/IMPLEMENTATION-PROMPT.md)
