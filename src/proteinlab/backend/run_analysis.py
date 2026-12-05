@@ -4,7 +4,7 @@ import json
 from uuid import UUID
 
 import numpy as np
-from pydantic import TypeAdapter
+from pydantic import ConfigDict, TypeAdapter
 
 from proteinlab.backend.artifacts import ArtifactUnavailable
 from proteinlab.backend.models import Artifact, Run, RunStatus
@@ -18,6 +18,8 @@ from proteinlab.backend.schemas import (
     GeneticTracePointView,
     GeometryReportView,
     RamachandranView,
+    ReplicaExchangeTracePointView,
+    ReplicaTraversalView,
     RunAnalysisView,
     RunAtomView,
     RunResidueView,
@@ -35,11 +37,16 @@ from proteinlab.engine.geometry import (
     extract_torsions,
     optional_degrees,
 )
+from proteinlab.engine.remc_solver import REMC_SUMMARY_SCHEMA
 from proteinlab.engine.sa_solver import SA_SUMMARY_SCHEMA
 
 MAX_ANALYSIS_ARTIFACT_BYTES = 512 * 1024
 ANNEALING_TRACE_ADAPTER = TypeAdapter(list[AnnealingTracePointView])
 GENETIC_TRACE_ADAPTER = TypeAdapter(list[GeneticTracePointView])
+REPLICA_EXCHANGE_SUMMARY_ADAPTER = TypeAdapter(
+    tuple[list[ReplicaExchangeTracePointView], list[float], list[ReplicaTraversalView]],
+    config=ConfigDict(allow_inf_nan=False),
+)
 
 
 def read_artifact(runs: Runs, artifact: Artifact) -> str:
@@ -70,7 +77,11 @@ def run_analysis(runs: Runs, run_id: UUID) -> RunAnalysisView:
         }
     pdb_artifact = artifacts.get((ArtifactKind.STRUCTURE, "pdb", PDB_SCHEMA))
     mmcif_artifact = artifacts.get((ArtifactKind.STRUCTURE, "mmcif", MMCIF_SCHEMA))
-    summary_schema = {"sa": SA_SUMMARY_SCHEMA, "ga": GA_SUMMARY_SCHEMA}.get(snapshot.algorithm_id)
+    summary_schema = {
+        "sa": SA_SUMMARY_SCHEMA,
+        "ga": GA_SUMMARY_SCHEMA,
+        "remc": REMC_SUMMARY_SCHEMA,
+    }.get(snapshot.algorithm_id)
     summary_artifact = artifacts.get((ArtifactKind.METRICS, "json", summary_schema))
     if pdb_artifact is None:
         raise ApiProblem(
@@ -149,14 +160,21 @@ def describe_run(
         except (ArtifactUnavailable, ValueError):
             pass
     trace = genetic_trace = None
+    replica_exchange_trace = replica_temperatures = replica_traversals = None
     try:
         if snapshot.algorithm_id == "sa":
             trace = ANNEALING_TRACE_ADAPTER.validate_python(summary["trace"])
         elif snapshot.algorithm_id == "ga":
             genetic_trace = GENETIC_TRACE_ADAPTER.validate_python(summary["trace"])
+        elif snapshot.algorithm_id == "remc":
+            replica_exchange_trace, replica_temperatures, replica_traversals = (
+                REPLICA_EXCHANGE_SUMMARY_ADAPTER.validate_python(
+                    (summary["trace"], summary["temperatures"], summary["traversals"])
+                )
+            )
     except (KeyError, ValueError):
         pass
-    if trace is None and genetic_trace is None:
+    if trace is None and genetic_trace is None and replica_exchange_trace is None:
         unavailable["trace"] = "No verified optimizer trace is available."
     try:
         validation = GeometryReportView.model_validate(summary["fixed_backbone_geometry"])
@@ -202,6 +220,9 @@ def describe_run(
         validation=validation,
         trace=trace,
         genetic_trace=genetic_trace,
+        replica_exchange_trace=replica_exchange_trace,
+        replica_temperatures=replica_temperatures,
+        replica_traversals=replica_traversals,
         radius_of_gyration_angstrom=diagnostics.alpha_carbon_radius_of_gyration(alpha_carbons),
         contacts=[
             BackboneContactView.model_validate(contact)

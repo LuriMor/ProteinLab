@@ -338,6 +338,31 @@ class GeneticTracePointView(BaseModel):
     duplicate_genotypes: int = Field(ge=0)
 
 
+class ReplicaExchangeTracePointView(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    stage: Literal["initialization", "replica_exchange"]
+    sweeps: int = Field(ge=0)
+    evaluations: int = Field(ge=1)
+    elapsed_ms: int = Field(ge=0)
+    best_objective: float
+    slot_objectives: list[float]
+    slot_walker_ids: list[int]
+    local_attempts: list[int]
+    local_accepted: list[int]
+    local_invalid: list[int]
+    exchange_attempts: list[int]
+    exchange_accepted: list[int]
+    invalid: int = Field(ge=0)
+
+
+class ReplicaTraversalView(BaseModel):
+    walker_id: int = Field(ge=0)
+    visited_slots: list[int]
+    cold_to_hot: int = Field(ge=0)
+    cold_hot_cold: int = Field(ge=0)
+
+
 class AnalysisSourceView(BaseModel):
     method_version: str
     structure_artifact_id: UUID
@@ -366,6 +391,11 @@ class RunAnalysisView(BaseModel):
     validation: GeometryReportView | None
     trace: list[AnnealingTracePointView] | None
     genetic_trace: list[GeneticTracePointView] | None = None
+    replica_exchange_trace: list[ReplicaExchangeTracePointView] | None = None
+    replica_temperatures: list[float] | None = Field(
+        default=None, description="Fixed ascending slot temperatures in objective units"
+    )
+    replica_traversals: list[ReplicaTraversalView] | None = None
     radius_of_gyration_angstrom: float
     contacts: list[BackboneContactView]
     hydrogen_bonds: list[BackboneHydrogenBondView] | None

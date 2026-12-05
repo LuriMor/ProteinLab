@@ -1,0 +1,120 @@
+{
+  "algorithm_id": "remc",
+  "id": "a72d33fc-e645-526d-ba82-9ad86d831d12",
+  "specification": {
+    "default_budget": {
+      "max_evaluations": 512,
+      "max_wall_ms": 20000
+    },
+    "default_policy_version": "local-exploratory-remc-v1",
+    "default_representation": "backbone",
+    "max_budget": {
+      "max_evaluations": 100000,
+      "max_wall_ms": 120000
+    },
+    "max_sequence_length": 64,
+    "parameter_schema": {
+      "additionalProperties": false,
+      "description": "One typed catalogue schema for the search controls and energy weights.",
+      "properties": {
+        "cold_temperature": {
+          "default": 0.5,
+          "description": "Lowest effective temperature in objective units.",
+          "maximum": 1000000.0,
+          "minimum": 1e-06,
+          "title": "Cold temperature",
+          "type": "number"
+        },
+        "electrostatic": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Electrostatic weight",
+          "type": "number"
+        },
+        "exchange_interval": {
+          "default": 4,
+          "description": "Complete local sweeps between neighboring exchange rounds.",
+          "maximum": 1024,
+          "minimum": 1,
+          "title": "Exchange interval",
+          "type": "integer"
+        },
+        "hbond": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Hydrogen bond weight",
+          "type": "number"
+        },
+        "hot_temperature": {
+          "default": 8.0,
+          "description": "Highest effective temperature in objective units.",
+          "maximum": 1000000.0,
+          "minimum": 1e-06,
+          "title": "Hot temperature",
+          "type": "number"
+        },
+        "mj": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Miyazawa\u2013Jernigan contact weight",
+          "type": "number"
+        },
+        "replica_count": {
+          "default": 4,
+          "maximum": 16,
+          "minimum": 2,
+          "title": "Replica count",
+          "type": "integer"
+        },
+        "solvation": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Solvation weight",
+          "type": "number"
+        },
+        "steric": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Steric weight",
+          "type": "number"
+        },
+        "torsion": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Torsion weight",
+          "type": "number"
+        },
+        "torsion_step_deg": {
+          "default": 25.0,
+          "description": "Standard deviation in degrees for the wrapped Gaussian proposals.",
+          "maximum": 180,
+          "minimum": 0.1,
+          "title": "Torsion step scale",
+          "type": "number"
+        }
+      },
+      "title": "ReplicaExchangeParameters",
+      "type": "object"
+    },
+    "parameter_schema_version": "remc-energy-search-v1",
+    "representations": [
+      "backbone"
+    ],
+    "required_artifacts": [
+      "structure",
+      "metrics"
+    ],
+    "science": {
+      "chemistry": "ccd20-2026-12-05-92b2aff85c1b",
+      "datasets": {
+        "mj1996_table3": "a2d7ad24f8116f953aa834903cb7372faf9a4a1d0cf616d50d91352e5f6bf6f6",
+        "score_parameters": "e1fc3e81c4f1b3ce09da3b6ad5d4a8d237462e0b2d7cbeabea96ff4367613da1",
+        "top2018_rama": "e89f153662cf89ae0facfaf2bfa03d7269dcf6c692ef2bd9cf2e2b36d982137a",
+        "top8000_contours": "top8000-7b0c33dd2885"
+      },
+      "geometry": "nerf-backbone-v1-pb1.1.0-ed5b509dd78a",
+      "score": "reduced-backbone-centroid-v1"
+    }
+  },
+  "version": "remc-backbone-v1"
+}

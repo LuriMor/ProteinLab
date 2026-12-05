@@ -303,6 +303,29 @@ export type RamachandranView = {
   "region": ContourRegion;
 };
 
+export type ReplicaExchangeTracePointView = {
+  "stage": "initialization" | "replica_exchange";
+  "sweeps": number;
+  "evaluations": number;
+  "elapsed_ms": number;
+  "best_objective": number;
+  "slot_objectives": Array<number>;
+  "slot_walker_ids": Array<number>;
+  "local_attempts": Array<number>;
+  "local_accepted": Array<number>;
+  "local_invalid": Array<number>;
+  "exchange_attempts": Array<number>;
+  "exchange_accepted": Array<number>;
+  "invalid": number;
+};
+
+export type ReplicaTraversalView = {
+  "walker_id": number;
+  "visited_slots": Array<number>;
+  "cold_to_hot": number;
+  "cold_hot_cold": number;
+};
+
 export type Representation = "backbone" | "coarse_grained" | "all_atom";
 
 export type RequestedRun = {
@@ -354,6 +377,9 @@ export type RunAnalysisView = {
   "validation": (GeometryReportView | null);
   "trace": (Array<AnnealingTracePointView> | null);
   "genetic_trace"?: (Array<GeneticTracePointView> | null);
+  "replica_exchange_trace"?: (Array<ReplicaExchangeTracePointView> | null);
+  "replica_temperatures"?: (Array<number> | null);
+  "replica_traversals"?: (Array<ReplicaTraversalView> | null);
   "radius_of_gyration_angstrom": number;
   "contacts": Array<BackboneContactView>;
   "hydrogen_bonds": (Array<BackboneHydrogenBondView> | null);
