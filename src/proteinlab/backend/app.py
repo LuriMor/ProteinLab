@@ -8,8 +8,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from proteinlab.backend.api import install_api
+from proteinlab.backend.artifacts import ArtifactStore
 from proteinlab.backend.config import Settings
 from proteinlab.backend.database import make_engine
+from proteinlab.backend.runs import Runs
+from proteinlab.engine.registry import INSTALLED_SOLVERS, SolverRegistry
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -19,15 +23,31 @@ def migration_head() -> str:
     return ScriptDirectory.from_config(config).get_current_head()
 
 
-def create_app(settings: Settings | None = None, engine: Engine | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    engine: Engine | None = None,
+    *,
+    registry: SolverRegistry = INSTALLED_SOLVERS,
+    artifacts: ArtifactStore | None = None,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.db = engine or make_engine(settings or Settings())
-        yield
         if engine is None:
-            app.state.db.dispose()
+            config = settings or Settings()
+            app.state.db = make_engine(config)
+            root = config.artifact_root
+        else:
+            app.state.db = engine
+            root = settings.artifact_root if settings else Path(".local/artifacts")
+        app.state.runs = Runs(app.state.db, registry, artifacts or ArtifactStore(root))
+        try:
+            yield
+        finally:
+            if engine is None:
+                app.state.db.dispose()
 
     app = FastAPI(title="ProteinLab", version="0.1.0", lifespan=lifespan)
+    install_api(app)
 
     @app.get("/health")
     def health() -> dict[str, str]:

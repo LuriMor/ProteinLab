@@ -4,7 +4,15 @@ from hashlib import sha256
 from json import dumps
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 RESIDUES = frozenset("ACDEFGHIKLMNPQRSTVWY")
 # JSON consumers must round-trip the exact seed as a browser integer.
@@ -108,6 +116,21 @@ class Objective(Contract):
     weighted_components: dict[str, float]
 
 
+class Metric(Contract):
+    method: Identifier
+    method_version: Version
+    units: Version
+    value: JsonValue
+    unavailable_reason: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def validate_value(self):
+        if (self.value is None) != (self.unavailable_reason is not None):
+            raise ValueError("A metric must have a value or a reason it is unavailable")
+        digest({"value": self.value})
+        return self
+
+
 class ArtifactOutput(Contract):
     kind: ArtifactKind
     format: Identifier
@@ -120,14 +143,8 @@ class SolverResult(Contract):
     evaluations: int = Field(ge=0)
     termination: Identifier
     objective: Objective | None = None
-    metrics: Parameters = Field(default_factory=dict)
+    metrics: dict[Identifier, Metric] = Field(default_factory=dict)
     artifacts: tuple[ArtifactOutput, ...] = ()
-
-    @field_validator("metrics")
-    @classmethod
-    def finite_metrics(cls, value: Parameters) -> Parameters:
-        digest(value)
-        return value
 
 
 class ExecutionCancelled(Exception):
