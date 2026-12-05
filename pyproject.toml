@@ -24,7 +24,7 @@ dev = ["pytest>=8,<10", "httpx2>=2,<3", "ruff>=0.9,<1", "biopython>=1.85,<2"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-"proteinlab.engine" = ["data/*.json", "data/*.zip", "data/*.txt"]
+"proteinlab.engine" = ["data/*.json", "data/*.json.gz", "data/*.zip", "data/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

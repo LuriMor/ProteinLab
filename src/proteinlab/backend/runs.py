@@ -203,6 +203,10 @@ class Runs:
                 raise ApiProblem(
                     422, "invalid_representation", "The solver does not support this representation"
                 )
+            try:
+                solver.check_limits(snapshot.sequence, snapshot.budget)
+            except ValueError as error:
+                raise ApiProblem(422, "solver_limit_exceeded", str(error)) from None
             configuration = snapshot.identity_without_seed()
             candidates = select(Run).where(
                 Run.entry_id == entry.id,

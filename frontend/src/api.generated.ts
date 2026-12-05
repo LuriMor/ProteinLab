@@ -194,6 +194,9 @@ export type Objective = {
   "weighted_components": {
   [key: string]: number;
 };
+  "raw_units"?: {
+  [key: string]: string;
+};
 };
 
 export type PreviewRequest = {

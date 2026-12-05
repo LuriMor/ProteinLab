@@ -1,0 +1,31 @@
+{
+  "miyazawa_jernigan": {
+    "accession": "MIYS960101",
+    "artifact_sha256": "a2d7ad24f8116f953aa834903cb7372faf9a4a1d0cf616d50d91352e5f6bf6f6",
+    "entries": 210,
+    "order": "CMFILVWYAGTSNQDEHRKP",
+    "paper_sha256": "6e6a1b6a49ec50c65fa60c37f15f2e3c2aa73cdc695b47ba9b1696616ce339cc",
+    "paper_url": "https://www.sanzo.org/~miyazawa/publications/publications/96_J.Mol.Biol.256_623-644/fulltext.pdf",
+    "source_sha256": "8c9b9b0e7b7937b4674585b25f3f9370499f219b2583b1204fc9a0a5f06b1671",
+    "source_url": "https://www.genome.jp/ftp/db/community/aaindex/aaindex3",
+    "units": "RT"
+  },
+  "rama_density": {
+    "artifact_sha256": "e89f153662cf89ae0facfaf2bfa03d7269dcf6c692ef2bd9cf2e2b36d982137a",
+    "category_counts": {
+      "cispro": 5949,
+      "general": 1841273,
+      "gly": 202943,
+      "ileval": 350372,
+      "prepro": 89119,
+      "transpro": 112741
+    },
+    "doi": "10.5281/zenodo.19040026",
+    "examples_excluded": 0,
+    "license": "CC-BY-4.0",
+    "masked": 360906,
+    "rows": 2963303,
+    "source_sha256": "e7190f8f83bc782282092b461ee3100dd62158e746ce1925187abebb9b33055e",
+    "source_url": "https://zenodo.org/records/19040026/files/top2018mc_measures.jsonl.gz?download=1"
+  }
+}
