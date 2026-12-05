@@ -30,6 +30,12 @@ from proteinlab.engine.contracts import (
 from proteinlab.engine.ramachandran import Category, ContourRegion
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+DraftSequence = Annotated[str, StringConstraints(max_length=16_384)]
+
+
+def normalize_draft_sequence(sequence: str) -> str:
+    """Drafts can be empty while the user enters or clears their sequence."""
+    return normalize_sequence(sequence) if sequence.strip() else ""
 
 
 class RequestModel(BaseModel):
@@ -38,18 +44,18 @@ class RequestModel(BaseModel):
 
 class EntryCreate(RequestModel):
     title: Title
-    sequence: str
+    sequence: DraftSequence
 
     @field_validator("sequence")
     @classmethod
     def check_sequence(cls, value: str) -> str:
-        normalize_sequence(value)
+        normalize_draft_sequence(value)
         return value
 
 
 class EntryPatch(RequestModel):
     title: Title | None = None
-    sequence: str | None = None
+    sequence: DraftSequence | None = None
 
     @model_validator(mode="after")
     def check_update(self):
@@ -57,7 +63,7 @@ class EntryPatch(RequestModel):
         if not changes or any(value is None for value in changes.values()):
             raise ValueError("Supply at least one non-null entry field")
         if self.sequence is not None:
-            normalize_sequence(self.sequence)
+            normalize_draft_sequence(self.sequence)
         return self
 
 

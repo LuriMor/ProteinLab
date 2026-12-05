@@ -28,15 +28,16 @@ from proteinlab.backend.schemas import (
     RunView,
     SubmissionView,
     SubmitRun,
+    normalize_draft_sequence,
 )
-from proteinlab.engine.contracts import MAX_SEED, RunSnapshot, normalize_sequence
+from proteinlab.engine.contracts import MAX_SEED, RunSnapshot
 from proteinlab.engine.registry import InstalledSolver, SolverRegistry
 
 ACTIVE = (RunStatus.QUEUED, RunStatus.RUNNING)
 
 
 def sequence_fields(original: str) -> dict:
-    sequence = normalize_sequence(original)
+    sequence = normalize_draft_sequence(original)
     return {
         "original_sequence": original,
         "sequence": sequence,
@@ -171,9 +172,13 @@ class Runs:
                 raise missing("entry")
             if request.new_entry is not None and (
                 entry.source != EntrySource.USER
-                or entry.sequence != normalize_sequence(request.new_entry.sequence)
+                or entry.sequence != normalize_draft_sequence(request.new_entry.sequence)
             ):
                 raise ApiProblem(409, "entry_exists", "This entry already has a different sequence")
+            if not entry.sequence:
+                raise ApiProblem(
+                    422, "invalid_sequence", "Enter at least one residue before folding"
+                )
             try:
                 parameters = solver.parameter_model.model_validate(request.parameters).model_dump(
                     mode="json"
