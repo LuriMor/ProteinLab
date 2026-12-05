@@ -10,7 +10,8 @@ import { AdvancedParameters } from "./AdvancedParameters";
 import { RunHistory } from "./Library";
 import { RunMolecule } from "./RunMolecule";
 import type { RunMoleculeHandle, WorkspaceColoring, WorkspaceRepresentation, WorkspaceSelectionMode } from "./RunMolecule";
-import { WorkspaceResults, number } from "./WorkspaceResults";
+import { WorkspaceResults } from "./WorkspaceResults";
+import { number } from "./workspace-plots";
 import { findCompatibleRun, isActive, useRunStatus, useWorkspaceTitle } from "./workspace-state";
 import { AppLink } from "./primitives";
 import type { Navigate } from "./primitives";
@@ -75,7 +76,9 @@ function UsedInputs({ run, version }: { run: RunView; version?: AlgorithmVersion
         {Object.entries(snapshot.parameters).map(([name, value]) => {
           const property = object(schema[name]);
           const label = typeof property.title === "string" ? property.title : name;
-          const unit = typeof property.unit === "string" ? " " + property.unit : "";
+          const reducedTemperature = snapshot.algorithm_id === "remc" &&
+            (name === "cold_temperature" || name === "hot_temperature");
+          const unit = typeof property.unit === "string" ? " " + property.unit : reducedTemperature ? " reduced" : "";
           return <div className="metric-row" key={name}><dt>{label}</dt>
             <dd>{typeof value === "object" ? JSON.stringify(value) : String(value)}{unit}</dd></div>;
         })}

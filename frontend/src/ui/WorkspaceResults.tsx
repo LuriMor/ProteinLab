@@ -3,6 +3,9 @@ import type { KeyboardEvent } from "react";
 import type { AnnealingTracePointView, GeneticTracePointView, RunAnalysisView, RunView } from "../api.generated";
 import { object } from "../parameters";
 import { Help } from "./primitives";
+import { ReplicaExchangeResults } from "./ReplicaExchangeResults";
+import { number, TracePlot } from "./workspace-plots";
+import type { Series } from "./workspace-plots";
 
 const resultTabs = [
   { key: "optimizer", label: "Optimizer", symbol: "trend" },
@@ -20,12 +23,6 @@ const componentNames: Record<string, string> = {
   solvation: "Solvation",
 };
 
-const prettyNumber = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 5 });
-
-export function number(value: number | null | undefined) {
-  return value == null || !Number.isFinite(value) ? "Unavailable" : prettyNumber.format(value);
-}
-
 function humanize(value: string) {
   return value.replaceAll("_", " ").replaceAll("-", " ");
 }
@@ -34,12 +31,6 @@ function countMetric(run: RunView, name: string) {
   const value = object(run.result?.metrics?.[name]).value;
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
-
-type Series<Point> = {
-  name: string;
-  color: string;
-  read: (point: Point) => number | null;
-};
 
 const scoreSeries: Series<AnnealingTracePointView>[] = [
   { name: "Current", color: "#9fa5b4", read: (point) => point.current_objective },
@@ -57,68 +48,15 @@ const geneticDiversitySeries: Series<GeneticTracePointView>[] = [
   { name: "Mean pairwise wrapped RMS", color: "#acd4ad", read: (point) => point.diversity_deg },
 ];
 
-function TracePlot<Point extends { evaluations: number }>({ trace, label, unit, series }: {
-  trace: Point[]; label: string; unit: string; series: Series<Point>[];
-}) {
-  let low = Infinity;
-  let high = -Infinity;
-  for (const point of trace) {
-    for (const item of series) {
-      const value = item.read(point);
-      if (value == null) continue;
-      low = Math.min(low, value);
-      high = Math.max(high, value);
-    }
-  }
-  if (low === Infinity) return null;
-  const minEvaluations = trace[0].evaluations;
-  const maxEvaluations = trace.at(-1)!.evaluations;
-  const left = 51;
-  const right = 267;
-  const top = 14;
-  const bottom = 105;
-  const x = (value: number) => minEvaluations === maxEvaluations ? (left + right) / 2
-    : left + (value - minEvaluations) / (maxEvaluations - minEvaluations) * (right - left);
-  const y = (value: number) => high === low ? (top + bottom) / 2
-    : bottom - (value - low) / (high - low) * (bottom - top);
-  return (
-    <figure className="result-plot">
-      <figcaption>{label} <span className="muted">({unit})</span></figcaption>
-      <svg viewBox="0 0 280 129" role="img" aria-label={label + " by evaluation"}>
-        <path d={`M${left} ${top}V${bottom}H${right}`} fill="none" stroke="var(--border)" />
-        <text x={left - 5} y={high === low ? y(high) + 3 : top + 4} textAnchor="end">{number(high)}</text>
-        {low !== high && <text x={left - 5} y={bottom} textAnchor="end">{number(low)}</text>}
-        <text x={x(minEvaluations)} y="121" textAnchor="middle">{number(minEvaluations)}</text>
-        {minEvaluations !== maxEvaluations &&
-          <text x={right} y="121" textAnchor="end">{number(maxEvaluations)}</text>}
-        {series.map((item) => {
-          const points = trace.flatMap((point) => {
-            const value = item.read(point);
-            return value == null ? [] : [[x(point.evaluations), y(value)] as const];
-          });
-          if (points.length === 1) {
-            return <circle key={item.name} cx={points[0][0]} cy={points[0][1]} r="2" fill={item.color} />;
-          }
-          return (
-            <polyline key={item.name} points={points.map((point) => point.join(",")).join(" ")}
-              fill="none" stroke={item.color} strokeWidth="1.5" />
-          );
-        })}
-      </svg>
-      <div className="plot-legend">
-        {series.map((item) => <span key={item.name}><i style={{ backgroundColor: item.color }} />{item.name}</span>)}
-        <span>Evaluations</span>
-      </div>
-    </figure>
-  );
-}
-
 function Optimizer({ run, analysis }: { run: RunView; analysis?: RunAnalysisView }) {
   const genetic = run.snapshot.algorithm_id === "ga";
-  const trace = genetic ? undefined : analysis?.trace;
+  const replicaExchange = run.snapshot.algorithm_id === "remc";
+  const annealing = !genetic && !replicaExchange;
+  const trace = annealing ? analysis?.trace : undefined;
   const last = trace?.at(-1);
   const geneticTrace = genetic ? analysis?.genetic_trace : undefined;
   const population = geneticTrace?.at(-1);
+  const replicas = replicaExchange ? analysis?.replica_exchange_trace?.at(-1) : undefined;
   const score = run.result?.objective;
   const progress = run.progress;
   const elapsed = run.elapsed_ms ?? progress?.elapsed_ms;
@@ -129,8 +67,11 @@ function Optimizer({ run, analysis }: { run: RunView; analysis?: RunAnalysisView
   const temperature = last?.temperature;
   const fraction = countMetric(run, "acceptance_fraction");
   const liveScore = genetic ? population?.mean_objective ?? progress?.current_objective
-    : progress?.current_objective ?? last?.current_objective;
+    : replicaExchange ? replicas?.slot_objectives[0] ?? progress?.current_objective
+      : progress?.current_objective ?? last?.current_objective;
+  const liveScoreLabel = genetic ? "Population mean" : replicaExchange ? "Cold-slot score" : "Current score";
   const generation = genetic ? population?.generation ?? progress?.step : undefined;
+  const sweeps = replicaExchange ? replicas?.sweeps ?? progress?.step : undefined;
   return (
     <>
       <dl className="run-metrics">
@@ -143,9 +84,10 @@ function Optimizer({ run, analysis }: { run: RunView; analysis?: RunAnalysisView
         {run.failure_code && <><dt>Failure</dt><dd>{humanize(run.failure_code)}</dd></>}
         {(score?.total ?? progress?.best_objective) != null &&
           <><dt>Best score</dt><dd>{number(score?.total ?? progress?.best_objective)} reduced</dd></>}
-        {liveScore != null &&
-          <><dt>{genetic ? "Population mean" : "Current score"}</dt><dd>{number(liveScore)} reduced</dd></>}
+        {liveScore != null && <><dt>{liveScoreLabel}</dt><dd>{number(liveScore)} reduced</dd></>}
         {generation != null && <><dt>Generation</dt><dd>{number(generation)}</dd></>}
+        {sweeps != null && <><dt>Completed sweeps</dt><dd>{number(sweeps)}</dd></>}
+        {replicas && <><dt>Invalid evaluations</dt><dd>{number(replicas.invalid)}</dd></>}
         {population && (
           <>
             <dt>Population size</dt><dd>{number(population.population_size)}</dd>
@@ -158,10 +100,10 @@ function Optimizer({ run, analysis }: { run: RunView; analysis?: RunAnalysisView
             <dt>Invalid evaluations</dt><dd>{number(population.invalid)}</dd>
           </>
         )}
-        {!genetic && temperature != null && <><dt>Final measured T</dt><dd>{number(temperature)} reduced</dd></>}
-        {!genetic && accepted != null && proposals != null && <><dt>Accepted / proposals</dt><dd>{accepted} / {proposals}</dd></>}
-        {!genetic && fraction != null && <><dt>Acceptance</dt><dd>{number(fraction * 100)}%</dd></>}
-        {!genetic && invalid != null && <><dt>Invalid evaluations</dt><dd>{invalid}</dd></>}
+        {annealing && temperature != null && <><dt>Final measured T</dt><dd>{number(temperature)} reduced</dd></>}
+        {annealing && accepted != null && proposals != null && <><dt>Accepted / proposals</dt><dd>{accepted} / {proposals}</dd></>}
+        {annealing && fraction != null && <><dt>Acceptance</dt><dd>{number(fraction * 100)}%</dd></>}
+        {annealing && invalid != null && <><dt>Invalid evaluations</dt><dd>{invalid}</dd></>}
       </dl>
       {!!trace?.length && (
         <>
@@ -175,7 +117,9 @@ function Optimizer({ run, analysis }: { run: RunView; analysis?: RunAnalysisView
           <TracePlot trace={geneticTrace} label="Wrapped torsion diversity" unit="degrees" series={geneticDiversitySeries} />
         </>
       )}
-      {analysis && !(genetic ? geneticTrace?.length : trace?.length) && <p className="muted">Saved optimizer trace unavailable.</p>}
+      {replicaExchange && analysis && <ReplicaExchangeResults analysis={analysis} />}
+      {analysis && !replicaExchange && !(genetic ? geneticTrace?.length : trace?.length) &&
+        <p className="muted">Saved optimizer trace unavailable.</p>}
       {score && (
         <details className="workspace-details">
           <summary>Score components</summary>
