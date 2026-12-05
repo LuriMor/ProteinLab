@@ -26,6 +26,7 @@ from proteinlab.engine.contracts import (
 )
 from proteinlab.engine.geometry import BackboneModel, Torsions, build_backbone
 from proteinlab.engine.moves import TorsionMoves, seed_trans_proline
+from proteinlab.engine.structure import validate_geometry, validate_model_integrity
 
 SEARCH_VERSION = "remc-fixed-geometric-v1"
 MAX_INITIALIZATION_EVALUATIONS = 8
@@ -192,6 +193,7 @@ def replica_exchange_backbone(
     budget: ExecutionBudget,
     seed: int,
     context: ExecutionContext | None = None,
+    initial_model: BackboneModel | None = None,
 ) -> ReplicaExchangeResult:
     """Optimize a fixed sequence using independent MC updates and neighboring replica swaps."""
     started = monotonic()
@@ -282,8 +284,17 @@ def replica_exchange_backbone(
     streams = [Generator(PCG64(child)) for child in SeedSequence(seed).spawn(count + 1)]
     exchange_rng = streams.pop()
     moves = TorsionMoves.for_sequence(sequence, config.torsion_step_deg)
-    base = build_backbone(sequence)
-    seed_angles = seed_trans_proline(sequence, base.torsions)
+    if initial_model is None:
+        base = build_backbone(sequence)
+        seed_angles = seed_trans_proline(sequence, base.torsions)
+    else:
+        if initial_model.sequence != sequence:
+            raise ValueError("Starting backbone sequence does not match the requested sequence")
+        validate_model_integrity(initial_model)
+        if not validate_geometry(initial_model).valid:
+            raise ValueError("Starting backbone does not match the fixed geometry")
+        base = initial_model
+        seed_angles = base.torsions
     initial = score(seed_angles, 0, base if seed_angles == base.torsions else None)
     while initial is None and evaluations < min(
         budget.max_evaluations, MAX_INITIALIZATION_EVALUATIONS

@@ -107,6 +107,7 @@ class RunProgress(Contract):
     elapsed_ms: int = Field(ge=0)
     current_objective: float | None = None
     best_objective: float | None = None
+    objective_units: Version | None = None
 
 
 class Objective(Contract):
