@@ -234,7 +234,7 @@ function Chemistry({ analysis }: { analysis?: RunAnalysisView }) {
   return (
     <>
       <dl className="run-metrics">
-        <dt>Backbone radius of gyration</dt><dd>{number(analysis.radius_of_gyration_angstrom)} Å</dd>
+        <dt>Cα radius of gyration</dt><dd>{number(analysis.radius_of_gyration_angstrom)} Å</dd>
         <dt>Cα contacts</dt><dd>{analysis.contacts.length}</dd>
         <dt>Backbone H-bonds</dt><dd>{bonds ? bonds.length : "Unavailable"}</dd>
       </dl>
