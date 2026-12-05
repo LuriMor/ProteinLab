@@ -89,6 +89,15 @@ export type AtomicGeometryAuditView = {
   "proline_rings_checked": number;
   "max_proline_closure_error_angstrom": number;
   "rotamer_observations": Array<AtomicRotamerView>;
+  "hard_sterics"?: (AtomicStericAuditView | null);
+};
+
+export type AtomicIntersectionView = {
+  "first": AtomicSiteView;
+  "second": AtomicSiteView;
+  "distance_angstrom": number;
+  "covalent_sum_angstrom": number;
+  "penetration_angstrom": number;
 };
 
 export type AtomicRotamerView = {
@@ -100,6 +109,20 @@ export type AtomicRotamerView = {
   "deviation_degrees": Array<number>;
   "periodic_residual_degrees": Array<number>;
   "proline_ring_angles_degrees": (Array<number> | null);
+};
+
+export type AtomicSiteView = {
+  "residue_index": number;
+  "name": string;
+  "element": string;
+};
+
+export type AtomicStericAuditView = {
+  "version": string;
+  "pairs_checked": number;
+  "hard_intersection_count": number;
+  "hard_steric_valid": boolean;
+  "worst": (AtomicIntersectionView | null);
 };
 
 export type BackboneContactView = {

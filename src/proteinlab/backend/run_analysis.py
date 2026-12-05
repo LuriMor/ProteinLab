@@ -1,6 +1,7 @@
 """Read-only analysis of a completed run's verified backbone and optimizer artifacts."""
 
 import json
+from dataclasses import asdict
 from uuid import UUID
 
 import numpy as np
@@ -14,6 +15,7 @@ from proteinlab.backend.schemas import (
     AnnealingTracePointView,
     ApiProblem,
     ArtifactView,
+    AtomicStericAuditView,
     BackboneContactView,
     BackboneHydrogenBondView,
     GeneticTracePointView,
@@ -29,8 +31,13 @@ from proteinlab.backend.schemas import (
     StructureStage,
 )
 from proteinlab.engine import chemistry, diagnostics, ramachandran
-from proteinlab.engine.atomic import atomic_sites
-from proteinlab.engine.backbone_io import BACKBONE_LAYOUT, read_mmcif_backbone, read_pdb_sites
+from proteinlab.engine.atomic import atomic_sites, audit_atomic_sterics
+from proteinlab.engine.backbone_io import (
+    BACKBONE_LAYOUT,
+    read_mmcif_backbone,
+    read_mmcif_sites,
+    read_pdb_sites,
+)
 from proteinlab.engine.contracts import ArtifactKind, Representation, RunSnapshot
 from proteinlab.engine.energy_data import score_parameters
 from proteinlab.engine.ga_solver import GA_SUMMARY_SCHEMA
@@ -124,6 +131,8 @@ def run_analysis(runs: Runs, run_id: UUID, stage: StructureStage = "backbone") -
             )
         except ValueError:
             pass
+        if hybrid is not None and hybrid.atomic is not None:
+            read_legacy_hard_sterics(runs, snapshot.sequence, hybrid, models)
     try:
         return describe_run(runs, snapshot, stage, pdb_artifact, mmcif_artifact, summary, hybrid)
     except (ArtifactUnavailable, ValueError, FloatingPointError):
@@ -146,6 +155,40 @@ def read_summary(runs: Runs, artifact: Artifact | None, fingerprint: str) -> dic
     )
 
 
+def heavy_layout(sequence: str) -> tuple[tuple[tuple[str, str], ...], ...]:
+    grouped_atoms = [[] for _ in sequence]
+    for atom in atomic_sites(sequence):
+        grouped_atoms[atom.residue_index].append((atom.name, atom.element))
+    return tuple(tuple(atoms) for atoms in grouped_atoms)
+
+
+def read_legacy_hard_sterics(
+    runs: Runs,
+    sequence: str,
+    hybrid: HybridAnalysisView,
+    models: dict[StructureStage, tuple[Artifact, Artifact | None]],
+) -> None:
+    """Audit older heavy outputs from verified bytes without rewriting saved history."""
+    assert hybrid.atomic is not None
+    for stage, model in (
+        ("reconstructed", hybrid.atomic.reconstructed),
+        ("refined", hybrid.atomic.refined),
+    ):
+        if model.audit.hard_sterics is not None or stage not in models:
+            continue
+        _, artifact = models[stage]
+        if artifact is None:
+            continue
+        try:
+            coordinates = read_mmcif_sites(
+                read_artifact(runs, artifact), sequence, heavy_layout(sequence)
+            )
+        except (ArtifactUnavailable, ValueError):
+            continue
+        measured = asdict(audit_atomic_sterics(sequence, coordinates))
+        model.audit.hard_sterics = AtomicStericAuditView.model_validate(measured)
+
+
 def describe_run(
     runs: Runs,
     snapshot: RunSnapshot,
@@ -159,10 +202,7 @@ def describe_run(
     pdb = read_artifact(runs, pdb_artifact)
     heavy = stage in ("reconstructed", "refined")
     if heavy:
-        grouped_atoms = [[] for _ in sequence]
-        for atom in atomic_sites(sequence):
-            grouped_atoms[atom.residue_index].append((atom.name, atom.element))
-        layout = tuple(tuple(atoms) for atoms in grouped_atoms)
+        layout = heavy_layout(sequence)
     else:
         layout = (BACKBONE_LAYOUT,) * len(sequence)
     displayed = read_pdb_sites(pdb, sequence, layout)

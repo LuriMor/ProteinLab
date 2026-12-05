@@ -62,7 +62,17 @@ def read_pdb_sites(
 
 def read_mmcif_backbone(content: str, sequence: str) -> NDArray[np.float64]:
     """Read atom-site values without downcasting the six-decimal saved coordinates."""
-    if not 1 <= len(sequence) <= MAX_ANALYSIS_RESIDUES:
+    values = read_mmcif_sites(content, sequence, (BACKBONE_LAYOUT,) * len(sequence))
+    return values.reshape(-1, 4, 3)
+
+
+def read_mmcif_sites(
+    content: str,
+    sequence: str,
+    layout: tuple[tuple[tuple[str, str], ...], ...],
+) -> NDArray[np.float64]:
+    """Read canonical atom coordinates, preserving the saved mmCIF precision."""
+    if not 1 <= len(sequence) <= MAX_ANALYSIS_RESIDUES or len(layout) != len(sequence):
         raise ValueError("The saved sequence is outside the backbone analysis size limit")
     try:
         document = MMCIF2Dict(StringIO(content))
@@ -105,13 +115,13 @@ def read_mmcif_backbone(content: str, sequence: str) -> NDArray[np.float64]:
         positions[key] = (float(x), float(y), float(z))
     expected = [
         (str(number), component, component, name, name, element)
-        for number, code in enumerate(sequence, start=1)
+        for number, (code, names) in enumerate(zip(sequence, layout, strict=True), start=1)
         for component in (residue(code).component_id,)
-        for name, element in zip(BACKBONE_ATOMS, BACKBONE_ELEMENTS, strict=True)
+        for name, element in names
     ]
     if set(expected) != positions.keys():
         raise ValueError("The saved mmCIF atom map does not match the run sequence")
-    values = np.asarray([positions[key] for key in expected]).reshape(-1, 4, 3)
+    values = np.asarray([positions[key] for key in expected])
     if not np.isfinite(values).all():
         raise ValueError("The saved backbone coordinates must be finite")
     return values

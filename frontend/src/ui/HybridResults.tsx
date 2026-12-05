@@ -148,6 +148,11 @@ export function HeavyAtomChemistry({ analysis }: { analysis: RunAnalysisView }) 
   if (!atomic || (stage !== "reconstructed" && stage !== "refined")) return null;
   const model = atomic[stage];
   const { audit } = model;
+  const hard = audit.hard_sterics;
+  const atomLabel = (site: { residue_index: number; name: string }) => {
+    const residue = analysis.residues[site.residue_index];
+    return `${residue?.component_id ?? ""} ${residue?.number ?? site.residue_index + 1} ${site.name}`.trim();
+  };
   const worstResidual = audit.rotamer_observations.flatMap((row) => row.periodic_residual_degrees)
     .reduce((largest, angle) => Math.max(largest, Math.abs(angle)), 0);
   const hasResiduals = audit.rotamer_observations.some((row) => row.periodic_residual_degrees.length);
@@ -158,10 +163,19 @@ export function HeavyAtomChemistry({ analysis }: { analysis: RunAnalysisView }) 
         <dt>Heavy atoms</dt><dd>{model.atom_count}</dd>
         <dt>Hydrogens</dt><dd>Implicit</dd>
         <dt>Heavy-atom bonds</dt><dd>{audit.bond_count}</dd>
-        <dt>Nonbonded overlap pairs</dt><dd>{model.overlap_pairs}</dd>
-        <dt>Maximum overlap</dt><dd>{number(model.max_overlap_angstrom)} Å</dd>
+        <dt>Bondi overlap pairs</dt><dd>{model.overlap_pairs}</dd>
+        <dt>Maximum Bondi overlap</dt><dd>{number(model.max_overlap_angstrom)} Å</dd>
+        <dt>Hard intersections</dt>
+        <dd>{hard ? `${hard.hard_intersection_count} / ${hard.pairs_checked}` : "Unavailable"}</dd>
       </dl>
       <Help label="About nonbonded overlap">Overlap uses summed Bondi radii and excludes pairs within three bonds.</Help>
+      <Help label="About hard intersections">A pair more than three graph bonds apart fails this check when its distance is shorter than the sum of its Cordero covalent radii.</Help>
+      {hard && !hard.hard_steric_valid && (
+        <p role="status">
+          This heavy-atom stage fails the hard steric check. The backbone result remains available.
+          {hard.worst && ` ${atomLabel(hard.worst.first)} and ${atomLabel(hard.worst.second)} are ${number(hard.worst.distance_angstrom)} Å apart (covalent sum ${number(hard.worst.covalent_sum_angstrom)} Å).`}
+        </p>
+      )}
       <details className="workspace-details">
         <summary>Heavy-atom geometry audit</summary>
         <dl className="run-metrics">

@@ -16,6 +16,7 @@ from numpy.typing import NDArray
 
 from proteinlab.engine.chemistry import residue
 from proteinlab.engine.contracts import RESIDUES, normalize_sequence
+from proteinlab.engine.energy_data import score_parameters
 from proteinlab.engine.geometry import (
     BACKBONE_ATOMS,
     BACKBONE_ELEMENTS,
@@ -27,7 +28,11 @@ from proteinlab.engine.geometry import (
 from proteinlab.engine.structure import validate_model_integrity
 
 ATOMIC_VERSION = "ccd-heavy-chi-fixed-backbone-v1"
-ATOMIC_AUDIT_VERSION = "heavy-ccd-geometry-v1"
+ATOMIC_AUDIT_VERSION = "heavy-ccd-geometry-v2"
+HARD_STERICS_VERSION = "heavy-cordero-nonbonded-v1"
+NONBONDED_BOND_EXCLUSION = 3
+# Cordero et al. (2008), Table 2, DOI 10.1039/B801115J. C/N/O use the shared score data.
+COVALENT_SULFUR_ANGSTROM = 1.05
 ROTAMER_FILENAME = "atomic-rotamers-v1.json"
 ROTAMER_SHA256 = "dbbe6d3b35ac363746823725bc1254aae8b0d5b1992f364c983e177d34ed9497"
 SYMMETRIC_CHI = {"D": 1, "E": 2, "F": 1, "Y": 1}
@@ -137,6 +142,24 @@ class AtomicRotamerObservation:
 
 
 @dataclass(frozen=True, slots=True)
+class AtomicIntersection:
+    first: AtomicSite
+    second: AtomicSite
+    distance_angstrom: float
+    covalent_sum_angstrom: float
+    penetration_angstrom: float
+
+
+@dataclass(frozen=True, slots=True)
+class AtomicStericAudit:
+    version: str
+    pairs_checked: int
+    hard_intersection_count: int
+    hard_steric_valid: bool
+    worst: AtomicIntersection | None
+
+
+@dataclass(frozen=True, slots=True)
 class AtomicGeometryAudit:
     version: str
     atom_count: int
@@ -156,6 +179,7 @@ class AtomicGeometryAudit:
     proline_rings_checked: int
     max_proline_closure_error_angstrom: float
     rotamer_observations: tuple[AtomicRotamerObservation, ...]
+    hard_sterics: AtomicStericAudit
 
 
 @dataclass(frozen=True, slots=True)
@@ -237,6 +261,59 @@ def _layout(sequence: str) -> _Layout:
 def atomic_sites(sequence: str) -> tuple[AtomicSite, ...]:
     """Return the canonical ordered heavy-atom labels for an unmodified peptide."""
     return _layout(normalize_sequence(sequence)).atoms
+
+
+def atomic_nonbonded_pairs(sequence: str) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
+    """Return canonical unordered pairs separated by more than three graph bonds."""
+    layout = _layout(sequence)
+    count = len(layout.atoms)
+    graph = [set() for _ in range(count)]
+    for bond in layout.bonds:
+        graph[bond.first].add(bond.second)
+        graph[bond.second].add(bond.first)
+    excluded = np.zeros((count, count), dtype=np.bool_)
+    for start in range(count):
+        visited = {start}
+        frontier = {start}
+        for _ in range(NONBONDED_BOND_EXCLUSION):
+            frontier = set().union(*(graph[index] for index in frontier)) - visited
+            visited.update(frontier)
+        excluded[start, list(visited)] = True
+    first, second = np.triu_indices(count, 1)
+    included = ~excluded[first, second]
+    return first[included], second[included]
+
+
+def audit_atomic_sterics(sequence: str, coordinates: FloatArray) -> AtomicStericAudit:
+    """Detect eligible distances strictly shorter than summed Cordero covalent radii."""
+    sequence = normalize_sequence(sequence)
+    sites = _layout(sequence).atoms
+    if coordinates.shape != (len(sites), 3) or not np.isfinite(coordinates).all():
+        raise ValueError("Hard sterics require finite coordinates in canonical heavy-atom order")
+    params, _ = score_parameters()
+    radii = {**params["covalent_radii_angstrom"], "S": COVALENT_SULFUR_ANGSTROM}
+    per_atom = np.array([radii[site.element] for site in sites])
+    first, second = atomic_nonbonded_pairs(sequence)
+    limits = per_atom[first] + per_atom[second]
+    distances = np.linalg.norm(coordinates[first] - coordinates[second], axis=1)
+    intersections = np.flatnonzero(distances < limits)
+    worst = None
+    if len(intersections):
+        index = intersections[np.argmax(limits[intersections] - distances[intersections])]
+        worst = AtomicIntersection(
+            first=sites[first[index]],
+            second=sites[second[index]],
+            distance_angstrom=float(distances[index]),
+            covalent_sum_angstrom=float(limits[index]),
+            penetration_angstrom=float(limits[index] - distances[index]),
+        )
+    return AtomicStericAudit(
+        version=HARD_STERICS_VERSION,
+        pairs_checked=len(first),
+        hard_intersection_count=len(intersections),
+        hard_steric_valid=not len(intersections),
+        worst=worst,
+    )
 
 
 @cache
@@ -615,6 +692,7 @@ def audit_atomic_geometry(model: AtomicModel, library: RotamerLibrary) -> Atomic
         len(proline_errors),
         max(proline_errors, default=0.0),
         tuple(observations),
+        audit_atomic_sterics(sequence, model.coordinates),
     )
 
 

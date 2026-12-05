@@ -179,6 +179,8 @@ def execute_hybrid(snapshot: RunSnapshot, context: ExecutionContext) -> SolverRe
         extras += _stage_artifacts(
             "reconstructed", export_atomic_pdb(initial), export_atomic_mmcif(initial)
         )
+        if not summary["atomic"]["refined"]["audit"]["hard_sterics"]["hard_steric_valid"]:
+            summary["termination"] = "atomic_steric_invalid"
         extras += _stage_artifacts(
             "refined",
             export_atomic_pdb(refined, refined=True),
@@ -188,7 +190,7 @@ def execute_hybrid(snapshot: RunSnapshot, context: ExecutionContext) -> SolverRe
         objective=outcome.best_objective,
         representation=snapshot.representation,
         evaluations=outcome.evaluations,
-        termination=outcome.termination,
+        termination=summary["termination"],
         metrics=metrics,
         artifacts=backbone_artifacts(outcome.best_model, summary, HYBRID_SUMMARY_SCHEMA) + extras,
     )

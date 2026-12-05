@@ -420,6 +420,28 @@ class AtomicRotamerView(BaseModel):
     proline_ring_angles_degrees: list[float] | None
 
 
+class AtomicSiteView(BaseModel):
+    residue_index: int
+    name: str
+    element: str
+
+
+class AtomicIntersectionView(BaseModel):
+    first: AtomicSiteView
+    second: AtomicSiteView
+    distance_angstrom: float
+    covalent_sum_angstrom: float
+    penetration_angstrom: float
+
+
+class AtomicStericAuditView(BaseModel):
+    version: str
+    pairs_checked: int = Field(ge=0)
+    hard_intersection_count: int = Field(ge=0)
+    hard_steric_valid: bool
+    worst: AtomicIntersectionView | None
+
+
 class AtomicGeometryAuditView(BaseModel):
     version: str
     atom_count: int
@@ -439,6 +461,7 @@ class AtomicGeometryAuditView(BaseModel):
     proline_rings_checked: int
     max_proline_closure_error_angstrom: float
     rotamer_observations: list[AtomicRotamerView]
+    hard_sterics: AtomicStericAuditView | None = None
 
 
 class HybridAtomicModelView(BaseModel):

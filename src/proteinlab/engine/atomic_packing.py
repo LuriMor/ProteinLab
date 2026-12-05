@@ -5,7 +5,6 @@ from math import ceil, fsum, log
 from time import monotonic
 
 import numpy as np
-from numpy.typing import NDArray
 
 from proteinlab.engine.atomic import (
     AtomicModel,
@@ -15,6 +14,7 @@ from proteinlab.engine.atomic import (
     _layout,
     _place_site,
     _rotamer_strain,
+    atomic_nonbonded_pairs,
     reconstruct_atomic,
     validate_atomic_model,
 )
@@ -30,7 +30,6 @@ from proteinlab.engine.energy_data import score_parameters
 from proteinlab.engine.geometry import BackboneModel
 
 PACKING_VERSION = "heavy-wca-rotamer-counts-v1"
-BOND_EXCLUSION = 3
 TRACE_INTERVALS = 64
 # Bondi (1964), DOI 10.1021/j100785a001. The shared score already sources C/N/O.
 SULFUR_RADIUS_ANGSTROM = 1.80
@@ -76,32 +75,12 @@ class InitialAtomicPackingUnavailable(ValueError):
         super().__init__(reason)
 
 
-def _nonbonded_pairs(sequence: str) -> tuple[NDArray[np.intp], NDArray[np.intp]]:
-    layout = _layout(sequence)
-    count = len(layout.atoms)
-    graph = [set() for _ in range(count)]
-    for bond in layout.bonds:
-        graph[bond.first].add(bond.second)
-        graph[bond.second].add(bond.first)
-    excluded = np.zeros((count, count), dtype=np.bool_)
-    for start in range(count):
-        visited = {start}
-        frontier = {start}
-        for _ in range(BOND_EXCLUSION):
-            frontier = set().union(*(graph[index] for index in frontier)) - visited
-            visited.update(frontier)
-        excluded[start, list(visited)] = True
-    first, second = np.triu_indices(count, 1)
-    included = ~excluded[first, second]
-    return first[included], second[included]
-
-
 class _PackingEnergy:
     def __init__(self, backbone: BackboneModel, library: RotamerLibrary) -> None:
         if len(backbone.sequence) > MAX_SCORE_RESIDUES:
             raise ValueError(f"Atomic packing supports at most {MAX_SCORE_RESIDUES} residues")
         layout = _layout(backbone.sequence)
-        self._first, self._second = _nonbonded_pairs(backbone.sequence)
+        self._first, self._second = atomic_nonbonded_pairs(backbone.sequence)
         parameters, _ = score_parameters()
         radii = {**parameters["bondi_radii_angstrom"], "S": SULFUR_RADIUS_ANGSTROM}
         atom_radii = np.array([radii[site.element] for site in layout.atoms])
