@@ -1,10 +1,11 @@
+import logging
 from datetime import UTC, datetime
 from hashlib import sha256
 from secrets import randbelow
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -12,9 +13,11 @@ from proteinlab.backend.artifacts import ArtifactStore
 from proteinlab.backend.models import (
     Algorithm,
     AlgorithmVersion,
+    Artifact,
     Entry,
     EntrySource,
     Run,
+    RunResult,
     RunStatus,
 )
 from proteinlab.backend.schemas import (
@@ -35,6 +38,7 @@ from proteinlab.engine.reference_structure import MAX_REFERENCE_RESIDUES
 from proteinlab.engine.registry import InstalledSolver, SolverRegistry
 
 ACTIVE = (RunStatus.QUEUED, RunStatus.RUNNING)
+log = logging.getLogger(__name__)
 
 
 def sequence_fields(original: str) -> dict:
@@ -120,14 +124,15 @@ class Runs:
                 raise missing("entry")
             return EntryView.model_validate(entry)
 
-    def entries(self, source: EntrySource, limit: int, offset: int) -> list[EntryView]:
+    def entries(
+        self, source: EntrySource, limit: int, offset: int, search: str | None = None
+    ) -> list[EntryView]:
+        query = select(Entry).where(Entry.source == source)
+        if search:
+            query = query.where(Entry.title.icontains(search, autoescape=True))
         with self.sessions() as session:
             rows = session.scalars(
-                select(Entry)
-                .where(Entry.source == source)
-                .order_by(Entry.updated_at.desc(), Entry.id)
-                .limit(limit)
-                .offset(offset)
+                query.order_by(Entry.updated_at.desc(), Entry.id).limit(limit).offset(offset)
             )
             return [EntryView.model_validate(entry) for entry in rows]
 
@@ -146,6 +151,34 @@ class Runs:
             session.flush()
             session.refresh(entry)
             return EntryView.model_validate(entry)
+
+    def delete_entry(self, entry_id: UUID) -> None:
+        with self.sessions.begin() as session:
+            entry = session.get(Entry, entry_id, with_for_update=True)
+            if entry is None:
+                raise missing("entry")
+            if entry.source != EntrySource.USER:
+                raise ApiProblem(409, "read_only_example", "Example entries are read-only")
+            runs = session.execute(
+                select(Run.id, Run.status).where(Run.entry_id == entry_id).with_for_update()
+            ).all()
+            if any(run.status in ACTIVE for run in runs):
+                raise ApiProblem(
+                    409,
+                    "entry_has_active_runs",
+                    "Cancel or finish the active runs before deleting this project",
+                )
+            run_ids = select(Run.id).where(Run.entry_id == entry_id)
+            session.execute(delete(Artifact).where(Artifact.run_id.in_(run_ids)))
+            session.execute(delete(RunResult).where(RunResult.run_id.in_(run_ids)))
+            session.execute(delete(Run).where(Run.entry_id == entry_id))
+            session.delete(entry)
+
+        for run in runs:
+            try:
+                self.artifacts.discard(run.id)
+            except OSError:
+                log.warning("Could not remove files for deleted run %s", run.id)
 
     def pending_version(
         self, session: Session, request: SubmitRun

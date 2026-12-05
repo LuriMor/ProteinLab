@@ -745,6 +745,7 @@ export const apiRoutes = {
   listAlgorithms: { method: "GET", path: "/api/v1/algorithms" },
   listResidueChemistry: { method: "GET", path: "/api/v1/chemistry/residues" },
   listEntries: { method: "GET", path: "/api/v1/entries" },
+  deleteEntry: { method: "DELETE", path: "/api/v1/entries/{entry_id}" },
   getEntry: { method: "GET", path: "/api/v1/entries/{entry_id}" },
   updateEntry: { method: "PATCH", path: "/api/v1/entries/{entry_id}" },
   createEntry: { method: "PUT", path: "/api/v1/entries/{entry_id}" },

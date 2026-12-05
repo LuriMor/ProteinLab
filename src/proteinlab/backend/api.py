@@ -210,9 +210,13 @@ def create_preview(request: PreviewRequest) -> Envelope[PreviewView]:
 
 @router.get("/entries", operation_id="listEntries")
 def list_entries(
-    runs: Service, source: EntrySource = EntrySource.USER, limit: Limit = 50, offset: Offset = 0
+    runs: Service,
+    source: EntrySource = EntrySource.USER,
+    limit: Limit = 50,
+    offset: Offset = 0,
+    search: Annotated[str | None, Query(max_length=200)] = None,
 ) -> Envelope[list[EntryView]]:
-    return ok(runs.entries(source, limit, offset))
+    return ok(runs.entries(source, limit, offset, search))
 
 
 @router.put("/entries/{entry_id}", operation_id="createEntry")
@@ -228,6 +232,12 @@ def get_entry(entry_id: UUID, runs: Service) -> Envelope[EntryView]:
 @router.patch("/entries/{entry_id}", operation_id="updateEntry")
 def update_entry(entry_id: UUID, payload: EntryPatch, runs: Service) -> Envelope[EntryView]:
     return ok(runs.update_entry(entry_id, payload))
+
+
+@router.delete("/entries/{entry_id}", operation_id="deleteEntry")
+def delete_entry(entry_id: UUID, runs: Service) -> Envelope[None]:
+    runs.delete_entry(entry_id)
+    return ok(None)
 
 
 @router.get("/entries/{entry_id}/runs", operation_id="listEntryRuns")
