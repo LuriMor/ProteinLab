@@ -1,25 +1,48 @@
-import { Bond, StructureElement, StructureProperties } from "molstar/lib/mol-model/structure.js";
+import { Bond, StructureElement, StructureProperties, Unit } from "molstar/lib/mol-model/structure.js";
 import type { Structure } from "molstar/lib/mol-model/structure.js";
 import type { Canvas3D } from "molstar/lib/mol-canvas3d/canvas3d.js";
 import { Column } from "molstar/lib/mol-data/db.js";
+import { OrderedSet } from "molstar/lib/mol-data/int.js";
 import { IndexPairBonds } from "molstar/lib/mol-model-formats/structure/property/bonds/index-pair.js";
-import { BondType } from "molstar/lib/mol-model/structure/model/types.js";
+import { SecondaryStructureProvider } from "molstar/lib/mol-model-props/computed/secondary-structure.js";
+import { DefaultDSSPComputationProps } from "molstar/lib/mol-model-props/computed/secondary-structure/dssp.js";
+import { BondType, SecondaryStructureType } from "molstar/lib/mol-model/structure/model/types.js";
 import type { PluginStateObject } from "molstar/lib/mol-plugin-state/objects.js";
+import { DistanceParams, DistanceRepresentation } from "molstar/lib/mol-repr/shape/loci/distance.js";
+import type { DistanceData } from "molstar/lib/mol-repr/shape/loci/distance.js";
 import type { StateObjectSelector } from "molstar/lib/mol-state/index.js";
+import { SyncRuntimeContext } from "molstar/lib/mol-task/execution/synchronous.js";
+import { SecondaryStructureColors } from "molstar/lib/mol-theme/color/secondary-structure.js";
 import { Color } from "molstar/lib/mol-util/color/index.js";
 import { ButtonsType } from "molstar/lib/mol-util/input/input-observer.js";
 import { MarkerAction } from "molstar/lib/mol-util/marker-action.js";
 import type { AtomicBondView, RunAnalysisView, RunResidueView } from "../api.generated";
 import { initializePreviewContext, mapResidueStructure, residueLocationKey } from "./preview-molstar";
 
-export type WorkspaceRepresentation = "ball-and-stick" | "backbone";
-export type WorkspaceColoring = "element" | "sequence";
+export type WorkspaceRepresentation = "ball-and-stick" | "backbone" | "cartoon" | "cartoon-and-atoms";
+export type WorkspaceColoring = "element" | "sequence" | "secondary-structure";
 export type WorkspaceCamera = ReturnType<Canvas3D["camera"]["getSnapshot"]>;
-export type WorkspaceVisual = { representation: WorkspaceRepresentation; coloring: WorkspaceColoring };
-export type WorkspacePick = { index: number; atomName: string; extend: boolean; point?: { x: number; y: number } };
+export type WorkspaceVisual = {
+  representation: WorkspaceRepresentation;
+  coloring: WorkspaceColoring;
+  showHydrogenBonds?: boolean;
+  showDisulfideBonds?: boolean;
+};
+export type WorkspacePick = { index: number; atomName?: string; extend: boolean; point?: { x: number; y: number } };
+export type WorkspaceDisplayFacts = {
+  secondary: readonly string[];
+  hydrogenBonds: number | null;
+  disulfideBonds: number | null;
+  colors: typeof secondaryColors;
+};
+
+const secondaryColors = { helix: 0xc89aff, sheet: 0xffcb66, turn: 0x69ccb8, coil: 0xb8beca } as const;
+const overlayColors = { hydrogen: 0x62cfff, disulfide: 0xffa44d };
 
 type StructureRef = StateObjectSelector<PluginStateObject.Molecule.Structure>;
+type VisualRef = StateObjectSelector<PluginStateObject.Molecule.Structure.Representation3D>;
 type ResidueMap = ReturnType<typeof mapResidueStructure<RunResidueView>>;
+type Overlay = keyof typeof overlayColors;
 
 const backboneAtoms = new Map([["N", "N"], ["CA", "C"], ["C", "C"], ["O", "O"]]);
 const heavyElements = new Set(["C", "N", "O", "S"]);
@@ -103,6 +126,66 @@ function installSavedBonds(structure: Structure, analysis: RunAnalysisView, sour
   return bonds;
 }
 
+function secondaryName(structure: Structure, residue: StructureElement.Loci) {
+  const location = StructureElement.Loci.getFirstLocation(residue);
+  if (!location || !Unit.isAtomic(location.unit)) throw new Error("Missing residue for DSSP assignment");
+  const data = SecondaryStructureProvider.get(structure).value?.get(location.unit.invariantId);
+  if (!data) throw new Error("DSSP assignment unavailable");
+  const index = data.getIndex(location.unit.residueIndex[location.element]);
+  if (index < 0 || index >= data.type.length) throw new Error("DSSP residue mapping unavailable");
+  switch (data.type[index]) {
+    case SecondaryStructureType.SecondaryStructureDssp.H: return "Alpha helix";
+    case SecondaryStructureType.SecondaryStructureDssp.G: return "3₁₀ helix";
+    case SecondaryStructureType.SecondaryStructureDssp.I: return "Pi helix";
+    case SecondaryStructureType.SecondaryStructureDssp.E: return "Beta strand";
+    case SecondaryStructureType.SecondaryStructureDssp.B: return "Beta bridge";
+    case SecondaryStructureType.SecondaryStructureDssp.T: return "Hydrogen-bonded turn";
+    case SecondaryStructureType.SecondaryStructureDssp.S: return "Bend";
+    default: return "Coil";
+  }
+}
+
+function atomLocus(mapping: ResidueMap, residueIndex: number, name: string) {
+  const residue = mapping.loci.get(residueIndex);
+  const range = residue?.elements[0];
+  if (!residue || !range) throw new Error("Missing saved bond residue");
+  const location = StructureElement.Location.create(residue.structure, range.unit);
+  for (let i = 0; i < OrderedSet.size(range.indices); i++) {
+    const index = OrderedSet.getAt(range.indices, i);
+    location.element = range.unit.elements[index];
+    if (StructureProperties.atom.auth_atom_id(location) === name) {
+      return StructureElement.Loci(residue.structure, [{ unit: range.unit, indices: OrderedSet.ofSingleton(index) }]);
+    }
+  }
+  throw new Error("Missing saved bond atom");
+}
+
+function bondOverlays(analysis: RunAnalysisView, mapping: ResidueMap, bonds: AtomicBondView[]) {
+  const hydrogen: DistanceData["pairs"] | null = analysis.hydrogen_bonds?.map((pair) => {
+    if (pair.donor_index === pair.acceptor_index) throw new Error("Invalid backbone H-bond pair");
+    const n = atomLocus(mapping, pair.donor_index, "N"), o = atomLocus(mapping, pair.acceptor_index, "O");
+    const a = StructureElement.Loci.getFirstLocation(n)!, b = StructureElement.Loci.getFirstLocation(o)!;
+    const atom = StructureProperties.atom;
+    const distance = Math.hypot(atom.x(a) - atom.x(b), atom.y(a) - atom.y(b), atom.z(a) - atom.z(b));
+    // The diagnostic may use independently rounded mmCIF coordinates.
+    if (Math.abs(distance - pair.oxygen_nitrogen_angstrom) > 0.002) throw new Error("H-bond endpoints differ from the saved diagnostic");
+    return { loci: [n, o] };
+  }) ?? null;
+  if (analysis.representation !== "heavy_atom") return { hydrogen, disulfide: null };
+  const atoms = analysis.residues.flatMap((residue) => residue.atoms.map((atom) => ({ residue, atom })));
+  const disulfide: DistanceData["pairs"] = [];
+  for (const { first, second, order } of bonds) {
+    const a = atoms[first], b = atoms[second];
+    if (a.atom.element !== "S" || b.atom.element !== "S") continue;
+    if (order !== "SING" || a.residue.index === b.residue.index ||
+        [a, b].some(({ atom, residue }) => atom.name !== "SG" || residue.component_id !== "CYS")) {
+      throw new Error("Invalid declared disulfide bond");
+    }
+    disulfide.push({ loci: [atomLocus(mapping, a.residue.index, "SG"), atomLocus(mapping, b.residue.index, "SG")] });
+  }
+  return { hydrogen, disulfide };
+}
+
 export async function createWorkspaceViewer(
   host: HTMLDivElement,
   element: HTMLCanvasElement,
@@ -114,7 +197,17 @@ export async function createWorkspaceViewer(
   // Updating its representation should retain the user's camera.
   canvas.setProps({ camera: { manualReset: true } });
   const builder = plugin.builders.structure;
-  let active: { root: StructureRef; component: StructureRef; mapping: ResidueMap; visual: WorkspaceVisual } | undefined;
+  let active: {
+    root: StructureRef;
+    component: StructureRef;
+    mapping: ResidueMap;
+    visual: WorkspaceVisual;
+    overlayPairs: ReturnType<typeof bondOverlays>;
+    facts?: WorkspaceDisplayFacts;
+  } | undefined;
+  let primary: VisualRef | undefined;
+  let combinedAtoms: VisualRef | undefined;
+  const overlays = new Map<Overlay, DistanceRepresentation>();
   let marked: StructureElement.Loci | undefined;
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
@@ -132,7 +225,9 @@ export async function createWorkspaceViewer(
       return;
     }
     const bounds = element.getBoundingClientRect();
-    onPick({ index: residue.index, atomName: StructureProperties.atom.auth_atom_id(location),
+    const ribbon = (active.visual.representation === "cartoon" || active.visual.representation === "cartoon-and-atoms") &&
+      current.repr === primary?.obj?.data.repr;
+    onPick({ index: residue.index, atomName: ribbon ? undefined : StructureProperties.atom.auth_atom_id(location),
       extend: modifiers.shift, point: page && { x: bounds.left + page[0], y: bounds.top + page[1] } });
   });
 
@@ -145,15 +240,68 @@ export async function createWorkspaceViewer(
   }
 
   async function render(component: StructureRef, { representation, coloring }: WorkspaceVisual) {
-    const visual = await builder.representation.addRepresentation(component, {
-      type: representation,
-      typeParams: representation === "ball-and-stick" ? { sizeFactor: 0.31, multipleBonds: "off" } : {},
-      color: coloring === "sequence" ? "sequence-id" : "element-symbol",
-      colorParams: coloring === "element" ? { carbonColor: { name: "uniform", params: { value: Color(0xbebebe) } } } : {},
+    const color = coloring === "sequence" ? "sequence-id" : coloring === "element" ? "element-symbol" : "secondary-structure";
+    const colorParams = coloring === "element" ? { carbonColor: { name: "uniform", params: { value: Color(0xbebebe) } } } :
+      coloring === "sequence" ? {} : { saturation: 0, colors: { name: "custom", params: {
+        ...SecondaryStructureColors,
+        alphaHelix: Color(secondaryColors.helix), threeTenHelix: Color(secondaryColors.helix), piHelix: Color(secondaryColors.helix),
+        betaStrand: Color(secondaryColors.sheet), betaTurn: Color(secondaryColors.turn), bend: Color(secondaryColors.turn),
+        turn: Color(secondaryColors.turn), coil: Color(secondaryColors.coil),
+      } } };
+    const cartoon = representation === "cartoon" || representation === "cartoon-and-atoms";
+    const combined = representation === "cartoon-and-atoms";
+    const update = plugin.state.data.build();
+    primary = cartoon ? builder.representation.buildRepresentation(update, component, {
+      type: "cartoon", typeParams: { visuals: ["polymer-trace"], tubularHelices: false, arrowFactor: 1.5, alpha: combined ? 0.66 : 1 },
+      color, colorParams,
+    }, { tag: "saved-model" }) : builder.representation.buildRepresentation(update, component, {
+      type: representation, typeParams: representation === "ball-and-stick" ? { sizeFactor: 0.31, multipleBonds: "off" } : {},
+      color, colorParams,
     }, { tag: "saved-model" });
-    if (!visual.obj) throw new Error("Saved representation unavailable");
+    if (combined) {
+      combinedAtoms = builder.representation.buildRepresentation(update, component, {
+        type: "ball-and-stick", typeParams: { sizeFactor: 0.23, multipleBonds: "off" }, color, colorParams,
+      }, { tag: "saved-model-combined-atoms" });
+    } else if (combinedAtoms) {
+      update.delete(combinedAtoms.ref);
+      combinedAtoms = undefined;
+    }
+    await update.commit();
+    if (!primary.obj || (combined && !combinedAtoms?.obj)) throw new Error("Saved representation unavailable");
     canvas.commit(true);
     if (marked) canvas.mark({ loci: marked }, MarkerAction.Select);
+  }
+
+  function removeOverlay(layer: Overlay) {
+    const overlay = overlays.get(layer);
+    if (!overlay) return;
+    overlays.delete(layer);
+    canvas.remove(overlay);
+    overlay.destroy();
+  }
+
+  async function renderOverlays(pairs: ReturnType<typeof bondOverlays>, visual: WorkspaceVisual) {
+    const enabled = { hydrogen: visual.showHydrogenBonds, disulfide: visual.showDisulfideBonds };
+    for (const layer of ["hydrogen", "disulfide"] as const) {
+      const group = pairs[layer];
+      if (!enabled[layer] || !group?.length) {
+        removeOverlay(layer);
+        continue;
+      }
+      if (overlays.has(layer)) continue;
+      const overlay = DistanceRepresentation({ webgl: canvas.webgl, ...plugin.representation.structure.themes }, () => DistanceParams);
+      try {
+        await overlay.createOrUpdate({ visuals: ["lines"], linesColor: Color(overlayColors[layer]),
+          linesSize: 2, lineSizeAttenuation: false, dashLength: layer === "hydrogen" ? 0.22 : 0.84 }, { pairs: group }).run();
+        overlay.setState({ pickable: false, markerActions: MarkerAction.None });
+        canvas.add(overlay);
+        overlays.set(layer, overlay);
+      } catch (error) {
+        overlay.destroy();
+        throw error;
+      }
+    }
+    canvas.commit(true);
   }
 
   return {
@@ -162,6 +310,9 @@ export async function createWorkspaceViewer(
       return enqueue(async () => {
         active = undefined;
         marked = undefined;
+        primary = combinedAtoms = undefined;
+        removeOverlay("hydrogen");
+        removeOverlay("disulfide");
         await plugin.clear();
         const data = await plugin.builders.data.rawData({ data: analysis.pdb, label: "Saved model" });
         const trajectory = await builder.parseTrajectory(data, analysis.format);
@@ -183,6 +334,8 @@ export async function createWorkspaceViewer(
           });
         const bonds = installSavedBonds(root.obj.data, analysis, sourceIndices);
         let component: StructureRef = root;
+        let facts: WorkspaceDisplayFacts | undefined;
+        let overlayPairs: ReturnType<typeof bondOverlays> = { hydrogen: null, disulfide: null };
         if (options?.onlyResidue !== undefined) {
           const locus = mapping.loci.get(options.onlyResidue);
           if (!locus) throw new Error("Saved residue unavailable");
@@ -200,17 +353,34 @@ export async function createWorkspaceViewer(
             first >= start && first < end && second >= start && second < end).length;
           if (subset.obj.data.bondCount !== expected) throw new Error("Invalid saved residue bond subset");
           component = subset;
+        } else {
+          const structure = root.obj.data;
+          await SecondaryStructureProvider.attach({ runtime: SyncRuntimeContext, assetManager: plugin.managers.asset }, structure,
+            { type: { name: "dssp", params: DefaultDSSPComputationProps } });
+          overlayPairs = bondOverlays(analysis, mapping, bonds);
+          facts = {
+            secondary: analysis.residues.map(({ index }) => secondaryName(structure, mapping.loci.get(index)!)),
+            hydrogenBonds: overlayPairs.hydrogen?.length ?? null,
+            disulfideBonds: overlayPairs.disulfide?.length ?? null,
+            colors: secondaryColors,
+          };
         }
         if (disposed || operationSignal.aborted) return;
         await render(component, visual);
-        active = { root, component, mapping, visual };
+        await renderOverlays(overlayPairs, visual);
+        active = { root, component, mapping, visual, overlayPairs, facts };
         canvas.requestCameraReset({ snapshot: options?.camera, durationMs: 0 });
       }, operationSignal);
     },
     updateVisual(visual: WorkspaceVisual, operationSignal: AbortSignal) {
       return enqueue(async () => {
-        if (!active || (active.visual.representation === visual.representation && active.visual.coloring === visual.coloring)) return;
-        await render(active.component, visual);
+        if (!active) return;
+        if (active.visual.representation !== visual.representation || active.visual.coloring !== visual.coloring) {
+          await render(active.component, visual);
+        }
+        if (active.visual.showHydrogenBonds !== visual.showHydrogenBonds || active.visual.showDisulfideBonds !== visual.showDisulfideBonds) {
+          await renderOverlays(active.overlayPairs, visual);
+        }
         active.visual = visual;
       }, operationSignal);
     },
@@ -232,12 +402,19 @@ export async function createWorkspaceViewer(
     camera() {
       return active && canvas.camera.getSnapshot();
     },
+    facts() {
+      return active?.facts;
+    },
     dispose() {
       if (disposed) return;
       disposed = true;
       clicks?.unsubscribe();
       disconnect();
-      void queue.then(() => plugin.dispose());
+      void queue.then(() => {
+        removeOverlay("hydrogen");
+        removeOverlay("disulfide");
+        plugin.dispose();
+      });
     },
   };
 }
