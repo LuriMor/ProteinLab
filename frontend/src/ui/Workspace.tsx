@@ -25,11 +25,16 @@ type DisplayOptions = {
   representation: WorkspaceRepresentation;
   coloring: WorkspaceColoring;
   selectionMode: WorkspaceSelectionMode;
+  showHydrogenBonds: boolean;
+  showDisulfideBonds: boolean;
 };
 
 const defaultDisplay: DisplayOptions = {
   representation: "ball-and-stick", coloring: "element", selectionMode: "residue",
+  showHydrogenBonds: false, showDisulfideBonds: false,
 };
+const savedDisplay = new Map<string, DisplayOptions>();
+const displayCacheLimit = 16;
 
 type Panel = "controls" | "results";
 
@@ -99,21 +104,32 @@ function ViewControls({ display, setDisplay, molecule }: {
     <fieldset className="view-controls">
       <legend className="field-label">View</legend>
       <label>Representation
-        <select className="line-input" value={display.representation}
+        <select className="line-input" aria-label="Representation" value={display.representation}
           onChange={(event) => setDisplay({ ...display, representation: event.target.value as WorkspaceRepresentation })}>
           <option value="ball-and-stick">Ball and stick</option>
           <option value="backbone">Backbone</option>
+          <option value="cartoon">Cartoon</option>
+          <option value="cartoon-and-atoms">Cartoon + atoms</option>
         </select>
       </label>
       <label>Color
-        <select className="line-input" value={display.coloring}
+        <select className="line-input" aria-label="Color" value={display.coloring}
           onChange={(event) => setDisplay({ ...display, coloring: event.target.value as WorkspaceColoring })}>
           <option value="element">Element</option>
           <option value="sequence">Sequence</option>
+          <option value="secondary-structure">Secondary structure</option>
         </select>
       </label>
+      <label>Backbone H-bonds
+        <input type="checkbox" checked={display.showHydrogenBonds}
+          onChange={(event) => setDisplay({ ...display, showHydrogenBonds: event.target.checked })} />
+      </label>
+      <label>Disulfide bonds
+        <input type="checkbox" checked={display.showDisulfideBonds}
+          onChange={(event) => setDisplay({ ...display, showDisulfideBonds: event.target.checked })} />
+      </label>
       <label>Selection
-        <select className="line-input" value={display.selectionMode}
+        <select className="line-input" aria-label="Selection" value={display.selectionMode}
           onChange={(event) => setDisplay({ ...display, selectionMode: event.target.value as WorkspaceSelectionMode })}>
           <option value="residue">Single residue</option>
           <option value="range">Residue range</option>
@@ -414,11 +430,21 @@ function WorkspaceView({ run, selectedStage, navigate, error, retryRun, onTitleS
     fallback: !!selectedStage && (selectedStage !== known || !!omitted),
   } : undefined;
   const stageModel = model && ledger?.models.find((item) => item.stage === model.model_stage);
-  const [display, setDisplay] = useState(defaultDisplay);
+  const [display, setDisplay] = useState(() => savedDisplay.get(run.id) ?? defaultDisplay);
   const [panel, setPanel] = useState<Panel>();
   const mobileButtons = useRef<HTMLDivElement>(null);
   const backRequest = useRef<HTMLAnchorElement>(null);
   const molecule = useRef<RunMoleculeHandle>(null);
+
+  function changeDisplay(next: DisplayOptions) {
+    setDisplay(next);
+    savedDisplay.delete(run.id);
+    savedDisplay.set(run.id, next);
+    if (savedDisplay.size > displayCacheLimit) {
+      const oldest = savedDisplay.keys().next().value;
+      if (oldest) savedDisplay.delete(oldest);
+    }
+  }
 
   function closePanel() {
     mobileButtons.current?.querySelector<HTMLButtonElement>("[aria-expanded='true']")?.focus();
@@ -453,7 +479,7 @@ function WorkspaceView({ run, selectedStage, navigate, error, retryRun, onTitleS
         }}>
         {entry.status === "ready" ? (
           <RunControls run={run} entry={entry.data} navigate={navigate} onTitleSaved={onTitleSaved}
-            refreshRun={retryRun} display={display} setDisplay={setDisplay} hasModel={!!model} molecule={molecule}
+            refreshRun={retryRun} display={display} setDisplay={changeDisplay} hasModel={!!model} molecule={molecule}
             stages={stages} stageModel={stageModel} />
         ) : (
           <>
@@ -467,7 +493,8 @@ function WorkspaceView({ run, selectedStage, navigate, error, retryRun, onTitleS
         {retainedModel && (
           <div className="workspace-active-model" aria-hidden={!model} inert={!model}>
             <RunMolecule key={retainedModel.run_id} analysis={retainedModel} ref={molecule}
-              representation={display.representation} coloring={display.coloring} selectionMode={display.selectionMode} />
+              representation={display.representation} coloring={display.coloring} selectionMode={display.selectionMode}
+              showHydrogenBonds={display.showHydrogenBonds} showDisulfideBonds={display.showDisulfideBonds} />
           </div>
         )}
         {!model && (
