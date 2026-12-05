@@ -1,30 +1,26 @@
 """Versioned simulated annealing adapter for Python and the local worker."""
 
 from dataclasses import asdict
-from json import dumps
 from typing import TYPE_CHECKING
 
 from proteinlab.engine.annealing import SEARCH_VERSION, AnnealingConfig, anneal_backbone
-from proteinlab.engine.chemistry import dataset_version
+from proteinlab.engine.backbone_result import backbone_artifacts, backbone_science
 from proteinlab.engine.contracts import (
     ArtifactKind,
-    ArtifactOutput,
     ExecutionBudget,
     ExecutionContext,
     Metric,
     Representation,
     RunSnapshot,
-    ScientificVersions,
     SolverResult,
 )
 from proteinlab.engine.energy import MAX_SCORE_RESIDUES, EnergyConfig, MolecularEvaluator
-from proteinlab.engine.energy_data import SCORE_VERSION, score_data
-from proteinlab.engine.structure import export_mmcif, export_pdb, validate_geometry
 
 if TYPE_CHECKING:
     from proteinlab.engine.registry import InstalledSolver
 
 SA_VERSION = "sa-backbone-v1"
+SA_SUMMARY_SCHEMA = "sa-summary-trace-v1"
 
 
 class AnnealingParameters(AnnealingConfig, EnergyConfig):
@@ -43,7 +39,6 @@ def execute_sa(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResult
         context=context,
     )
     context.checkpoint()
-    geometry = validate_geometry(outcome.best_model)
     counters = {
         name: getattr(outcome, name)
         for name in (
@@ -70,7 +65,6 @@ def execute_sa(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResult
         "initial_objective": outcome.initial_objective.model_dump(mode="json"),
         "best_objective": outcome.best_objective.model_dump(mode="json"),
         "final_objective": outcome.final_objective.model_dump(mode="json"),
-        "fixed_backbone_geometry": {**asdict(geometry), "valid": geometry.valid},
         "trace": [asdict(point) for point in outcome.trace],
     }
     metrics = {
@@ -92,47 +86,19 @@ def execute_sa(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResult
         evaluations=outcome.evaluations,
         termination=outcome.termination,
         metrics=metrics,
-        artifacts=(
-            ArtifactOutput(
-                kind=ArtifactKind.STRUCTURE,
-                format="pdb",
-                schema_version="fixed-backbone-pdb-v1",
-                content=export_pdb(outcome.best_model, optimized=True).encode(),
-            ),
-            ArtifactOutput(
-                kind=ArtifactKind.STRUCTURE,
-                format="mmcif",
-                schema_version="fixed-backbone-mmcif-v1",
-                content=export_mmcif(outcome.best_model, optimized=True).encode(),
-            ),
-            ArtifactOutput(
-                kind=ArtifactKind.METRICS,
-                format="json",
-                schema_version="sa-summary-trace-v1",
-                content=dumps(summary, allow_nan=False, sort_keys=True).encode(),
-            ),
-        ),
+        artifacts=backbone_artifacts(outcome.best_model, summary, SA_SUMMARY_SCHEMA),
     )
 
 
 def installed_sa() -> "InstalledSolver":
     from proteinlab.engine.registry import InstalledSolver
 
-    score = score_data()
     return InstalledSolver(
         algorithm_id="sa",
         implementation_version=SA_VERSION,
         parameter_schema_version="sa-energy-search-v1",
         default_policy_version="local-exploratory-sa-v1",
-        science=ScientificVersions(
-            chemistry=dataset_version("chemistry"),
-            geometry=dataset_version("geometry"),
-            score=SCORE_VERSION,
-            datasets={
-                "top8000_contours": dataset_version("ramachandran"),
-                **score.dataset_versions,
-            },
-        ),
+        science=backbone_science(),
         parameter_model=AnnealingParameters,
         representations=(Representation.BACKBONE,),
         default_representation=Representation.BACKBONE,

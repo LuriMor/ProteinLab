@@ -215,6 +215,22 @@ export type ExecutionBudget = {
   "max_wall_ms": number;
 };
 
+export type GeneticTracePointView = {
+  "stage": "initialization" | "generation";
+  "generation": number;
+  "evaluations": number;
+  "elapsed_ms": number;
+  "population_size": number;
+  "best_objective": number;
+  "mean_objective": number;
+  "worst_objective": number;
+  "objective_variance": (number | null);
+  "diversity_deg": number;
+  "offspring": number;
+  "invalid": number;
+  "duplicate_genotypes": number;
+};
+
 export type GeometryReportView = {
   "bond_count": number;
   "angle_count": number;
@@ -337,6 +353,7 @@ export type RunAnalysisView = {
   "residues": Array<RunResidueView>;
   "validation": (GeometryReportView | null);
   "trace": (Array<AnnealingTracePointView> | null);
+  "genetic_trace"?: (Array<GeneticTracePointView> | null);
   "radius_of_gyration_angstrom": number;
   "contacts": Array<BackboneContactView>;
   "hydrogen_bonds": (Array<BackboneHydrogenBondView> | null);
