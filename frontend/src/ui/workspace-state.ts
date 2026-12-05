@@ -1,0 +1,112 @@
+import { useEffect, useRef, useState } from "react";
+import { loadResource, resourcePath, sendJson } from "../api";
+import { apiRoutes } from "../api.generated";
+import type { EntryView, RunView } from "../api.generated";
+
+export function isActive(run: RunView) {
+  return run.status === "queued" || run.status === "running";
+}
+
+export function useRunStatus(runId: string) {
+  const [run, setRun] = useState<RunView>();
+  const [error, setError] = useState<"missing" | "unavailable">();
+  const [revision, setRevision] = useState(0);
+  const retry = () => setRevision((previous) => previous + 1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const path = resourcePath(apiRoutes.getRun.path, "run_id", runId);
+    let timer: number | undefined;
+    let current = true;
+
+    async function read() {
+      const response = await loadResource<RunView>(path, controller);
+      if (!current) return;
+      if (response.status !== "ready") {
+        if (response.status === "error") setError(response.notFound ? "missing" : "unavailable");
+        return;
+      }
+      setRun(response.data);
+      setError(undefined);
+      if (isActive(response.data)) {
+        timer = window.setTimeout(read, document.hidden ? 2500 : 750);
+      }
+    }
+
+    setError(undefined);
+    void read();
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [runId, revision]);
+  return { run: run?.id === runId ? run : undefined, error, retry };
+}
+
+export function useWorkspaceTitle(entry: EntryView, onTitleSaved: (entry: EntryView) => void) {
+  const [title, setTitle] = useState(entry.title);
+  const [status, setStatus] = useState<"saved" | "saving" | "error" | "invalid">("saved");
+  const latest = useRef(entry.title);
+  const saved = useRef(entry.title);
+  const timer = useRef<number | undefined>(undefined);
+  const request = useRef<Promise<boolean> | undefined>(undefined);
+  const callback = useRef(onTitleSaved);
+  callback.current = onTitleSaved;
+
+  function flush(): Promise<boolean> {
+    window.clearTimeout(timer.current);
+    if (request.current) return request.current;
+    async function saveTitle() {
+      while (latest.current.trim() !== saved.current) {
+        const title = latest.current.trim();
+        if (!title) {
+          setStatus("invalid");
+          return false;
+        }
+        setStatus("saving");
+        const { path, method } = apiRoutes.updateEntry;
+        const response = await sendJson<EntryView>(resourcePath(path, "entry_id", entry.id), method, { title }, true);
+        if (!response.ok) {
+          setStatus("error");
+          return false;
+        }
+        saved.current = response.data.title;
+        if (latest.current.trim() === title && saved.current !== title) {
+          latest.current = saved.current;
+          setTitle(saved.current);
+        }
+        callback.current(response.data);
+      }
+      setStatus("saved");
+      return true;
+    }
+    request.current = saveTitle().finally(() => { request.current = undefined; });
+    return request.current;
+  }
+
+  function edit(value: string) {
+    latest.current = value;
+    setTitle(value);
+    window.clearTimeout(timer.current);
+    const normalized = value.trim();
+    setStatus(!normalized ? "invalid" : normalized === saved.current ? "saved" : "saving");
+    if (normalized && normalized !== saved.current) {
+      timer.current = window.setTimeout(() => void flush(), 500);
+    }
+  }
+
+  useEffect(() => {
+    function saveOnHide() {
+      if (document.hidden && latest.current.trim()) void flush();
+    }
+    document.addEventListener("visibilitychange", saveOnHide);
+    return () => {
+      document.removeEventListener("visibilitychange", saveOnHide);
+      window.clearTimeout(timer.current);
+      if (latest.current.trim() && latest.current.trim() !== saved.current) void flush();
+    };
+  }, [entry.id]);
+
+  return { title, status, edit, flush };
+}

@@ -5,9 +5,9 @@ import type { PreviewRequest, PreviewView } from "./api.generated";
 type Resource<T> =
   | { status: "loading" }
   | { status: "ready"; data: T }
-  | { status: "error"; notFound: boolean; invalid?: string };
+  | { status: "error"; notFound: boolean; invalid?: string; responseStatus?: number };
 
-async function loadResource<T>(path: string, controller: AbortController, request?: RequestInit): Promise<Resource<T>> {
+export async function loadResource<T>(path: string, controller: AbortController, request?: RequestInit): Promise<Resource<T>> {
   const timeout = window.setTimeout(() => controller.abort(), 8000);
   try {
     const response = await fetch(path, { ...request, signal: controller.signal, cache: "no-store" });
@@ -15,7 +15,7 @@ async function loadResource<T>(path: string, controller: AbortController, reques
       const problem = await response.json() as { message?: string };
       return { status: "error", notFound: false, invalid: problem?.message || "Invalid sequence." };
     }
-    if (!response.ok) return { status: "error", notFound: response.status === 404 };
+    if (!response.ok) return { status: "error", notFound: response.status === 404, responseStatus: response.status };
 
     const envelope = await response.json() as { success: boolean; data: T | null };
     return envelope?.success === true && envelope.data != null
@@ -32,11 +32,12 @@ export function resourcePath(template: string, parameter: string, value: string)
   return template.replace("{" + parameter + "}", encodeURIComponent(value));
 }
 
-export function useResource<T>(path: string, revision?: unknown) {
+export function useResource<T>(path: string | null, revision?: unknown) {
   const [result, setResult] = useState<{ path: string; resource: Resource<T> }>();
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (!path) return;
     const controller = new AbortController();
     let current = true;
     void loadResource<T>(path, controller).then((resource) => {
@@ -91,7 +92,7 @@ export function useInitialPreview(draft: string) {
   return { resource, retry: () => setAttempt((previous) => previous + 1) };
 }
 
-export async function sendJson<T>(path: string, method: string, body: object) {
+export async function sendJson<T>(path: string, method: string, body: object, keepalive = false) {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 8000);
   try {
@@ -100,6 +101,7 @@ export async function sendJson<T>(path: string, method: string, body: object) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
       cache: "no-store",
+      keepalive,
       signal: controller.signal,
     });
     if (!response.ok) return { ok: false as const, status: response.status };

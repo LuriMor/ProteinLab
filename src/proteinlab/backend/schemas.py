@@ -272,6 +272,83 @@ class PreviewView(BaseModel):
     validation: GeometryReportView
 
 
+class RunAtomView(BaseModel):
+    name: Literal["N", "CA", "C", "O"]
+    element: Literal["N", "C", "O"]
+    xyz_angstrom: list[float] = Field(min_length=3, max_length=3)
+
+
+class RunResidueView(PreviewResidueView):
+    atoms: list[RunAtomView]
+    exposure_angstrom2: float | None
+    hydropathy: float | None
+
+
+class BackboneContactView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    first_index: int
+    second_index: int
+    distance_angstrom: float
+
+
+class BackboneHydrogenBondView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    donor_index: int
+    acceptor_index: int
+    oxygen_nitrogen_angstrom: float
+    oxygen_hydrogen_angstrom: float
+    energy_kcal_mol: float
+
+
+class AnnealingTracePointView(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    stage: Identifier
+    step: int = Field(ge=0)
+    evaluations: int = Field(ge=0)
+    elapsed_ms: int = Field(ge=0)
+    temperature: float | None
+    current_objective: float
+    best_objective: float
+    accepted: int = Field(ge=0)
+    invalid: int = Field(ge=0)
+
+
+class AnalysisSourceView(BaseModel):
+    method_version: str
+    structure_artifact_id: UUID
+    structure_sha256: str
+    analysis_sha256: str
+    analysis_coordinate_format: Literal["mmcif", "pdb"]
+    coordinate_units: Literal["angstrom"] = "angstrom"
+    chemistry_version: str
+    geometry_version: str
+    ramachandran_version: str | None
+    hydropathy_scale: str | None
+    contact_atom: Literal["CA"] = "CA"
+    contact_cutoff_angstrom: float
+    min_sequence_separation: int
+    score_parameters_sha256: str | None
+    unavailable: dict[str, str]
+
+
+class RunAnalysisView(BaseModel):
+    run_id: UUID
+    sequence: str
+    representation: Literal["backbone"]
+    format: Literal["pdb"]
+    pdb: str
+    residues: list[RunResidueView]
+    validation: GeometryReportView | None
+    trace: list[AnnealingTracePointView] | None
+    radius_of_gyration_angstrom: float
+    contacts: list[BackboneContactView]
+    hydrogen_bonds: list[BackboneHydrogenBondView] | None
+    source: AnalysisSourceView
+
+
 class ErrorDetail(BaseModel):
     code: str
     details: list[str] = Field(default_factory=list)

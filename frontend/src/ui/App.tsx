@@ -60,7 +60,7 @@ export function App() {
 
   const match = runPath.exec(path);
   if (match || path === "/workspace" || path === "/workspace/") {
-    return <Workspace runId={match?.[1]} navigate={(next) => void navigate(next)} />;
+    return <Workspace runId={match?.[1]} navigate={(next) => void navigate(next)} onTitleSaved={draft.adoptWorkspaceTitle} />;
   }
   return (
     <main className="setup">

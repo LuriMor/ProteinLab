@@ -192,6 +192,18 @@ export function useComposerDraft() {
     setStatus("idle");
   }
 
+  function adoptWorkspaceTitle(entry: EntryView) {
+    const active = journal.current;
+    if (active?.id !== entry.id || !active.saved) return;
+    if ((active.draft.title.trim() || "Untitled protein") === active.saved.title) {
+      active.draft = { ...active.draft, title: entry.title };
+      setDraft(active.draft);
+    }
+    active.saved = { ...active.saved, title: entry.title };
+    setSaved(active.saved);
+    remember(active);
+  }
+
   useEffect(() => {
     function saveWhenHidden() {
       if (document.visibilityState === "hidden") void flush();
@@ -200,5 +212,5 @@ export function useComposerDraft() {
     return () => document.removeEventListener("visibilitychange", saveWhenHidden);
   }, []);
 
-  return { draft, edit, status, saved, flush, open, startNew, id: () => journal.current?.id };
+  return { draft, edit, status, saved, flush, open, startNew, adoptWorkspaceTitle, id: () => journal.current?.id };
 }
