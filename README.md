@@ -1,6 +1,6 @@
 # ProteinLab
 
-Independent continuous 3D protein-folding project. Phases 0–3 provide isolated local infrastructure, typed persistence/execution contracts and the graphite composer/workspace foundation. The current build adds a real initial Mol* backbone preview. Folding solvers remain unavailable.
+Independent continuous 3D protein-folding project. Phases 0–4 provide isolated local infrastructure, typed persistence/execution contracts and the graphite composer/workspace foundation. The current build adds a real initial Mol* backbone preview. Folding solvers remain unavailable.
 
 ## Local setup
 
@@ -54,9 +54,15 @@ Browser tests require the real backend/database and exercise desktop/narrow layo
 
 ## Frontend foundation
 
-`/` opens the composer with exactly Examples/Saved tabs, live catalogue data, editable local name/sequence drafts and optional Advanced dialog. All solver options and Fold it remain unavailable until the scientific implementations pass their gates. `/workspace` opens an empty workspace; `/workspace/{run_id}` reads that run's actual metadata or displays its real unavailable/not-found state. Browser Back/Forward preserves the local draft and selected library tab within the same document. Durable draft submission/autosave and the full amino-acid composer remain later increments.
+`/` opens the composer with exactly Examples/Saved tabs. Type a plain sequence or paste one validated FASTA record; drag or tap sourced palette cards to insert, then reorder/remove residues with drag or keyboard/touch controls. Long drafts retain their complete text and show the current ordered-control window. The palette highlights present residues and reveals one lazily mounted CCD free-component viewer with source properties; the connected peptide preview remains separate.
 
-Keyboard, touch, Escape, reduced motion and solid-surface fallback are verified on desktop and narrow Chromium layouts. `/status` retains local service diagnostics, outside the product navigation. No molecular result or example sequence is fabricated to fill the current empty states.
+Title and sequence edits autosave to the database after a 500 ms debounce, under a stable draft UUID. Navigation flushes pending writes, failures expose Retry, and a per-tab journal preserves unsaved edits and browser-only settings through reload. Saved can reopen drafts and actual run histories. New draft preserves the previous entry before clearing the composer. Historical run snapshots remain unchanged.
+
+Examples are exact read-only Chignolin 1UAO, Trp-cage TC5b 1L2Y and Villin headpiece 1VII constructs. [Construct provenance and hashes](codex/logs/phase-04/backend.md). All solver options and Fold it remain unavailable until trusted implementations pass their gates. Advanced consumes the published schema/default-policy metadata and retains compatible overrides; no parameters are invented for unavailable solvers.
+
+`/workspace` opens an empty workspace; `/workspace/{run_id}` reads actual run metadata or displays its missing/unavailable state. Back/Forward preserves composer edits and the selected library tab. Keyboard, touch, Escape, reduced motion, solid-surface fallback, and long-input behavior are verified on desktop and narrow Chromium layouts. `/status` retains local diagnostics outside product navigation.
+
+Browser tests record only UUIDs allocated by their own test pages and automatically remove unchanged no-run drafts on the managed local instance. Cleanup checks exact content/timestamps and preserves modified entries, entries with runs, and all examples. Results/manifests are retained in ignored test output; other origins skip deletion. `scripts/cleanup_browser_drafts.py <draft-cleanup-input.json>` can replay a recorded managed-local cleanup. It never performs a broad user-entry deletion. [Composer verification](codex/logs/phase-04/frontend.md) · [Independent source/API/save-race checks](codex/logs/phase-04/independent.md)
 
 ## Initial molecular geometry
 
