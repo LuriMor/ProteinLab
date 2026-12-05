@@ -1,0 +1,48 @@
+.residue-molecule {
+  min-width: 0;
+  margin: 0;
+}
+
+.residue-molecule-stage {
+  position: relative;
+  height: clamp(8rem, 20svh, 11rem);
+  overflow: hidden;
+  border-radius: 0.625rem;
+  background: #191919;
+}
+
+.residue-molecule-host,
+.residue-molecule-host canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.residue-molecule-host[aria-hidden="true"] {
+  visibility: hidden;
+}
+
+.residue-molecule-host canvas {
+  display: block;
+  touch-action: none;
+}
+
+.residue-molecule-status {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  padding: 0.5rem;
+  text-align: center;
+  font-size: 0.8125rem;
+}
+
+.residue-molecule-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding-top: 0.25rem;
+}
+
+.residue-molecule-caption > span:first-child {
+  overflow-wrap: anywhere;
+}
