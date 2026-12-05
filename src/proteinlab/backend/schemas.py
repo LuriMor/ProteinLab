@@ -27,6 +27,7 @@ from proteinlab.engine.contracts import (
     digest,
     normalize_sequence,
 )
+from proteinlab.engine.ramachandran import Category, ContourRegion
 
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
@@ -156,6 +157,113 @@ class RunView(BaseModel):
 class SubmissionView(BaseModel):
     run: RunView
     disposition: Literal["created", "shared", "reused"]
+
+
+class ChemistryAtomView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    name: str
+    element: str
+    formal_charge: int
+    aromatic: bool
+    leaving: bool
+    stereo: str
+    xyz_angstrom: list[float] = Field(min_length=3, max_length=3)
+
+
+class ChemistryBondView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    atom_1: str
+    atom_2: str
+    order: str
+    aromatic: bool
+
+
+class ResidueChemistryView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    code: str
+    component_id: str
+    name: str
+    component_type: str
+    component_formula: str
+    component_charge: int
+    component_mass_da: float
+    neutral_free_formula: str
+    neutral_free_mass_da: float
+    repeat_formula: str
+    repeat_mass_da: float
+    hydropathy: float
+    aromatic: bool
+    modified_date: str
+    ideal_coordinate_source: str
+    atoms: list[ChemistryAtomView]
+    bonds: list[ChemistryBondView]
+
+
+class ChemistryCatalogueView(BaseModel):
+    chemistry_version: str
+    coordinate_unit: Literal["angstrom"] = "angstrom"
+    mass_unit: Literal["Da"] = "Da"
+    hydropathy_scale: str
+    protonation_policy: str
+    unavailable_properties: list[str]
+    residues: list[ResidueChemistryView]
+
+
+class PreviewRequest(RequestModel):
+    sequence: str = Field(max_length=16384)
+
+
+class RamachandranView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    category: Category
+    contour: float
+    region: ContourRegion
+
+
+class PreviewResidueView(BaseModel):
+    index: int
+    number: int
+    chain_id: str
+    code: str
+    component_id: str
+    phi_deg: float | None
+    psi_deg: float | None
+    omega_deg: float | None = Field(description="Incoming peptide-bond omega in degrees")
+    ramachandran: RamachandranView | None
+
+
+class GeometryReportView(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    bond_count: int
+    angle_count: int
+    peptide_plane_count: int
+    carbonyl_orientation_errors: int
+    chiral_centers_checked: int
+    opposite_chirality: int
+    max_bond_length_error_angstrom: float
+    max_bond_angle_error_deg: float
+    max_peptide_plane_error_angstrom: float
+    valid: bool = Field(
+        description="Numerical agreement with fixed builder geometry and Cβ proxies"
+    )
+
+
+class PreviewView(BaseModel):
+    sequence: str
+    kind: Literal["initial"]
+    representation: Literal["backbone"]
+    format: Literal["pdb"]
+    pdb: str
+    residues: list[PreviewResidueView]
+    chemistry_version: str
+    geometry_version: str
+    ramachandran_version: str
+    validation: GeometryReportView
 
 
 class ErrorDetail(BaseModel):

@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.exc import OperationalError
 from starlette.background import BackgroundTask
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from proteinlab.backend.artifacts import ArtifactUnavailable
 from proteinlab.backend.models import Artifact, EntrySource
@@ -14,15 +15,26 @@ from proteinlab.backend.runs import Runs, missing
 from proteinlab.backend.schemas import (
     AlgorithmView,
     ApiProblem,
+    ChemistryCatalogueView,
     EntryCreate,
     EntryPatch,
     EntryView,
     Envelope,
     ErrorDetail,
+    GeometryReportView,
+    PreviewRequest,
+    PreviewResidueView,
+    PreviewView,
+    RamachandranView,
+    ResidueChemistryView,
     RunView,
     SubmissionView,
     SubmitRun,
 )
+from proteinlab.engine import chemistry, ramachandran
+from proteinlab.engine.contracts import normalize_sequence
+from proteinlab.engine.geometry import build_backbone, optional_degrees
+from proteinlab.engine.structure import export_pdb, validate_geometry
 
 router = APIRouter(
     prefix="/v1",
@@ -42,6 +54,8 @@ def get_runs(request: Request) -> Runs:
 Service = Annotated[Runs, Depends(get_runs)]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0)]
+MAX_PREVIEW_RESIDUES = 256
+MAX_PREVIEW_BODY_BYTES = 64 * 1024
 
 
 def ok[T](value: T) -> Envelope[T]:
@@ -58,7 +72,46 @@ def error_response(problem: ApiProblem, details: list[str] | None = None) -> JSO
     return JSONResponse(status_code=problem.status, content=body.model_dump(mode="json"))
 
 
+class PreviewBodyLimit:
+    """Bound the preview request before the framework buffers and parses it."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != "/v1/previews":
+            await self.app(scope, receive, send)
+            return
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > MAX_PREVIEW_BODY_BYTES:
+                response = error_response(
+                    ApiProblem(413, "preview_body_limit", "Preview request is too large")
+                )
+                await response(scope, receive, send)
+                return
+            body.extend(chunk)
+            if not message.get("more_body", False):
+                break
+        forwarded = False
+
+        async def bounded_receive():
+            nonlocal forwarded
+            if forwarded:
+                return await receive()
+            forwarded = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, bounded_receive, send)
+
+
 def install_api(app: FastAPI) -> None:
+    app.add_middleware(PreviewBodyLimit)
+
     @app.exception_handler(ApiProblem)
     async def handle_problem(_request: Request, error: ApiProblem):
         return error_response(error)
@@ -81,6 +134,72 @@ def install_api(app: FastAPI) -> None:
 @router.get("/algorithms", operation_id="listAlgorithms")
 def list_algorithms(runs: Service) -> Envelope[list[AlgorithmView]]:
     return ok(runs.algorithms())
+
+
+@router.get("/chemistry/residues", operation_id="listResidueChemistry")
+def list_residue_chemistry() -> Envelope[ChemistryCatalogueView]:
+    return ok(
+        ChemistryCatalogueView(
+            chemistry_version=chemistry.dataset_version("chemistry"),
+            hydropathy_scale=chemistry.HYDROPATHY_SCALE,
+            protonation_policy=chemistry.PROTONATION_POLICY,
+            unavailable_properties=list(chemistry.UNAVAILABLE_PROPERTIES),
+            residues=[ResidueChemistryView.model_validate(item) for item in chemistry.residues()],
+        )
+    )
+
+
+@router.post(
+    "/previews",
+    operation_id="createPreview",
+    responses={413: {"model": Envelope[None], "description": "Preview request body too large"}},
+)
+def create_preview(request: PreviewRequest) -> Envelope[PreviewView]:
+    try:
+        sequence = normalize_sequence(request.sequence)
+    except ValueError as error:
+        raise ApiProblem(422, "invalid_sequence", str(error)) from None
+    if len(sequence) > MAX_PREVIEW_RESIDUES:
+        raise ApiProblem(
+            422, "preview_limit", f"Preview supports at most {MAX_PREVIEW_RESIDUES} residues"
+        )
+    model = build_backbone(sequence)
+    contours = ramachandran.observe(model)
+    sites = [
+        PreviewResidueView(
+            index=site.index,
+            number=site.number,
+            chain_id=site.chain_id,
+            code=site.code,
+            component_id=site.component_id,
+            phi_deg=optional_degrees(phi),
+            psi_deg=optional_degrees(psi),
+            omega_deg=optional_degrees(omega),
+            ramachandran=RamachandranView.model_validate(contour) if contour is not None else None,
+        )
+        for site, phi, psi, omega, contour in zip(
+            model.residues,
+            model.torsions.phi,
+            model.torsions.psi,
+            model.torsions.omega,
+            contours,
+            strict=True,
+        )
+    ]
+    return ok(
+        PreviewView(
+            sequence=model.sequence,
+            kind="initial",
+            representation="backbone",
+            format="pdb",
+            pdb=export_pdb(model),
+            residues=sites,
+            chemistry_version=model.chemistry_version,
+            geometry_version=model.geometry_version,
+            ramachandran_version=ramachandran.reference_version(),
+            validation=GeometryReportView.model_validate(validate_geometry(model)),
+        )
+    )
 
 
 @router.get("/entries", operation_id="listEntries")
