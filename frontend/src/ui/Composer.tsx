@@ -29,6 +29,8 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
   const selected = available.find((algorithm) => algorithm.id === draft.algorithm);
   const version = selected?.versions.find((candidate) => candidate.available && candidate.enabled);
   const sequence = plainSequence(draft.sequence);
+  const submissionLimit = selected?.max_submission_sequence_length;
+  const exceedsLimit = submissionLimit != null && (sequence?.length ?? 0) > submissionLimit;
   const activeRequest = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submissionError, setSubmissionError] = useState("");
@@ -36,6 +38,7 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
 
   async function submit(example?: EntryView) {
     if (!selected || !version || activeRequest.current || (!example && !sequence)) return;
+    if (submissionLimit != null && (example?.sequence_length ?? sequence?.length ?? 0) > submissionLimit) return;
     activeRequest.current = true;
     setSubmitting(true);
     setSubmissionError("");
@@ -62,7 +65,7 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
     }
   }
 
-  const cannotFold = !selected || !sequence || draft.sequence.length > draftSequenceLimit ||
+  const cannotFold = !selected || !sequence || exceedsLimit || draft.sequence.length > draftSequenceLimit ||
     status === "restoring" || submitting;
 
   return (
@@ -75,6 +78,7 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
       <div className="composer-layout">
         <Library source={library} setSource={setLibrary} navigate={navigate}
           onExample={(entry) => void submit(entry)} canLaunchExample={!!selected && !submitting}
+          exampleSequenceLimit={submissionLimit}
           onOpenDraft={(entry) => { if (!submitting) void open(entry); }} savedRevision={saved} />
         <main className="composer">
           <fieldset className="composer-fields" disabled={submitting} aria-label="Protein composer">
@@ -122,6 +126,7 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
                 {catalogue.status === "loading" && "Loading algorithms…"}
                 {catalogue.status === "error" && "Algorithm catalogue unavailable."}
                 {catalogue.status === "ready" && available.length === 0 && "No folding algorithms available."}
+                {exceedsLimit && `New folds support up to ${submissionLimit} residues.`}
               </p>
               {catalogue.status === "error" && <button type="button" className="text-action" onClick={retry}>Retry</button>}
             </div>

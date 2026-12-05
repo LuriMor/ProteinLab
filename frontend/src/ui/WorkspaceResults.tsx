@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import type { AnnealingTracePointView, GeneticTracePointView, HybridAnalysisView, RunAnalysisView, RunView } from "../api.generated";
 import { object } from "../parameters";
 import { HeavyAtomChemistry, HybridOptimizer } from "./HybridResults";
@@ -273,8 +273,8 @@ function TabIcon({ symbol }: { symbol: typeof resultTabs[number]["symbol"] }) {
   );
 }
 
-export function WorkspaceResults({ run, analysis, hybrid }: {
-  run: RunView; analysis?: RunAnalysisView; hybrid?: HybridAnalysisView | null;
+export function WorkspaceResults({ run, analysis, hybrid, comparisonContent }: {
+  run: RunView; analysis?: RunAnalysisView; hybrid?: HybridAnalysisView | null; comparisonContent: ReactNode;
 }) {
   const isHybrid = run.snapshot.algorithm_id === "hybrid";
   const [tab, setTab] = useState<ResultTab>("optimizer");
@@ -321,7 +321,7 @@ export function WorkspaceResults({ run, analysis, hybrid }: {
               {tab === "optimizer" && (isHybrid ? <HybridOptimizer run={run} ledger={hybrid} />
                 : <Optimizer run={run} analysis={analysis} />)}
               {tab === "chemistry" && <Chemistry analysis={analysis} />}
-              {tab === "comparison" && <p className="muted">No reference structure available for this run.</p>}
+              {tab === "comparison" && comparisonContent}
             </>
           )}
         </div>

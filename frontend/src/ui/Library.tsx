@@ -89,24 +89,28 @@ function Pagination({
 type LibraryActions = {
   onExample: (entry: EntryView) => void;
   canLaunchExample: boolean;
+  exampleSequenceLimit?: number | null;
   onOpenDraft: (entry: EntryView) => void;
   savedRevision?: EntryCreate;
 };
 
-function ExampleCard({ entry, onExample, available }: {
+function ExampleCard({ entry, onExample, available, sequenceLimit }: {
   entry: EntryView;
   onExample: (entry: EntryView) => void;
   available: boolean;
+  sequenceLimit?: number | null;
 }) {
   const pdb = entry.provenance?.pdb_id;
   const source = entry.provenance?.source_url;
+  const tooLong = sequenceLimit != null && entry.sequence_length > sequenceLimit;
   return (
     <Card>
-      <button className="text-action example-launch" type="button" disabled={!available}
+      <button className="text-action example-launch" type="button" disabled={!available || tooLong}
         aria-describedby={!available ? "algorithm-status" : undefined} onClick={() => onExample(entry)}>
         {entry.title}
       </button>
       <p className="muted">{entry.sequence_length} residues</p>
+      {tooLong && <p className="muted">New folds support up to {sequenceLimit} residues.</p>}
       {typeof pdb === "string" && typeof source === "string" && source.startsWith("https://www.rcsb.org/structure/") && (
         <a className="example-source" href={source} target="_blank" rel="noreferrer">PDB {pdb}</a>
       )}
@@ -114,7 +118,7 @@ function ExampleCard({ entry, onExample, available }: {
   );
 }
 
-function EntryList({ source, navigate, onExample, canLaunchExample, onOpenDraft, savedRevision }: {
+function EntryList({ source, navigate, onExample, canLaunchExample, exampleSequenceLimit, onOpenDraft, savedRevision }: {
   source: EntrySource;
   navigate: Navigate;
 } & LibraryActions) {
@@ -139,7 +143,8 @@ function EntryList({ source, navigate, onExample, canLaunchExample, onOpenDraft,
       )}
       {resource.data.map((entry) => source === "user"
         ? <SavedCard key={entry.id} entry={entry} navigate={navigate} onOpenDraft={onOpenDraft} />
-        : <ExampleCard key={entry.id} entry={entry} onExample={onExample} available={canLaunchExample} />)}
+        : <ExampleCard key={entry.id} entry={entry} onExample={onExample} available={canLaunchExample}
+          sequenceLimit={exampleSequenceLimit} />)}
       <Pagination length={resource.data.length} offset={offset} setOffset={setOffset} />
     </>
   );
