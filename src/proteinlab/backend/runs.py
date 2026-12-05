@@ -1,0 +1,281 @@
+from datetime import UTC, datetime
+from hashlib import sha256
+from secrets import randbelow
+from uuid import UUID
+
+from pydantic import ValidationError
+from sqlalchemy import Engine, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session, sessionmaker
+
+from proteinlab.backend.artifacts import ArtifactStore
+from proteinlab.backend.models import (
+    Algorithm,
+    AlgorithmVersion,
+    Entry,
+    EntrySource,
+    Run,
+    RunStatus,
+)
+from proteinlab.backend.schemas import (
+    AlgorithmVersionView,
+    AlgorithmView,
+    ApiProblem,
+    EntryCreate,
+    EntryPatch,
+    EntryView,
+    RequestedRun,
+    RunView,
+    SubmissionView,
+    SubmitRun,
+)
+from proteinlab.engine.contracts import MAX_SEED, RunSnapshot, normalize_sequence
+from proteinlab.engine.registry import InstalledSolver, SolverRegistry
+
+ACTIVE = (RunStatus.QUEUED, RunStatus.RUNNING)
+
+
+def sequence_fields(original: str) -> dict:
+    sequence = normalize_sequence(original)
+    return {
+        "original_sequence": original,
+        "sequence": sequence,
+        "sequence_hash": sha256(sequence.encode("ascii")).hexdigest(),
+        "sequence_length": len(sequence),
+    }
+
+
+def missing(resource: str) -> ApiProblem:
+    return ApiProblem(404, f"{resource}_not_found", f"The {resource} was not found")
+
+
+class Runs:
+    def __init__(self, engine: Engine, registry: SolverRegistry, artifacts: ArtifactStore) -> None:
+        self.sessions = sessionmaker(engine, expire_on_commit=False)
+        self.registry = registry
+        self.artifacts = artifacts
+
+    def installed(self, version: AlgorithmVersion) -> InstalledSolver | None:
+        solver = self.registry.lookup(version.algorithm_id, version.version)
+        if version.enabled and solver is not None and solver.manifest() == version.specification:
+            return solver
+        return None
+
+    def algorithms(self) -> list[AlgorithmView]:
+        with self.sessions() as session:
+            catalogue = []
+            for algorithm in session.scalars(select(Algorithm).order_by(Algorithm.id)):
+                versions = [
+                    AlgorithmVersionView(
+                        version=version.version,
+                        enabled=version.enabled,
+                        available=self.installed(version) is not None,
+                        specification=version.specification,
+                    )
+                    for version in algorithm.versions
+                ]
+                catalogue.append(
+                    AlgorithmView(
+                        id=algorithm.id,
+                        name=algorithm.name,
+                        family=algorithm.family,
+                        available=any(version.available for version in versions),
+                        versions=versions,
+                    )
+                )
+            return catalogue
+
+    @staticmethod
+    def ensure_entry(session: Session, entry_id: UUID, data: EntryCreate) -> None:
+        session.execute(
+            insert(Entry)
+            .values(
+                id=entry_id,
+                source=EntrySource.USER,
+                title=data.title,
+                **sequence_fields(data.sequence),
+            )
+            .on_conflict_do_nothing(index_elements=[Entry.id])
+        )
+
+    def create_entry(self, entry_id: UUID, data: EntryCreate) -> EntryView:
+        with self.sessions.begin() as session:
+            self.ensure_entry(session, entry_id, data)
+            entry = session.get(Entry, entry_id)
+            if (
+                entry.source != EntrySource.USER
+                or entry.original_sequence != data.sequence
+                or entry.title != data.title
+            ):
+                raise ApiProblem(409, "entry_exists", "This entry already has different contents")
+            return EntryView.model_validate(entry)
+
+    def entry(self, entry_id: UUID) -> EntryView:
+        with self.sessions() as session:
+            entry = session.get(Entry, entry_id)
+            if entry is None:
+                raise missing("entry")
+            return EntryView.model_validate(entry)
+
+    def entries(self, source: EntrySource, limit: int, offset: int) -> list[EntryView]:
+        with self.sessions() as session:
+            rows = session.scalars(
+                select(Entry)
+                .where(Entry.source == source)
+                .order_by(Entry.updated_at.desc(), Entry.id)
+                .limit(limit)
+                .offset(offset)
+            )
+            return [EntryView.model_validate(entry) for entry in rows]
+
+    def update_entry(self, entry_id: UUID, patch: EntryPatch) -> EntryView:
+        with self.sessions.begin() as session:
+            entry = session.get(Entry, entry_id, with_for_update=True)
+            if entry is None:
+                raise missing("entry")
+            if entry.source != EntrySource.USER:
+                raise ApiProblem(409, "read_only_example", "Example entries are read-only")
+            if patch.title is not None:
+                entry.title = patch.title
+            if patch.sequence is not None:
+                for field, value in sequence_fields(patch.sequence).items():
+                    setattr(entry, field, value)
+            session.flush()
+            session.refresh(entry)
+            return EntryView.model_validate(entry)
+
+    def pending_version(
+        self, session: Session, request: SubmitRun
+    ) -> tuple[AlgorithmVersion, InstalledSolver]:
+        if session.scalar(select(Algorithm.id).where(Algorithm.id == request.algorithm_id)) is None:
+            raise missing("algorithm")
+        query = select(AlgorithmVersion).where(
+            AlgorithmVersion.algorithm_id == request.algorithm_id, AlgorithmVersion.enabled
+        )
+        if request.implementation_version is not None:
+            query = query.where(AlgorithmVersion.version == request.implementation_version)
+        version = session.scalar(query)
+        installed = self.installed(version) if version is not None else None
+        if installed is None:
+            raise ApiProblem(409, "algorithm_unavailable", "This solver version is unavailable")
+        return version, installed
+
+    def submit(self, request: SubmitRun) -> SubmissionView:
+        with self.sessions.begin() as session:
+            version, solver = self.pending_version(session, request)
+            if request.new_entry is not None:
+                self.ensure_entry(session, request.entry_id, request.new_entry)
+            # All submissions for this local entry serialize here, including initial seed resolution.
+            entry = session.get(Entry, request.entry_id, with_for_update=True)
+            if entry is None:
+                raise missing("entry")
+            if request.new_entry is not None and (
+                entry.source != EntrySource.USER
+                or entry.sequence != normalize_sequence(request.new_entry.sequence)
+            ):
+                raise ApiProblem(409, "entry_exists", "This entry already has a different sequence")
+            try:
+                parameters = solver.parameter_model.model_validate(request.parameters).model_dump(
+                    mode="json"
+                )
+                snapshot = RunSnapshot(
+                    sequence=entry.sequence,
+                    algorithm_id=solver.algorithm_id,
+                    implementation_version=solver.implementation_version,
+                    parameter_schema_version=solver.parameter_schema_version,
+                    default_policy_version=solver.default_policy_version,
+                    parameters=parameters,
+                    seed=request.seed if request.seed is not None else 0,
+                    budget=request.budget or solver.default_budget,
+                    representation=request.representation or solver.default_representation,
+                    science=solver.science,
+                )
+            except ValidationError:
+                raise ApiProblem(
+                    422, "invalid_parameters", "The solver parameters are invalid"
+                ) from None
+            if snapshot.representation not in solver.representations:
+                raise ApiProblem(
+                    422, "invalid_representation", "The solver does not support this representation"
+                )
+            configuration = snapshot.identity_without_seed()
+            candidates = select(Run).where(
+                Run.entry_id == entry.id,
+                Run.configuration_key == configuration,
+            )
+            if request.seed is None:
+                implicit = session.scalar(
+                    candidates.where(Run.implicit_seed).order_by(Run.created_at, Run.id).limit(1)
+                )
+                seed = (
+                    implicit.snapshot["seed"] if implicit is not None else randbelow(MAX_SEED + 1)
+                )
+                snapshot = snapshot.model_copy(update={"seed": seed})
+            fingerprint = snapshot.identity()
+            matches = list(
+                session.scalars(
+                    candidates.where(Run.fingerprint == fingerprint)
+                    .order_by(Run.created_at.desc(), Run.id)
+                    .with_for_update(of=Run)
+                )
+            )
+            for run in matches:
+                if run.status in ACTIVE:
+                    return SubmissionView(run=RunView.model_validate(run), disposition="shared")
+            for run in matches:
+                if (
+                    run.status == RunStatus.COMPLETED
+                    and run.result is not None
+                    and set(solver.required_artifacts)
+                    <= {item.kind for item in run.result.artifacts}
+                    and all(self.artifacts.verify(item) for item in run.result.artifacts)
+                ):
+                    return SubmissionView(run=RunView.model_validate(run), disposition="reused")
+            run = Run(
+                entry_id=entry.id,
+                algorithm_version_id=version.id,
+                configuration_key=configuration,
+                fingerprint=fingerprint,
+                implicit_seed=request.seed is None,
+                snapshot=snapshot.model_dump(mode="json"),
+                requested=RequestedRun.model_validate(
+                    request.model_dump(exclude={"entry_id", "new_entry"})
+                ).model_dump(mode="json"),
+                status=RunStatus.QUEUED,
+            )
+            session.add(run)
+            session.flush()
+            return SubmissionView(run=RunView.model_validate(run), disposition="created")
+
+    def get(self, run_id: UUID) -> RunView:
+        with self.sessions() as session:
+            run = session.get(Run, run_id)
+            if run is None:
+                raise missing("run")
+            return RunView.model_validate(run)
+
+    def history(self, entry_id: UUID, limit: int, offset: int) -> list[RunView]:
+        with self.sessions() as session:
+            if session.get(Entry, entry_id) is None:
+                raise missing("entry")
+            rows = session.scalars(
+                select(Run)
+                .where(Run.entry_id == entry_id)
+                .order_by(Run.created_at.desc(), Run.id)
+                .limit(limit)
+                .offset(offset)
+            )
+            return [RunView.model_validate(run) for run in rows]
+
+    def cancel(self, run_id: UUID) -> RunView:
+        with self.sessions.begin() as session:
+            run = session.get(Run, run_id, with_for_update=True)
+            if run is None:
+                raise missing("run")
+            if run.status == RunStatus.QUEUED:
+                run.status = RunStatus.CANCELLED
+                run.finished_at = datetime.now(UTC)
+                run.termination = "cancelled"
+            elif run.status == RunStatus.RUNNING:
+                run.cancel_requested = True
+            return RunView.model_validate(run)

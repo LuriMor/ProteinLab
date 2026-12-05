@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
@@ -10,6 +12,7 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr
+    artifact_root: Path = Path(".local/artifacts")
 
     @field_validator("database_url")
     @classmethod
