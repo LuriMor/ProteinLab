@@ -56,14 +56,6 @@ export function App() {
     if (next.split("?", 1)[0] !== pathname) window.scrollTo(0, 0);
   }
 
-  function synchronizeWorkspace(next: string) {
-    const normalized = (value: string) => value.split("?", 1)[0].replace(/\/$/, "");
-    const location = pathFromLocation();
-    if (next === location || normalized(next) !== normalized(location)) return;
-    window.history.replaceState(window.history.state, "", next);
-    setPath(next);
-  }
-
   if (pathname === "/") {
     return <Composer draftState={draft} library={library} setLibrary={setLibrary} navigate={(next) => void navigate(next)} />;
   }
@@ -72,9 +64,10 @@ export function App() {
   const match = runPath.exec(pathname);
   if (match || pathname === "/workspace" || pathname === "/workspace/") {
     const query = new URLSearchParams(search);
+    const view = query.get("view") ?? query.get("section");
     return <Workspace runId={match?.[1]} selectedStage={query.get("stage")}
-      selectedSection={query.get("view") === "reference" ? "reference" : "proteinlab"}
-      navigate={(next) => void navigate(next)} synchronize={synchronizeWorkspace} onTitleSaved={draft.adoptWorkspaceTitle} />;
+      view={view === "reference" || view === "both" ? view : "proteinlab"}
+      navigate={(next) => void navigate(next)} onTitleSaved={draft.adoptWorkspaceTitle} />;
   }
   return (
     <main className="setup">

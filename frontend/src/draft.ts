@@ -68,6 +68,8 @@ export function useComposerDraft() {
   const [draft, setDraft] = useState(initial?.draft ?? emptyDraft);
   const [status, setStatus] = useState<SaveStatus>(initial ? "restoring" : "idle");
   const [saved, setSaved] = useState(initial?.saved);
+  const [userProject, setUserProject] = useState<EntryView>();
+  const [example, setExample] = useState<EntryView>();
   const inflight = useRef<Promise<boolean> | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
   const restoring = useRef(!!initial);
@@ -111,6 +113,7 @@ export function useComposerDraft() {
         latest.saved = target;
         remember(latest);
         setSaved(latest.saved);
+        setUserProject(result.data);
       }
       return true;
     }
@@ -131,8 +134,15 @@ export function useComposerDraft() {
         if (disposed) return;
         const active = journal.current;
         if (!active || active.id !== initial!.id) return;
+        if (!remote && active.saved) {
+          clearUserProject();
+          setDraft(emptyDraft);
+          restoring.current = false;
+          return;
+        }
         const wasClean = matches(payload(active.draft), active.saved);
         active.saved = remote ? { title: remote.title, sequence: remote.original_sequence } : undefined;
+        setUserProject(remote);
         if (remote && wasClean) {
           active.draft = { ...active.draft, title: remote.title, sequence: remote.original_sequence };
           setDraft(active.draft);
@@ -159,8 +169,12 @@ export function useComposerDraft() {
   }, [initial]);
 
   function edit(next: Draft) {
+    if (example) {
+      setDraft({ ...next, title: example.title, sequence: example.original_sequence });
+      return;
+    }
     setDraft(next);
-    if (!journal.current && !next.title.trim() && !next.sequence.trim() && !next.algorithm) return;
+    if (!journal.current && !next.title.trim() && !next.sequence.trim()) return;
     const active = { ...journal.current, id: journal.current?.id ?? crypto.randomUUID(), draft: next };
     journal.current = active;
     remember(active);
@@ -170,40 +184,72 @@ export function useComposerDraft() {
     if (target && !matches(target, active.saved)) timer.current = window.setTimeout(() => void flush(), 500);
   }
 
-  async function open(entry: EntryView) {
-    if (entry.source !== "user" || journal.current?.id === entry.id) return;
-    if (!await flush()) return;
+  async function open(entry: EntryView, signal?: AbortSignal) {
+    if (signal?.aborted) return false;
+    if (example?.id === entry.id || !example && journal.current?.id === entry.id) return true;
+    if (!await flush() || signal?.aborted) return false;
     const next = { ...emptyDraft, title: entry.title, sequence: entry.original_sequence };
+    if (entry.source === "example") {
+      setExample(entry);
+      setDraft(next);
+      return true;
+    }
+    setExample(undefined);
     const savedEntry = { title: entry.title, sequence: entry.original_sequence };
     journal.current = { id: entry.id, draft: next, saved: savedEntry };
     remember(journal.current);
     setDraft(next);
     setSaved(savedEntry);
+    setUserProject(entry);
     setStatus("saved");
+    return true;
   }
 
-  async function startNew() {
-    if (!await flush()) return;
+  function clearUserProject() {
     journal.current = undefined;
+    window.clearTimeout(timer.current);
     try {
       sessionStorage.removeItem(storageKey);
     } catch {
       // The current in-memory editor can still be cleared.
     }
-    setDraft(emptyDraft);
     setSaved(undefined);
+    setUserProject(undefined);
     setStatus("idle");
   }
 
-  function adoptWorkspaceTitle(entry: EntryView) {
+  async function startNew() {
+    if (!await flush()) return false;
+    clearUserProject();
+    setExample(undefined);
+    setDraft(emptyDraft);
+    return true;
+  }
+
+  async function settleProject(entryId: string) {
+    if (journal.current?.id !== entryId) return true;
+    if (restoring.current) return false;
+    window.clearTimeout(timer.current);
+    await inflight.current;
+    return true;
+  }
+
+  function discardDeletedProject(entryId: string) {
+    if (journal.current?.id !== entryId) return;
+    clearUserProject();
+    if (!example) setDraft(emptyDraft);
+  }
+
+  function adoptWorkspaceTitle(entry: EntryView, explicit = false) {
     const active = journal.current;
     if (active?.id !== entry.id || !active.saved) return;
-    if ((active.draft.title.trim() || "Untitled protein") === active.saved.title) {
+    if (explicit || (active.draft.title.trim() || "Untitled protein") === active.saved.title) {
       active.draft = { ...active.draft, title: entry.title };
-      setDraft(active.draft);
+      if (!example) setDraft(active.draft);
     }
     active.saved = { ...active.saved, title: entry.title };
     setSaved(active.saved);
+    setUserProject(entry);
     remember(active);
   }
 
@@ -215,5 +261,8 @@ export function useComposerDraft() {
     return () => document.removeEventListener("visibilitychange", saveWhenHidden);
   }, []);
 
-  return { draft, edit, status, saved, flush, open, startNew, adoptWorkspaceTitle, id: () => journal.current?.id };
+  return {
+    draft, edit, status, saved, flush, open, startNew, settleProject, discardDeletedProject, adoptWorkspaceTitle,
+    project: example ?? userProject, id: () => example?.id ?? journal.current?.id,
+  };
 }

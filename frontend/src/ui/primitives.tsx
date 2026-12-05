@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Info } from "lucide-react";
 import type { ComponentPropsWithoutRef, MouseEvent, ReactNode } from "react";
 
 export type Navigate = (path: string) => void;
@@ -65,7 +66,7 @@ export function Help({ label, children }: { label: string; children: ReactNode }
         onFocus={(event) => { if (event.currentTarget.matches(":focus-visible")) setOpen(true); }}
         onBlur={() => setOpen(false)}
         onClick={() => setOpen((previous) => !previous)}
-      >?</button>
+      ><Info size={15} aria-hidden="true" /></button>
       <span id={id} className="tooltip" role="tooltip" hidden={!open}>{children}</span>
     </span>
   );

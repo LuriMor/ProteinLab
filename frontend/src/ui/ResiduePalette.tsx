@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent } from "react";
+import { Plus, X } from "lucide-react";
 import type { ChemistryCatalogueView } from "../api.generated";
 import { ResidueMolecule } from "./ResidueMolecule";
 
@@ -10,8 +11,8 @@ function displayName(name: string) {
 }
 
 export function ResiduePalette({
-  catalogue, sequence, onInsert,
-}: { catalogue: ChemistryCatalogueView; sequence: string; onInsert: (code: string) => boolean }) {
+  catalogue, sequence, canInsert = true, onInsert,
+}: { catalogue: ChemistryCatalogueView; sequence: string; canInsert?: boolean; onInsert: (code: string) => boolean }) {
   const residues = catalogue.residues;
   const rail = useRef<HTMLDivElement>(null);
   const wrapper = useRef<HTMLElement>(null);
@@ -124,7 +125,7 @@ export function ResiduePalette({
             aria-controls={active === index ? "residue-information" : undefined}
             data-present={sequence.includes(item.code)}
             aria-label={displayName(item.name)}
-            draggable
+            draggable={canInsert}
             onPointerEnter={(event) => hover(event, index)}
             onPointerLeave={() => window.clearTimeout(hoverTimer.current)}
             onFocus={(event) => {
@@ -165,11 +166,11 @@ export function ResiduePalette({
         >
           <div className="palette-detail-header">
             <h3>{displayName(residue.name)}</h3>
-            <button type="button" className="text-action" onClick={() => {
+            {canInsert && <button type="button" className="text-action" onClick={() => {
               if (onInsert(residue.code)) close();
-            }}>Add</button>
+            }}><Plus size={15} aria-hidden="true" /> Add</button>}
             <button type="button" className="text-action" aria-label="Close residue details"
-              onClick={() => close(true)}>×</button>
+              onClick={() => close(true)}><X size={16} aria-hidden="true" /></button>
           </div>
           <ResidueMolecule residue={residue} />
           <p className="muted palette-property" title={catalogue.hydropathy_scale}>
