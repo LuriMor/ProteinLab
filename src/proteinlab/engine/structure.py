@@ -1,19 +1,27 @@
 """Backbone consistency measurements and standard coordinate exports."""
 
 from dataclasses import dataclass
-from math import acos, degrees
+from math import acos, degrees, isfinite
 
 import numpy as np
 
-from proteinlab.engine.chemistry import residue
+from proteinlab.engine.chemistry import dataset_version, residue
 from proteinlab.engine.geometry import (
     BACKBONE_ATOMS,
     BACKBONE_ELEMENTS,
     CHAIN_ID,
     BackboneModel,
+    ResidueIdentity,
     Vector,
+    _frame,
+    _template_proxies,
     backbone_parameters,
+    extract_torsions,
+    wrap_angle,
 )
+
+BUILDER_COORDINATE_TOLERANCE_ANGSTROM = 1e-8
+BUILDER_TORSION_TOLERANCE_RADIAN = 1e-8
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +136,62 @@ def validate_geometry(model: BackboneModel) -> GeometryReport:
         max_bond_angle_error_deg=max(angles, default=0.0),
         max_peptide_plane_error_angstrom=max(planes, default=0.0),
     )
+
+
+def validate_model_integrity(model: BackboneModel) -> None:
+    """Require a builder-consistent model, allowing a proper rigid transformation."""
+    if model.chemistry_version != dataset_version(
+        "chemistry"
+    ) or model.geometry_version != dataset_version("geometry"):
+        raise ValueError("Backbone source versions do not match the installed data")
+
+    sequence = model.sequence
+    expected_residues = tuple(
+        ResidueIdentity(index, index + 1, CHAIN_ID, code, residue(code).component_id)
+        for index, code in enumerate(sequence)
+    )
+    if model.residues != expected_residues:
+        raise ValueError("Backbone residue identity mapping does not match the sequence")
+    if not np.isfinite(model.coordinates).all():
+        raise ValueError("Backbone coordinates must be finite")
+    measured = extract_torsions(model.coordinates)
+    for name in ("phi", "psi", "omega"):
+        stored = getattr(model.torsions, name)
+        expected = getattr(measured, name)
+        if len(stored) != len(sequence) or len(expected) != len(sequence):
+            raise ValueError(f"Backbone {name} torsions do not match the sequence length")
+        for value, angle in zip(stored, expected, strict=True):
+            if value is None or angle is None:
+                if value is not angle:
+                    raise ValueError(f"Backbone {name} torsions have an incorrect terminal mask")
+            elif (
+                not isfinite(value)
+                or abs(wrap_angle(value - angle)) > BUILDER_TORSION_TOLERANCE_RADIAN
+            ):
+                raise ValueError(f"Backbone {name} torsions disagree with the coordinates")
+
+    if len(model.sidechain_centers) != len(sequence) or len(model.cb_references) != len(sequence):
+        raise ValueError("Backbone proxies do not match the sequence length")
+    for code, coordinates, center, cb in zip(
+        sequence, model.coordinates, model.sidechain_centers, model.cb_references, strict=True
+    ):
+        local_center, local_cb = _template_proxies(code)
+        if local_center is None:
+            if center is not None or cb is not None:
+                raise ValueError("A residue without a side chain cannot have template proxies")
+            continue
+        n, ca, c, _ = coordinates
+        basis = _frame(n, ca, c)
+        for local, actual in ((local_center, center), (local_cb, cb)):
+            if (
+                local is None
+                or actual is None
+                or np.shape(actual) != (3,)
+                or not np.isfinite(actual).all()
+                or np.linalg.norm(actual - (ca + basis @ local))
+                > BUILDER_COORDINATE_TOLERANCE_ANGSTROM
+            ):
+                raise ValueError("Backbone proxies disagree with the CCD template and local frame")
 
 
 def export_pdb(model: BackboneModel) -> str:
