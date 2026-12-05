@@ -15,7 +15,7 @@ function residueKey(model: number, chain: string, number: number, insertion: str
   return JSON.stringify([model, chain, number, insertion]);
 }
 
-export function backboneLocationKey(location: StructureElement.Location) {
+export function residueLocationKey(location: StructureElement.Location) {
   return residueKey(
     StructureProperties.unit.model_num(location),
     StructureProperties.chain.auth_asym_id(location),
@@ -24,11 +24,12 @@ export function backboneLocationKey(location: StructureElement.Location) {
   );
 }
 
-type BackboneResidueIdentity = Pick<PreviewResidueView, "index" | "number" | "chain_id" | "code" | "component_id">;
+type ResidueIdentity = Pick<PreviewResidueView, "index" | "number" | "chain_id" | "code" | "component_id">;
 
-export function mapBackboneStructure<R extends BackboneResidueIdentity>(
+export function mapResidueStructure<R extends ResidueIdentity>(
   structure: Structure,
   source: { sequence: string; residues: readonly R[] },
+  expectedAtoms: (residue: R) => ReadonlyMap<string, string> = () => backboneAtoms,
   checkAtom?: (residue: R, name: string, location: StructureElement.Location) => void,
 ) {
   const residues = new Map(source.residues.map((residue) => [
@@ -36,28 +37,30 @@ export function mapBackboneStructure<R extends BackboneResidueIdentity>(
   ]));
   if (residues.size !== source.sequence.length || source.residues.length !== residues.size ||
       source.residues.some((residue, index) => residue.index !== index || residue.code !== source.sequence[index])) {
-    throw new Error("Invalid backbone residue mapping");
+    throw new Error("Invalid residue mapping");
   }
 
   const loci = new Map<number, StructureElement.Loci>();
   for (const unit of structure.units) {
-    if (!Unit.isAtomic(unit)) throw new Error("Unexpected backbone unit");
+    if (!Unit.isAtomic(unit)) throw new Error("Unexpected molecular unit");
     const atoms = Segmentation.transientSegments(unit.model.atomicHierarchy.residueAtomSegments, unit.elements);
     const location = StructureElement.Location.create(structure, unit);
     while (atoms.hasNext) {
       const { start, end } = atoms.move();
       location.element = unit.elements[start];
-      const residue = residues.get(backboneLocationKey(location));
-      if (!residue || loci.has(residue.index) || end - start !== backboneAtoms.size) {
-        throw new Error("Backbone PDB does not match residue mapping");
+      const residue = residues.get(residueLocationKey(location));
+      if (!residue || loci.has(residue.index)) throw new Error("PDB does not match residue mapping");
+      const expected = expectedAtoms(residue);
+      if (end - start !== expected.size) {
+        throw new Error("PDB does not match residue atom count");
       }
       const seen = new Set<string>();
       for (let atom = start; atom < end; atom++) {
         location.element = unit.elements[atom];
         const name = StructureProperties.atom.auth_atom_id(location);
-        if (seen.has(name) || backboneAtoms.get(name) !== StructureProperties.atom.type_symbol(location) ||
+        if (seen.has(name) || expected.get(name) !== StructureProperties.atom.type_symbol(location) ||
             StructureProperties.atom.auth_comp_id(location) !== residue.component_id) {
-          throw new Error("Unexpected backbone atom");
+          throw new Error("Unexpected residue atom");
         }
         seen.add(name);
         checkAtom?.(residue, name, location);
@@ -66,7 +69,7 @@ export function mapBackboneStructure<R extends BackboneResidueIdentity>(
       loci.set(residue.index, StructureElement.Loci(structure, [{ unit, indices }]));
     }
   }
-  if (loci.size !== residues.size) throw new Error("Backbone PDB is missing residues");
+  if (loci.size !== residues.size) throw new Error("PDB is missing residues");
   return { residues, loci };
 }
 
@@ -129,7 +132,7 @@ export async function createPreviewViewer(
   signal: AbortSignal,
 ) {
   const { plugin, canvas, disconnect } = await initializePreviewContext(host, element, onContextLoss, signal);
-  let active: (ReturnType<typeof mapBackboneStructure<PreviewResidueView>> & { preview: PreviewView; structure: Structure }) | undefined;
+  let active: (ReturnType<typeof mapResidueStructure<PreviewResidueView>> & { preview: PreviewView; structure: Structure }) | undefined;
   let marked: StructureElement.Loci | undefined;
   let queue: Promise<void> = Promise.resolve();
   let disposed = false;
@@ -140,7 +143,7 @@ export async function createPreviewViewer(
     const atoms = Bond.isLoci(loci) && loci.bonds.length ? Bond.toFirstStructureElementLoci(loci) : loci;
     const location = StructureElement.Loci.is(atoms) && atoms.structure === active.structure
       ? StructureElement.Loci.getFirstLocation(atoms) : undefined;
-    onPick(active.preview, location ? active.residues.get(backboneLocationKey(location))?.index ?? null : null);
+    onPick(active.preview, location ? active.residues.get(residueLocationKey(location))?.index ?? null : null);
   });
   return {
     load(preview: PreviewView, loadSignal: AbortSignal) {
@@ -158,7 +161,7 @@ export async function createPreviewViewer(
         const root = await builder.createStructure(model, { name: "model", params: {} });
         const structure = root.obj?.data;
         if (!structure || trajectory.obj?.data.frameCount !== 1) throw new Error("Invalid preview model");
-        const mapping = mapBackboneStructure(structure, preview);
+        const mapping = mapResidueStructure(structure, preview);
         const representation = await builder.representation.addRepresentation(root, {
           type: "ball-and-stick",
           typeParams: { sizeFactor: 0.3, multipleBonds: "off" },
