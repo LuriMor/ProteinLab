@@ -136,10 +136,11 @@ def run_solver(
 def _installed_solvers() -> SolverRegistry:
     from proteinlab.engine.energy_data import ScoreDataUnavailable
     from proteinlab.engine.ga_solver import installed_ga
+    from proteinlab.engine.remc_solver import installed_remc
     from proteinlab.engine.sa_solver import installed_sa
 
     try:
-        solvers = (installed_sa(), installed_ga())
+        solvers = (installed_sa(), installed_ga(), installed_remc())
     except ScoreDataUnavailable:
         return SolverRegistry()
     return SolverRegistry(solvers)
