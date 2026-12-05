@@ -1,6 +1,6 @@
 # ProteinLab
 
-Independent continuous 3D protein-folding project. Phases 0–10 provide the composer, a sourced six-term molecular score, independently implemented simulated annealing, genetic and replica exchange algorithms and a full-page Mol* workspace for saved backbone and heavy-atom results. Real runs persist settings, progress, structures and metrics.
+Independent continuous 3D protein-folding project. Phases 0–11 provide the composer, a sourced six-term molecular score, independently implemented simulated annealing, genetic and replica exchange algorithms and a full-page Mol* workspace for saved backbone and heavy-atom results. Real runs persist settings, progress, structures and metrics.
 
 ## Local setup
 
@@ -132,3 +132,16 @@ Phase 9 saves six hybrid stages with separate coarse and atomic score domains. M
 Automatic AI comparison uses exact AFDB retrieval then official ESMFoldv1 inference, with cached originals and actual model labels. Build the pinned official metric executable with `.venv/bin/python scripts/install_usalign.py` (requires existing g++); its receipt/license stay under ignored `.local/tools`. Reproduce real custom/reference integration using `.venv/bin/python scripts/verify_ai_comparison.py --output .local/my-ai-check`. See [Phase10 records](codex/logs/phase-10/integration.md). The latest [frontend refinement](codex/designs/FRONTEND-REFINEMENT.md) is implemented and browser-verified: static viewport, docked project library, heavy-atom composer, one shared results viewport with either/both models, source-aware picking and internal immutable histories. [Verification](codex/logs/phase-10/frontend-refinement.md).
 
 Composer previews use actual source-reconstructed heavy atoms by default, with implicit hydrogens and no optimization claim. API `POST /v1/previews` retains a backward-compatible backbone default and accepts `representation: "heavy_atom"`. SA/GA/REMC stored backbone outputs remain exactly as generated; hybrid saves distinct reconstructed/refined heavy stages. No renderer invents missing atoms.
+
+## Reports and final verification
+
+The existing Download menu includes PDF for the selected saved stage. `GET /api/v1/runs/{run_id}/report?stage=refined` downloads the same actual report (omit stage for the optimized backbone). It verifies original structures and uses cached AI data only; no fold/inference runs on export. Reports include inputs/seed/versions, separate score domains, measured plots and coordinate figures, geometry, available confidence/agreement and limitations. Runtime ReportLab and dev PDFium are locked. [Report and full acceptance evidence](codex/logs/phase-11/acceptance.md).
+
+```bash
+PROTEINLAB_TEST_USALIGN=.local/tools/USalign .venv/bin/pytest -q -Werror
+.venv/bin/python scripts/generate_contract.py --check
+.venv/bin/alembic check
+.venv/bin/python scripts/dev.py status
+```
+
+For read-only PDF browser verification, use the fixture environment variables documented in [the browser record](codex/logs/phase-11/frontend.md), selecting existing completed runs with cached references. All generated verification output belongs under ignored `.local/evidence/`. Phase12/AlphaFold1 remains deferred; no training/weights are needed to run the completed app.
