@@ -147,9 +147,11 @@ def run_solver(
 def _installed_solvers() -> SolverRegistry:
     from proteinlab.engine.casp.solver import (
         CASP_ANCHORED_VERSION,
+        CASP_COMPACT_VERSION,
         CASP_IDS,
         CASP_PARALLEL_VERSION,
         CASP_VERSION,
+        CLASSICAL_ID,
         HYBRID_ID,
         installed_casp,
     )
@@ -177,7 +179,10 @@ def _installed_solvers() -> SolverRegistry:
         for algorithm_id in CASP_IDS
         for version in (CASP_VERSION, CASP_PARALLEL_VERSION)
     )
-    solvers += (installed_casp(HYBRID_ID, version=CASP_ANCHORED_VERSION),)
+    solvers += (
+        installed_casp(HYBRID_ID, version=CASP_ANCHORED_VERSION),
+        installed_casp(CLASSICAL_ID, version=CASP_COMPACT_VERSION),
+    )
     try:
         solvers += (installed_hybrid(),)
     except ScoreDataUnavailable:

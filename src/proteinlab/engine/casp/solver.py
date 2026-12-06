@@ -16,6 +16,7 @@ from proteinlab.engine.atomic import (
 from proteinlab.engine.atomic_packing import PACKING_VERSION
 from proteinlab.engine.backbone_result import backbone_artifacts, backbone_science
 from proteinlab.engine.casp.anchor_fit import ANCHOR_FIT_VERSION
+from proteinlab.engine.casp.compact import COMPACT_PIVOT_POLICY
 from proteinlab.engine.casp.guidance import (
     ANCHOR_GUIDE_POLICY,
     GUIDE_POLICY,
@@ -53,6 +54,7 @@ CASP_IDS = (CLASSICAL_ID, HYBRID_ID)
 CASP_VERSION = "casp-backbone-v1"
 CASP_PARALLEL_VERSION = "casp-backbone-v2"
 CASP_ANCHORED_VERSION = "casp-backbone-v3"
+CASP_COMPACT_VERSION = "casp-backbone-v4"
 CASP_SUMMARY_SCHEMA = "casp-summary-v1"
 CASP_REFINED_SCHEMAS = ("casp-refined-heavy-pdb-v1", "casp-refined-heavy-mmcif-v1")
 
@@ -119,6 +121,7 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
             "prefix-cpu" if snapshot.implementation_version != CASP_VERSION else "sequential"
         ),
         anchor_seed=anchor_seed,
+        compact_pivots=snapshot.implementation_version == CASP_COMPACT_VERSION,
     )
     anchor_fit = outcome.provenance.get("anchor_fit")
     if guide is not None and anchor_fit is not None:
@@ -244,9 +247,14 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
 def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "InstalledSolver":
     from proteinlab.engine.registry import InstalledSolver
 
-    if version not in (CASP_VERSION, CASP_PARALLEL_VERSION, CASP_ANCHORED_VERSION) or (
-        version == CASP_ANCHORED_VERSION and algorithm_id != HYBRID_ID
-    ):
+    policies = {
+        CASP_VERSION: "casp-population-local-v1",
+        CASP_PARALLEL_VERSION: "casp-population-local-v1",
+        CASP_ANCHORED_VERSION: "casp-hybrid-optional-anchors-v1",
+        CASP_COMPACT_VERSION: COMPACT_PIVOT_POLICY,
+    }
+    version_algorithms = {CASP_ANCHORED_VERSION: HYBRID_ID, CASP_COMPACT_VERSION: CLASSICAL_ID}
+    if version not in policies or version_algorithms.get(version, algorithm_id) != algorithm_id:
         raise ValueError("Unknown ProteinLab-CASP implementation version")
     base = backbone_science()
     science = base.model_copy(
@@ -267,6 +275,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
                     if version == CASP_ANCHORED_VERSION
                     else {}
                 ),
+                **({"local_move": COMPACT_PIVOT_POLICY} if version == CASP_COMPACT_VERSION else {}),
             },
         },
     )
@@ -278,11 +287,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             if version == CASP_ANCHORED_VERSION
             else "casp-assembly-controls-v1"
         ),
-        default_policy_version=(
-            "casp-hybrid-optional-anchors-v1"
-            if version == CASP_ANCHORED_VERSION
-            else "casp-population-local-v1"
-        ),
+        default_policy_version=policies[version],
         science=science,
         parameter_model=CaspAnchoredConfig if version == CASP_ANCHORED_VERSION else CaspConfig,
         representations=(Representation.BACKBONE,),

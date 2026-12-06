@@ -17,6 +17,7 @@ from proteinlab.engine.casp.anchor_fit import (
     SeededAnchors,
     fit_coordinate_anchors,
 )
+from proteinlab.engine.casp.compact import COMPACT_PIVOT_POLICY, TRIALS_PER_PIVOT, CompactPivots
 from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.energy import TERMS, BatchEnergy, DistanceRestraint
 from proteinlab.engine.casp.inputs import PreparedInput, prepare
@@ -342,6 +343,7 @@ def fold(
     context: ExecutionContext | None = None,
     coordinate_method: CoordinateMethod = "sequential",
     anchor_seed: SeededAnchors | None = None,
+    compact_pivots: bool = False,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -398,6 +400,7 @@ def fold(
     else:
         raise ValueError("Unknown CASP backbone coordinate method")
     generator = _Proposals(sequence, prepared, backbone)
+    pivots = CompactPivots(sequence, generator.priors) if compact_pivots else None
     preparation_ms = elapsed()
     anchor_fit = None
     anchor_provenance = None
@@ -449,15 +452,20 @@ def fold(
     )
     coarse_limit = search_budget - refinement_cap
 
-    def evaluate(proposal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def evaluate(proposal: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
         xyz, centers = backbone.coordinates(proposal)
         scores = scorer.evaluate(xyz, centers, proposal, restraints)
+        if pivots is not None:
+            axes = xyz[:, :, :3]
+            if coordinate_xp is not np:
+                axes = coordinate_xp.asnumpy(axes)
+            return scores, axes[:, :, 1], axes
         alpha_carbons = xyz[:, :, 1]
         if coordinate_xp is not np:
             alpha_carbons = coordinate_xp.asnumpy(alpha_carbons)
-        return scores, alpha_carbons
+        return scores, alpha_carbons, None
 
-    components, ca = evaluate(angles)
+    components, ca, pivot_xyz = evaluate(angles)
     total = components.sum(axis=1)
     valid = np.isfinite(total)
     if not np.any(valid):
@@ -472,6 +480,8 @@ def fold(
     total[i_invalid] = total[first]
     angles[i_invalid] = angles[first]
     origins[i_invalid] = first
+    if pivot_xyz is not None:
+        pivot_xyz[i_invalid] = pivot_xyz[first]
     initialization_evaluations = evaluations = count
     sweeps = proposals = accepted = 0
     temperature = max(1.0, float(np.median(np.abs(total[valid] - np.min(total[valid])))))
@@ -529,9 +539,12 @@ def fold(
                 arm = int(rng.integers(len(MOVE_NAMES)))
             choices.append(arm)
             peer = archive.records[int(rng.integers(len(archive.records)))]
-            proposed.append(generator.propose(angles[i], arm, rng, peer))
+            if arm == 0 and pivots is not None:
+                proposed.append(pivots.propose(angles[i], pivot_xyz[i], rng))
+            else:
+                proposed.append(generator.propose(angles[i], arm, rng, peer))
         new_angles = np.stack(proposed)
-        scores, new_ca = evaluate(new_angles)
+        scores, new_ca, new_pivot_xyz = evaluate(new_angles)
         new_total = scores.sum(axis=1)
         evaluations += width
         proposals += width
@@ -552,6 +565,8 @@ def fold(
                     stagnant[i] = 0
                 angles[i] = new_angles[i]
                 total[i] = new_total[i]
+                if pivot_xyz is not None:
+                    pivot_xyz[i] = new_pivot_xyz[i]
         if width == count and sweeps % 4 == 0:
             parity = (sweeps // 4 - 1) % 2
             for i in range(parity, count - 1, 2):
@@ -564,6 +579,8 @@ def fold(
                     total[[i, j]] = total[[j, i]]
                     origins[[i, j]] = origins[[j, i]]
                     stagnant[[i, j]] = stagnant[[j, i]]
+                    if pivot_xyz is not None:
+                        pivot_xyz[[i, j]] = pivot_xyz[[j, i]]
         if proposals >= next_trace:
             record(float(temperatures[0]))
             next_trace = proposals + trace_stride
@@ -658,6 +675,11 @@ def fold(
             archive.anchor_best[0] if archive.anchor_best is not None else None
         )
         provenance["anchor_fit"] = anchor_provenance
+    if pivots is not None:
+        provenance["local_move"] = {
+            "method": COMPACT_PIVOT_POLICY,
+            "analytical_trials": TRIALS_PER_PIVOT * int(attempts[0]),
+        }
     return CaspOutcome(
         selected,
         candidates,

@@ -16,6 +16,7 @@ from time import monotonic, time
 import numpy as np
 from Bio.Align import PairwiseAligner, substitution_matrices
 
+from proteinlab.engine.casp.alignment_cache import MAX_ALIGNMENT_BYTES, retained_alignment
 from proteinlab.engine.contracts import ExecutionContext, normalize_sequence
 from proteinlab.engine.fragment_library import FragmentLibrary, load_fragment_library
 from proteinlab.engine.scientific_storage import (
@@ -207,9 +208,14 @@ def _alignment(path: Path, sequence: str) -> tuple[np.ndarray, dict]:
     sequence, counting only mutually nongap columns. This is a declared MSA
     redundancy convention, not a calibrated contact predictor.
     """
-    if path.stat().st_size > 16 * 1024 * 1024:
+    with path.open("rb") as stream:
+        return _alignment_payload(stream.read(MAX_ALIGNMENT_BYTES + 1), sequence)
+
+
+def _alignment_payload(payload: bytes, sequence: str) -> tuple[np.ndarray, dict]:
+    """Build a profile from one immutable, bounded A3M byte snapshot."""
+    if len(payload) > MAX_ALIGNMENT_BYTES:
         raise ValueError("A3M exceeds the 16 MiB input bound")
-    payload = path.read_bytes()
     records: list[str] = []
     current: list[str] | None = None
     for line in payload.decode("ascii").splitlines():
@@ -430,13 +436,35 @@ def prepare(
         "network_requests": 0,
     }
     profile = None
-    cached_alignment = SCIENTIFIC_MOUNT / f".local/casp-input-cache/{key}.a3m"
-    if alignment_path is None and use_local_cache and cached_alignment.is_file():
-        alignment_path = cached_alignment
     if alignment_path is not None:
         profile, provenance["alignment"] = _alignment(Path(alignment_path), sequence)
+        provenance["alignment"]["status"] = "explicit-user-alignment"
     elif use_local_cache:
-        profile, provenance["alignment"] = _local_alignment(sequence, context)
+        payload, intake = retained_alignment(sequence, context)
+        if payload is not None:
+            profile, weighted = _alignment_payload(payload, sequence)
+            provenance["alignment"] = {
+                **weighted,
+                **intake,
+                "weighting_method": weighted["method"],
+                "database_date": intake["database"]["snapshot_date"],
+            }
+        else:
+            loose = SCIENTIFIC_MOUNT / f".local/casp-input-cache/{key}.a3m"
+            if loose.is_file():
+                require_scientific_storage(loose)
+                profile, provenance["alignment"] = _alignment(loose, sequence)
+                provenance["alignment"].update(
+                    {
+                        "status": "cached-unverified-alignment",
+                        "source_validation": "exact query and format only; no source receipt",
+                        "database_date": "unknown; not certified historical",
+                        "quality_limit": "unverified provenance/date; depth is not contact accuracy",
+                    }
+                )
+            else:
+                profile, provenance["alignment"] = _local_alignment(sequence, context)
+            provenance["alignment"]["retained_intake"] = intake
     else:
         provenance["alignment"] = {"status": "unavailable", "method": "query-only BLOSUM62"}
     secondary = None

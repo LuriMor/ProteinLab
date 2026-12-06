@@ -17,6 +17,7 @@ from proteinlab.backend.artifacts import ArtifactStore
 from proteinlab.backend.config import Settings
 from proteinlab.backend.database import make_engine
 from proteinlab.backend.worker import Worker
+from proteinlab.engine.casp.compact import COMPACT_PIVOT_POLICY, CompactPivots, radius_squared_delta
 from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.guidance import target_distances
 from proteinlab.engine.casp.inputs import PreparedInput
@@ -24,9 +25,11 @@ from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.casp.search import CaspConfig, fold
 from proteinlab.engine.casp.solver import (
     CASP_ANCHORED_VERSION,
+    CASP_COMPACT_VERSION,
     CASP_IDS,
     CASP_PARALLEL_VERSION,
     CASP_VERSION,
+    CLASSICAL_ID,
     HYBRID_ID,
     installed_casp,
 )
@@ -121,6 +124,31 @@ def test_seeded_search_budget_progress_archive_and_chemistry():
     np.testing.assert_array_equal(result.selected.coordinates, repeat.selected.coordinates)
 
 
+def test_compact_pivot_matches_full_coordinate_rebuild_and_holds_proline_phi():
+    rng = np.random.default_rng(8039)
+    builder = ParallelBackbone(SEQUENCE)
+    angles = rng.uniform(-np.pi, np.pi, (len(SEQUENCE), 2))
+    xyz = builder.coordinates(angles[None])[0][0]
+    sites = rng.integers(1, len(SEQUENCE) - 1, 120)
+    axes = rng.integers(2, size=len(sites))
+    rotation = rng.uniform(-np.pi, np.pi, len(sites))
+    trials = np.broadcast_to(angles, (len(sites), *angles.shape)).copy()
+    trials[np.arange(len(trials)), sites, axes] += rotation
+    ca = builder.coordinates(trials)[0][:, :, 1]
+    baseline = xyz[:, 1]
+    radius = np.square(ca - ca.mean(axis=1, keepdims=True)).sum(axis=2).mean(axis=1)
+    radius_start = np.square(baseline - baseline.mean(axis=0)).sum(axis=1).mean()
+    np.testing.assert_allclose(
+        radius_squared_delta(xyz, sites, axes, rotation), radius - radius_start, atol=1e-10, rtol=0
+    )
+    compact = CompactPivots(SEQUENCE, [(np.ones((3, 3)), np.linspace(-1, 1, 3))] * len(SEQUENCE))
+    proposed = compact.propose(angles, xyz, rng)
+    np.testing.assert_array_equal(proposed[[c == "P" for c in SEQUENCE], 0],
+                                  angles[[c == "P" for c in SEQUENCE], 0])
+    np.testing.assert_array_equal(proposed[[0, -1]], angles[[0, -1]])
+    assert np.count_nonzero(proposed != angles) == 1
+
+
 def test_target_guidance_requires_exact_sequence_and_pair_eligibility():
     sequence = "AAAAAAAA"
     reference = ReferenceStructure(
@@ -172,6 +200,10 @@ def test_migration_manifest_matches_installed_solver():
     assert pin["version"] == hybrid.implementation_version
     assert pin["specification"] == hybrid.manifest()
     assert hybrid.parameter_model().fit_target_coordinates is False
+    classical = installed_casp(CLASSICAL_ID, version=CASP_COMPACT_VERSION)
+    pin = json.loads((ROOT / "migrations/data/casp-classical-0016.json").read_text())
+    assert pin["version"] == classical.implementation_version
+    assert pin["specification"] == classical.manifest()
 
 
 def test_casp_sequence_limit_is_independent_of_reference_and_legacy_limits(app):
@@ -249,12 +281,16 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         run = client.get(path).json()["data"]
         assert run["status"] == "completed", run
         expected_version = (
-            CASP_ANCHORED_VERSION if algorithm == HYBRID_ID else CASP_PARALLEL_VERSION
+            CASP_ANCHORED_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
         )
         assert run["snapshot"]["implementation_version"] == expected_version
         assert run["evaluations"] <= 128
         if algorithm == "casp-hybrid":
             assert run["result"]["metrics"]["guidance"]["value"]["mode"] == "classical_fallback"
+        summary = next(item for item in run["result"]["artifacts"] if item["format"] == "json")
+        details = client.get(path + "/artifacts/" + summary["id"]).json()
+        if algorithm == CLASSICAL_ID:
+            assert details["provenance"]["local_move"]["method"] == COMPACT_PIVOT_POLICY
         analysis = client.get(path + "/analysis").json()["data"]
         assert analysis["validation"]["valid"]
         assert (

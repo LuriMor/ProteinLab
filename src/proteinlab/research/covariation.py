@@ -53,17 +53,30 @@ def identity_weights(
         codes.ndim != 2
         or not len(codes)
         or not codes.shape[1]
+        or not np.issubdtype(codes.dtype, np.integer)
+        or codes.min() < 0
+        or codes.max() > GAP
         or not 0 < identity <= 1
         or not 0 < minimum_overlap <= 1
     ):
         raise ValueError("Expected a nonempty coded matrix and fractional thresholds")
-    present = codes != GAP
+    # A column contributes to overlap if both residues are present. It
+    # contributes to identity if none of their five code bits differ.
+    planes = np.stack([codes != GAP, *((codes >> bit) & 1 for bit in range(GAP.bit_length()))])
+    packed = np.packbits(planes, axis=-1)
+    word_padding = -packed.shape[-1] % np.dtype(np.uint64).itemsize
+    if word_padding:
+        packed = np.pad(packed, ((0, 0), (0, 0), (0, word_padding)))
+    present, *code_bits = packed.view(np.uint64)
     counts = np.empty(len(codes), dtype=float)
     for start in range(0, len(codes), 32):
         stop = min(start + 32, len(codes))
         overlap = present[start:stop, None] & present[None, :]
-        shared = np.count_nonzero(overlap, axis=2)
-        same = np.count_nonzero(overlap & (codes[start:stop, None] == codes[None, :]), axis=2)
+        shared = np.bitwise_count(overlap).sum(axis=2)
+        different = np.zeros_like(overlap)
+        for plane in code_bits:
+            different |= plane[start:stop, None] ^ plane[None, :]
+        same = np.bitwise_count(overlap & ~different).sum(axis=2)
         neighbors = (shared >= minimum_overlap * codes.shape[1]) & (same >= identity * shared)
         neighbors[np.arange(stop - start), np.arange(start, stop)] = True
         counts[start:stop] = np.count_nonzero(neighbors, axis=1)

@@ -1,5 +1,38 @@
 # ProteinLab-CASP accuracy experiments
 
+## Compacting local moves in Classical v4
+
+An audit of the twelve fresh Classical v2 runs found zero selected Cα contacts within 8 Å between residues at least 24 positions apart. Those pairs accounted for 92.4–99.2% of the excess squared radius of gyration. Four selected models were byte-identical to the ideal helical initializer, including one for the β-rich T0872-D1. Only two of 288 retained models recovered any native contact in that separation class. Both search coverage and score preference therefore warrant testing. [Sealed diagnostic](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-overextension-audit-v1/REPORT.md)
+
+Classical v4 draws 16 candidate internal φ or ψ angles from the existing residue-specific Ramachandran distribution conditioned on the other torsion. It nominates one candidate using the exact change in squared Cα radius. A single rotated suffix preserves both within-partition variances, so the change follows from two partition centroids and one bond rotation. The accepted population retains its existing N/Cα/C coordinates, with replacements on acceptance and swaps on replica exchange. Each nominated candidate still receives the full hard steric check and molecular evaluation. The saved summary counts the analytical trials independently of the scoring budget.
+
+For a chain of length N and K candidate pivots, a prefix sum gives all partition centroids in O(N + K) work and O(N + K) temporary space per local move. The live coordinate cache uses O(BN) storage for B live temperature slots. The existing coarse score still takes O(N²) worst-case work. Lower radius is a proposal preference. It does not enter the final molecular objective. Other sources report the importance of generating chemically plausible tertiary configurations as well as local structure. [QUARK assembly and force field](https://pmc.ncbi.nlm.nih.gov/articles/PMC3370074/) · [Supersecondary motif assembly](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1004419)
+
+| Target | Selected GDT-TS, v2 → compact pivots | Best retained GDT-TS | Selected Cα Rg (Å) |
+| --- | ---: | ---: | ---: |
+| T1152-D1 development | 29.35 → 30.44 | 36.05 → 37.86 | 19.27 → 17.55 |
+| T1006-D1 hold-out | 27.05 → 28.14 | 28.57 → 30.84 | 30.31 → 26.60 |
+| T0815-D1 hold-out | 16.59 → 17.22 | 17.93 → 20.52 | 41.42 → 36.51 |
+| Equal-target mean of hold-outs | **21.82 → 22.68** | **23.25 → 25.68** | 35.87 → 31.56 |
+
+Each arm used three matched seeds, 512 CUDA scoring evaluations, eight slots, the same frozen experimental donor windows and no target assistance. On the development target, choosing the first conditioned draw instead of minimizing the analytic radius yielded 29.35 selected and 34.42 best retained GDT-TS. The exact radius calculation agreed with 500 Cartesian rebuilds within 5.97 × 10⁻¹³ Å². Compact pivots increased mean hard-invalid evaluations on the hold-outs from 57.5 to 81.2 per run. The measured gains are small and the independent accuracy remains below 40. The four-target v2 audit remains a separate baseline.
+
+All nine integrated CUDA replays reproduced the selected and every retained PDB byte for byte. CPU smoke runs completed with valid backbones on the three targets. Migration 0016 enables v4 for Classical and retains existing catalogue identities. Its isolated rollback and re-upgrade preserved a saved v4 run. The managed v4 CUDA smoke used the same verified 60-row NR2013 profile on an ordinary sequence-only T1006 submission and completed 96 molecular evaluations and 592 analytical trials with a valid backbone.
+
+## Modern evolutionary contacts on one development target
+
+A single filtered UniRef search for public T1152-D1 through ColabFold/MMseqs2 returned a 456 KiB archive. Only its exact-query A3M was used. The service did not name the database snapshot. The reference was opened after ranking, and the entire experiment is labeled modern retrospective. At 70% observed columns, exact deduplication left 11,260 rows. With the current gap-aware weighting their effective depth was 10,401.38. At Cα distance below 8 Å and separation of at least 12 positions, mean-field direct coupling found 2/23 true contacts from the first 256 eligible rows and 12/23 from the full alignment. [Official ColabFold client](https://github.com/sokrypton/ColabFold/blob/main/colabfold/colabfold.py)
+
+| T1152-D1, three 512-call runs | Selected GDT-TS | Best retained GDT-TS | Selected Cα Rg (Å) |
+| --- | ---: | ---: | ---: |
+| No evolutionary restraints | 29.35 | 36.05 | 19.27 |
+| First 256 rows, top 23 contacts | 30.80 | 37.50 | 14.92 |
+| Full alignment, top 23 contacts | 34.78 | 36.96 | 12.18 |
+
+The arms used identical fragment inputs and the stock v2 proposal mechanism. The contact arms used a one-sided Huber penalty beyond 8 Å at an exploratory 2 Å distance scale. Each selected full-alignment fold realized at most one ranked contact at the 8 Å threshold. The archive maxima and low realized contact counts support further testing of restraint realization and selection. Automatic production guidance remains limited to the established Hybrid policies. [Experimental basis for direct coupling](https://www.pnas.org/doi/10.1073/pnas.1111471108)
+
+Computing sequence redundancy for the structural coupling audit now packs the five bits of each amino-acid index and its presence mask into 64-bit words. It counts exact pair identity and shared columns using population counts. For M alignment rows and N columns, pair work is O(M²⌈N/64⌉) word operations, with blocks of 32 query rows. The asymptotic cost in M is unchanged. Across 11,260 rows and 46 columns, median time over three runs went from 29.00 to 5.31 seconds and peak traced allocations from 40.85 to 18.41 MiB. Every weight matched bit for bit. These are reweighting measurements, prior to matrix inversion and folding.
+
 ## Optional anchor fitting in Hybrid v3
 
 Hybrid v3 adds **Fit exact AI backbone anchors**, off by default. When enabled, the engine can initialize its own torsion backbone from a matched reference, then fit only the admitted Cα anchors. The existing confidence filter and, where available, mutually consistent PAE masks bound the anchor region. The fit consumes at most 128 evaluations and one quarter of the run budget, with a five-second local wall allowance. The original geometry, hard steric checks, fragment search, and packing remain in the pipeline. The engine records both the source and the actual number of anchor evaluations. The independent comparison remains available and identifies the source used to guide a run.
@@ -54,6 +87,16 @@ An incremental Cα restraint cache agreed bit for bit over 2,304 single-candidat
 
 | Evidence root under `/mnt/proteinlab-ssd/.local/evidence/` | Receipt |
 | --- | --- |
+| `proteinlab-casp-overextension-audit-v1` | `summary.json`, SHA-256 `7cf494d79450c917df970a290e502b210b847d192e4c62199116132ce25d7a66` |
+| `proteinlab-casp-conditioned-compaction-v1` | `accuracy.json`, SHA-256 `28ca4ec26035b5208599926dde3adb3339f6331de544ed56d06c3707fa0d78dd` |
+| `proteinlab-casp-conditioned-compaction-transfer-v1/T1006-D1` | `accuracy.json`, SHA-256 `4847867e8c86d182af9c4e7c3b2357ffb5bd9275398fe351ef9b489d365da570` |
+| `proteinlab-casp-conditioned-compaction-transfer-v1/T0815-D1` | `accuracy.json`, SHA-256 `908b6c77a1f137d06631d3062f2e9ec067ff360ab8166925b06a05425ad99b8b` |
+| `proteinlab-casp-compact-release-v1` | `replay.json`, SHA-256 `5fdbb0b73b7d4aa5893903fd0517cb4481bd7734d0dd1998adb89ae3c6fe808f` |
+| `proteinlab-casp-compact-release-v1` | `migration-check.json`, SHA-256 `758982938b7cea66bd9fcff50d0ff682d552079366ba8ec45b0b25c6a3a2515a` |
+| `proteinlab-casp-compact-release-v1` | `live-classical-v4.json`, SHA-256 `d64b425f2ec76a89c25c17f8e9fead327a542b1a6a3bab3861b524f4196d6f5b` |
+| `proteinlab-casp-uniref-t1152-v1` | `precision.json`, SHA-256 `9094ad55598b6fa165ced5393e54dac327cc0c283ff31612beb51422e67e26ac` |
+| `proteinlab-casp-uniref-restraint-fold-v1-receipts` | `accuracy.json`, SHA-256 `7226f32e00f022f2d4b0346dda445770e81f82eed49f80eb271b5eca9c605d27` |
+| `proteinlab-casp-packed-weights-v1` | `benchmark.json`, SHA-256 `e70d1ce9e03c93d7e01e2e1f58ad867c258f230f86bd43332c3cb378442ee20e` |
 | `proteinlab-casp-hybrid-anchor-ablation-v1` | `accuracy.json`, SHA-256 `510897ea47ebf3c89ea1e3a427a58e7123abc389dccd9b44d4819f1f1987f916` |
 | `proteinlab-casp-hybrid-anchor-ablation-v1` | `live-smoke.json`, SHA-256 `2ab4d716973a4687e5f34ee5ffcd224c8256de607c60227660074935e027d266` |
 | `proteinlab-casp-masked-homolog-numPy-v1` | `accuracy.json`, SHA-256 `bd4e399538109770578b9f807b4dd7e40fce570edf5862624abf1bc88609a415` |

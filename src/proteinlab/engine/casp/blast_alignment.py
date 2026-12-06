@@ -227,9 +227,11 @@ def project_blast_text(
         rows.append((hit.identifier, projected))
         chosen.append(hit)
     provenance = {
-        "method": "BLASTP2.2.26 final-iteration exact-query HSP projection",
+        "method": "BLASTP2.2.26 exact-query HSP projection",
         "report_sha256": sha256(report.encode()).hexdigest(),
-        "final_iteration": final,
+        "final_iteration": final,  # compatibility alias for selected iteration
+        "selected_iteration": final,
+        "reported_final_iteration": max(rounds, default=1),
         "iteration_policy": "last reported" if iteration is None else "explicit",
         "total_hsps": len(hits),
         "final_iteration_hsps": len(final_hits),
