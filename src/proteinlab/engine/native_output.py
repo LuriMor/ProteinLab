@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from io import StringIO
+from time import monotonic
 
 import numpy as np
 from Bio.PDB import PDBParser
@@ -76,6 +77,7 @@ def read_native_backbone(content: bytes, sequence: str) -> NDArray[np.float64]:
 
 
 def native_result(snapshot: RunSnapshot, prediction: NativePrediction) -> SolverResult:
+    started = monotonic()
     sequence = snapshot.sequence
     coordinates = read_native_backbone(prediction.pdb, sequence)
     sites = tuple(
@@ -97,6 +99,12 @@ def native_result(snapshot: RunSnapshot, prediction: NativePrediction) -> Solver
         objective=prediction.objective,
         metrics={
             **prediction.metrics,
+            "result_preparation_elapsed": Metric(
+                method="native_structure_export",
+                method_version=snapshot.implementation_version,
+                units="ms",
+                value=round((monotonic() - started) * 1000),
+            ),
             NATIVE_EVALUATIONS: Metric(
                 method=NATIVE_EVALUATIONS,
                 method_version=snapshot.implementation_version,

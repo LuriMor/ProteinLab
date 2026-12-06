@@ -286,32 +286,52 @@ def _require_outputs(work: Path, names: tuple[str, ...]) -> None:
             raise RuntimeError(f"Original QUARK stage did not produce {name}")
 
 
+def _search_concurrency(tasks: int) -> int:
+    """A deployment ceiling changes scheduling only, never the native ensemble."""
+    value = os.environ.get("PROTEINLAB_QUARK_MAX_CONCURRENT_SEARCHES")
+    if value is None:
+        return tasks
+    if re.fullmatch(r"[1-9][0-9]*", value) is None:
+        raise ValueError("PROTEINLAB_QUARK_MAX_CONCURRENT_SEARCHES must be a positive integer")
+    return min(tasks, int(value))
+
+
 def _run_independent_searches(scripts: list[Path], work: Path, context: ExecutionContext) -> None:
     """Schedule native independent runs in their original isolated scratch dirs.
 
     Only this coordinator thread invokes caller callbacks. A failed/cancelled
     batch kills and reaps every native wrapper's full process group.
     """
+    concurrency = _search_concurrency(len(scripts))
+    if not scripts:
+        return
+    queued = iter(scripts)
     processes: list[tuple[Popen, Path]] = []
     with ExitStack() as files:
         try:
-            for script in scripts:
+            pending: list[tuple[Popen, Path]] = []
+            exhausted = False
+            while pending or not exhausted:
                 context.checkpoint()
-                output = work / f"{script.stem}.log"
-                log = files.enter_context(output.open("wb"))
-                process = Popen(
-                    ["perl", str(script)],
-                    cwd=work,
-                    stdin=DEVNULL,
-                    stdout=log,
-                    stderr=STDOUT,
-                    start_new_session=True,
-                    env={**os.environ, "TMPDIR": str(work)},
-                )
-                processes.append((process, output))
-            pending = list(processes)
-            while pending:
-                context.checkpoint()
+                while len(pending) < concurrency and not exhausted:
+                    script = next(queued, None)
+                    if script is None:
+                        exhausted = True
+                        break
+                    context.checkpoint()
+                    output = work / f"{script.stem}.log"
+                    log = files.enter_context(output.open("wb"))
+                    process = Popen(
+                        ["perl", str(script)],
+                        cwd=work,
+                        stdin=DEVNULL,
+                        stdout=log,
+                        stderr=STDOUT,
+                        start_new_session=True,
+                        env={**os.environ, "TMPDIR": str(work)},
+                    )
+                    processes.append((process, output))
+                    pending.append((process, output))
                 remaining = []
                 for process, output in pending:
                     try:
@@ -363,6 +383,44 @@ def _materialize(source: Path, destination: Path, values: dict[str, str | int | 
     if unresolved:
         raise ValueError(f"Unresolved original QUARK script parameters: {unresolved}")
     destination.write_text(text, encoding="ascii")
+
+
+def _reuse_search_inputs(root: Path, work: Path, context: ExecutionContext) -> dict[str, str]:
+    """Expand immutable inputs once per execution, preserving original bytes.
+
+    The native wrapper copies these into each search's private scratch. Copies,
+    rather than hard links, preserve isolation even if native code writes inputs.
+    No profiles, donor selection or stochastic results are cached across runs.
+    """
+    context.checkpoint()
+    template = (root / "QUARKmod/submitquarkmod").read_text(encoding="ascii")
+    match = re.search(r"@ff2=qw\((.*?)\);", template, re.DOTALL)
+    if match is None:
+        raise ValueError("Original QUARK statistical input list changed")
+    assets = match[1].split()
+    if not assets or any(re.fullmatch(r"[A-Za-z0-9_.-]+", name) is None for name in assets):
+        raise ValueError("Original QUARK statistical input names changed")
+    directory = work.parent / "search-inputs"
+    directory.mkdir()
+    for source, name in (
+        *((work / f"{length}seqfra.topse.bz2", f"{length}seqfra.topse") for length in range(1, 21)),
+        *((root / "abs/mybin" / f"{name}.bz2", name) for name in assets),
+    ):
+        context.checkpoint()
+        with bz2.open(source, "rb") as compressed, (directory / name).open("wb") as expanded:
+            while block := compressed.read(1 << 20):
+                context.checkpoint()
+                expanded.write(block)
+        _require_outputs(directory, (name,))
+    replacements = {
+        "`cp $inputdir/${i}seqfra.topse.bz2 ./${i}seqfra.topse.bz2`;\n"
+        "\t`bunzip2 ${i}seqfra.topse.bz2`;": f"`cp {directory}/${{i}}seqfra.topse ./${{i}}seqfra.topse`;",
+        "`cp $bindir2/$f.bz2 .`;\n\t`bunzip2 $f.bz2`;": f"`cp {directory}/$f .`;",
+    }
+    # Check the exact upstream boundaries before writing any modified driver.
+    if any(template.count(old) != 1 for old in replacements):
+        raise ValueError("Original QUARK input decompression layout changed")
+    return replacements
 
 
 def _validate_secondary(path: Path, sequence: str) -> None:
@@ -455,6 +513,7 @@ def _prepare(
     *,
     benchmark: bool = False,
     excluded_donors: frozenset[str] = frozenset(),
+    validate_fragments: bool = True,
 ) -> dict[str, int]:
     elapsed = _profiles(root, nr, work, context)
     _materialize(
@@ -507,6 +566,10 @@ def _prepare(
     for length in range(1, 21):
         file = work / f"{length}seqfra.topse.bz2"
         _require_outputs(work, (file.name,))
+        if not validate_fragments:
+            # The caller must immediately validate through full shared expansion
+            # before launching native searches. Direct callers retain validation.
+            continue
         # Decode the complete stream now so truncated fragments fail before native search.
         with bz2.open(file, "rb") as stream:
             while stream.read(1 << 20):
@@ -515,9 +578,22 @@ def _prepare(
 
 
 def _search(
-    root: Path, work: Path, parameters: QuarkParameters, seed: int, context: ExecutionContext
+    root: Path,
+    work: Path,
+    parameters: QuarkParameters,
+    seed: int,
+    context: ExecutionContext,
+    *,
+    input_replacements: dict[str, str] | None = None,
 ) -> int:
     started = monotonic()
+    # Fail invalid deployment configuration before any native search preparation.
+    _search_concurrency(parameters.independent_runs)
+    replacements = input_replacements
+    if replacements is None:
+        replacements = (
+            _reuse_search_inputs(root, work, context) if parameters.independent_runs > 1 else {}
+        )
     scripts = []
     for index in range(1, parameters.independent_runs + 1):
         script = work / f"search{index}.pl"
@@ -551,6 +627,10 @@ def _search(
         if "$random=$I+101;" not in text:
             raise ValueError("Original QUARK seed parameter layout changed")
         text = text.replace("$random=$I+101;", f"$random={(seed + index - 1) % (2**31 - 1) + 1};")
+        for original, replacement in replacements.items():
+            if text.count(original) != 1:
+                raise ValueError("Original QUARK input decompression layout changed")
+            text = text.replace(original, replacement)
         script.write_text(text, encoding="ascii")
         scripts.append(script)
     # At most ten native processes (the upstream independent-run range). Each
@@ -613,6 +693,7 @@ def _predict(
     excluded_donors: frozenset[str] = frozenset(),
 ) -> NativePrediction:
     parameters = QuarkParameters.model_validate(snapshot.parameters)
+    _search_concurrency(parameters.independent_runs)
     if excluded_donors and (
         not benchmark
         or any(re.fullmatch(r"[A-Za-z0-9_]{5}", donor) is None for donor in excluded_donors)
@@ -643,8 +724,20 @@ def _predict(
             if not os.access(root / f"abs/mybin/{name}", os.X_OK):
                 raise FileNotFoundError(f"QUARK benchmark requires original {name}")
     elapsed = _prepare(
-        root, library, nr, work, context, benchmark=benchmark, excluded_donors=excluded_donors
+        root,
+        library,
+        nr,
+        work,
+        context,
+        benchmark=benchmark,
+        excluded_donors=excluded_donors,
+        validate_fragments=parameters.independent_runs == 1,
     )
+    replacements = None
+    if parameters.independent_runs > 1:
+        expansion_started = monotonic()
+        replacements = _reuse_search_inputs(root, work, context)
+        elapsed["search_input_expansion_elapsed"] = round((monotonic() - expansion_started) * 1000)
     context.publish(
         RunProgress(
             stage="quark_remc",
@@ -654,7 +747,9 @@ def _predict(
             elapsed_ms=round((monotonic() - started) * 1000),
         )
     )
-    elapsed["fold_elapsed"] = _search(root, work, parameters, snapshot.seed, context)
+    elapsed["fold_elapsed"] = _search(
+        root, work, parameters, snapshot.seed, context, input_replacements=replacements
+    )
     context.publish(
         RunProgress(
             stage="quark_refinement",
@@ -673,6 +768,12 @@ def _predict(
     }
     metrics["independent_runs"] = Metric(
         method="quark_qe", method_version=VERSION, units="count", value=parameters.independent_runs
+    )
+    metrics["concurrent_search_limit"] = Metric(
+        method="quark_qe",
+        method_version=VERSION,
+        units="count",
+        value=_search_concurrency(parameters.independent_runs),
     )
     metrics["refined_models"] = Metric(
         method="quark_qe",

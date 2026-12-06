@@ -1,0 +1,55 @@
+{
+  "specification": {
+    "default_budget": {
+      "max_evaluations": 1,
+      "max_wall_ms": 1800000
+    },
+    "default_policy_version": "rosetta-multicore-v1",
+    "default_representation": "backbone",
+    "max_budget": {
+      "max_evaluations": 1,
+      "max_wall_ms": 3600000
+    },
+    "min_sequence_length": 9,
+    "parameter_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "cycle_multiplier": {
+          "default": 10,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Rosetta cycle multiplier",
+          "type": "integer"
+        },
+        "decoy_count": {
+          "default": 10,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Decoys",
+          "type": "integer"
+        }
+      },
+      "title": "RosettaParameters",
+      "type": "object"
+    },
+    "parameter_schema_version": "rosetta-abrelax-v1",
+    "representations": [
+      "backbone"
+    ],
+    "required_artifacts": [
+      "structure"
+    ],
+    "science": {
+      "chemistry": "rosetta-3.15-fa_standard",
+      "datasets": {
+        "fragment_picker_profile": "rosetta-best-fragments-demo-predA-v1",
+        "psipred": "4.1-git:aba0c2a0caf88174c59959ee3fd0466da235eec9",
+        "rosetta_image": "sha256:588a22e88da87790b44f3ef640072b1562b9605faa5f1b8435a7b4584f206064",
+        "vall": "2011-07-19-git:c0a8ba9630dce4fd5625817dde76f126b38fe9d1"
+      },
+      "geometry": "rosetta-3.15-classicabinitio-fastrelax",
+      "score": "rosetta-3.15-centroid-ref2015"
+    }
+  },
+  "version": "rosetta-3.15-abrelax-v3"
+}

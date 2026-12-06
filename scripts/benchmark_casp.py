@@ -96,7 +96,9 @@ def prepare_request(args) -> dict:
     protocol = json.loads(raw)
     target = target_from(protocol, args.target)
     _module, factory = native_solver(args.engine)
-    solver = factory()
+    if args.rosetta_parallel and args.engine != "rosetta":
+        raise ValueError("--rosetta-parallel requires --engine rosetta")
+    solver = factory(parallel=True) if args.rosetta_parallel else factory()
     sequence = target["sequence"]
     if not solver.min_sequence_length <= len(sequence) <= MAX_ANALYSIS_RESIDUES:
         raise ValueError("Research sequence is outside native minimum/shared analysis cap")
@@ -144,6 +146,7 @@ def prepare_request(args) -> dict:
         "deviation": args.deviation,
         "research_length_override": len(sequence) > 50,
         "thread_environment": THREADS,
+        "native_worker_ceiling": os.environ.get("PROTEINLAB_NATIVE_WORKERS"),
         "source_sha256": sources(),
         "python": sys.version,
         "sample_interval_seconds": args.sample_seconds,
@@ -171,7 +174,7 @@ def usage() -> dict:
 
 def worker(run: Path) -> int:
     from proteinlab.engine.contracts import ExecutionContext, RunSnapshot
-    from proteinlab.engine.native_output import read_native_backbone
+    from proteinlab.engine.native_output import native_result
 
     require_scientific_storage(run)
     request = json.loads((run / "request.json").read_bytes())
@@ -238,16 +241,14 @@ def worker(run: Path) -> int:
                     snapshot, context, work, installation, denied_pdb=denied
                 )
         checkpoint()
-        read_native_backbone(prediction.pdb, snapshot.sequence)
+        packaged = native_result(snapshot, prediction)
         output = run / "prediction.pdb"
         require_scientific_storage(output)
         output.write_bytes(prediction.pdb)
         result.update(
             status="completed",
             prediction_sha256=sha256(prediction.pdb).hexdigest(),
-            metrics={
-                key: value.model_dump(mode="json") for key, value in prediction.metrics.items()
-            },
+            metrics={key: value.model_dump(mode="json") for key, value in packaged.metrics.items()},
             objective=prediction.objective.model_dump(mode="json")
             if prediction.objective
             else None,
@@ -527,6 +528,7 @@ def main() -> int:
     )
     f.add_argument("--deviation", help="Required documentation for nondefault native budgets")
     f.add_argument("--sample-seconds", type=float, default=1.0)
+    f.add_argument("--rosetta-parallel", action="store_true")
     s = commands.add_parser("score")
     s.add_argument("--protocol", required=True, type=Path)
     s.add_argument("--target", required=True)

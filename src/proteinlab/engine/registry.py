@@ -163,7 +163,15 @@ def _installed_solvers() -> SolverRegistry:
     from proteinlab.engine.sa_solver import installed_sa
 
     rosetta = installed_rosetta()
-    solvers = () if rosetta is None else (rosetta, rosetta_solver(legacy=True))
+    solvers = (
+        ()
+        if rosetta is None
+        else (
+            rosetta,
+            rosetta_solver(legacy=True),
+            rosetta_solver(parallel=True),
+        )
+    )
     if (rosetta_cm := installed_rosetta_cm()) is not None:
         solvers += (rosetta_cm,)
     if (quark := installed_quark()) is not None:

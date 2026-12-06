@@ -38,6 +38,7 @@ from proteinlab.engine.casp.solver import CASP_IDS
 from proteinlab.engine.contracts import MAX_SEED, RunSnapshot
 from proteinlab.engine.reference_structure import MAX_REFERENCE_RESIDUES
 from proteinlab.engine.registry import InstalledSolver, SolverRegistry
+from proteinlab.engine.rosetta_native import ROSETTA_PARALLEL_VERSION
 
 ACTIVE = (RunStatus.QUEUED, RunStatus.RUNNING)
 log = logging.getLogger(__name__)
@@ -63,6 +64,10 @@ def submission_sequence_limit(algorithm_id: str, solver_limit: int | None) -> in
     return MAX_REFERENCE_RESIDUES
 
 
+def _is_opt_in_rosetta(algorithm_id: str, version: str | None) -> bool:
+    return algorithm_id == "rosetta" and version == ROSETTA_PARALLEL_VERSION
+
+
 class Runs:
     def __init__(self, engine: Engine, registry: SolverRegistry, artifacts: ArtifactStore) -> None:
         self.sessions = sessionmaker(engine, expire_on_commit=False)
@@ -71,7 +76,8 @@ class Runs:
 
     def installed(self, version: AlgorithmVersion) -> InstalledSolver | None:
         solver = self.registry.lookup(version.algorithm_id, version.version)
-        if version.enabled and solver is not None and solver.manifest() == version.specification:
+        selectable = version.enabled or _is_opt_in_rosetta(version.algorithm_id, version.version)
+        if selectable and solver is not None and solver.manifest() == version.specification:
             return solver
         return None
 
@@ -89,7 +95,12 @@ class Runs:
                     for version in algorithm.versions
                 ]
                 active_spec = next(
-                    (version.specification for version in versions if version.available), {}
+                    (
+                        version.specification
+                        for version in versions
+                        if version.enabled and version.available
+                    ),
+                    {},
                 )
                 catalogue.append(
                     AlgorithmView(
@@ -199,8 +210,10 @@ class Runs:
         if session.scalar(select(Algorithm.id).where(Algorithm.id == request.algorithm_id)) is None:
             raise missing("algorithm")
         query = select(AlgorithmVersion).where(
-            AlgorithmVersion.algorithm_id == request.algorithm_id, AlgorithmVersion.enabled
+            AlgorithmVersion.algorithm_id == request.algorithm_id
         )
+        if not _is_opt_in_rosetta(request.algorithm_id, request.implementation_version):
+            query = query.where(AlgorithmVersion.enabled)
         if request.implementation_version is not None:
             query = query.where(AlgorithmVersion.version == request.implementation_version)
         version = session.scalar(query)
