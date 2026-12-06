@@ -16,3 +16,9 @@ dist/
 /backend/scientific_data
 *.egg-info/
 build/
+# Local development notes and research material
+/AGENTS.md
+/PROJECT_DETAILS.md
+/codex/
+/context/
+/tests/

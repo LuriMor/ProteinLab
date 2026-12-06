@@ -49,7 +49,7 @@ The first four are ProteinLab implementations; the last three use separately ins
 
 ### Energy and scoring
 
-ProteinLab's approximate backbone score combines **steric clashes**, **Miyazawa–Jernigan contacts**, **screened electrostatics**, **torsion preferences**, **backbone hydrogen bonds** and **solvation**. Its hybrid uses a separate heavy-atom packing objective. Rosetta and QUARK use their own native scoring functions; their scores are not directly interchangeable. A lower optimization score does not prove a correct fold. [Scoring details](codex/logs/phase-05/score-integration.md)
+ProteinLab's approximate backbone score combines **steric clashes**, **Miyazawa–Jernigan contacts**, **screened electrostatics**, **torsion preferences**, **backbone hydrogen bonds** and **solvation**. Its hybrid uses a separate heavy-atom packing objective. Rosetta and QUARK use their own native scoring functions; their scores are not directly interchangeable. A lower optimization score does not prove a correct fold.
 
 ### Computational cost
 
@@ -98,7 +98,7 @@ cd frontend && npm ci && cd ..
 .venv/bin/python scripts/dev.py start
 ```
 
-Open **[localhost:5174](http://127.0.0.1:5174)**. Use `.venv/bin/python scripts/dev.py status` or `stop` to manage the local services. The MJ installer fetches and verifies separately licensed scientific data; without it, dependent ProteinLab solvers stay unavailable. [Full setup and checks](PROJECT_DETAILS.md#local-setup)
+Open **[localhost:5174](http://127.0.0.1:5174)**. Use `.venv/bin/python scripts/dev.py status` or `stop` to manage the local services. The MJ installer fetches and verifies separately licensed scientific data; without it, dependent ProteinLab solvers stay unavailable.
 
 ### Native engines and data
 
@@ -116,4 +116,4 @@ Small attributed scientific reference assets are included. Third-party software 
 
 **React + TypeScript** provide the sequence editor and Mol* viewer. The **FastAPI** backend validates inputs and serves projects, runs and saved structures; a local worker runs the selected engine. The frontend fetches the sequence, progress, structures and metrics from the API, and the viewer renders the actual saved coordinates.
 
-**PostgreSQL** stores `entries` (projects and sequences), `algorithms` / `algorithm_versions`, `runs` / `run_results`, `artifacts`, and cached `reference_predictions` / `reference_artifacts`. Alembic manages schema changes. Local credentials and database files stay outside Git. [Architecture and detailed operations](PROJECT_DETAILS.md)
+**PostgreSQL** stores `entries` (projects and sequences), `algorithms` / `algorithm_versions`, `runs` / `run_results`, `artifacts`, and cached `reference_predictions` / `reference_artifacts`. Alembic manages schema changes. Local credentials and database files stay outside Git. Some research scripts require locally maintained benchmark protocols that are not included in the repository.
