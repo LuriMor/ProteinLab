@@ -1,150 +1,119 @@
-# ProteinLab
+<p align="center">
+  <img src="docs/assets/banner.png" alt="ProteinLab — from sequence to structure" width="100%">
+</p>
 
-Independent continuous 3D protein-folding project. Phases 0–11 provide the composer, a sourced six-term molecular score, independently implemented simulated annealing, genetic and replica exchange algorithms and a full-page Mol* workspace for saved backbone and heavy-atom results. Real runs persist settings, progress, structures and metrics.
+<p align="center">
+  <strong>Build a sequence · Explore a fold · Compare structures</strong><br>
+  A hands-on workspace for classical protein folding and structural analysis.
+</p>
 
-## Local setup
+<p align="center">
+  <a href="#the-workflow">Workflow</a> &nbsp;•&nbsp;
+  <a href="#demo">Demo</a> &nbsp;•&nbsp;
+  <a href="#folding-methods">Algorithms</a> &nbsp;•&nbsp;
+  <a href="#benchmark">Benchmark</a> &nbsp;•&nbsp;
+  <a href="#get-started">Get started</a>
+</p>
 
-Requires Python 3.12+, PostgreSQL server binaries (`initdb`, `pg_ctl`), and Linux Node 22.12+. Tested on Python 3.12.3, PostgreSQL 16 and Linux Node 24.13.0. From the repository root:
+## The workflow
+
+ProteinLab brings sequence design, classical folding and 3D analysis into one workspace. Enter an amino-acid sequence, choose an available algorithm and its inputs, and **Fold it**. Reopen saved projects and runs, explore their structures, and compare them with an independent AI reference.
+
+| 🧬 Build | ⚙️ Fold | 🔬 Explore |
+|:---|:---|:---|
+| Type or paste a sequence, or start from an example. | Choose a method and adjust its available settings. | Inspect the saved model, plots and downloads. |
+
+<p align="center"><img src="frontend/public/landing/sequence.webp" alt="ProteinLab sequence builder with algorithm selector and amino-acid palette" width="100%"><br><sub>The sequence composer and molecular preview.</sub></p>
+
+ProteinLab requests an exact-sequence **AlphaFold Database** reference when available, otherwise **ESMFold**. Compare either reference with a classical result in the same viewer. AlphaFold DB models are generally produced by AlphaFold 2; ESMFold is a different model. Agreement with either prediction is not experimental accuracy.
+
+## Demo
+
+**Project walkthrough — coming soon.**
+
+<!-- Upload the demo to GitHub, then replace this comment and the line above with its video URL. -->
+
+## Folding methods
+
+| Method | How it searches | Search-space strategy |
+|:---|:---|:---|
+| **Simulated annealing** | Perturbs backbone angles and gradually cools the search. | Retains a single current structure and its best result. |
+| **Genetic algorithm** | Evolves a population through selection, crossover and mutation. | Recombines promising candidate torsions. |
+| **Replica exchange Monte Carlo** | Runs replicas at different temperatures and swaps neighbors. | Higher-temperature replicas can escape local basins. |
+| **ProteinLab hybrid** | Runs GA → REMC → SA, then reconstructs and refines heavy atoms. | Combines population, temperature and local searches. |
+| **Rosetta Abinitio** | Inserts short fragments, samples with Monte Carlo and relaxes selected structures. | Fragment libraries and staged scoring narrow the search. |
+| **RosettaCM** | Finds suitable templates with HH-suite, then assembles and refines a model. | Aligned template segments constrain assembly; no match can mean no model. |
+| **QUARK QE** | Uses sequence/profile-derived fragments, replica exchange, clustering and refinement. | Fragment selection and clustering reduce the candidates retained. |
+
+The first four are ProteinLab implementations; the last three use separately installed native tools. **Rosetta** was used on [CASP3 targets](https://pubmed.ncbi.nlm.nih.gov/10526365/); **QUARK** was used in [CASP9 and CASP10](https://seq2fun.dcmb.med.umich.edu/QUARK/). These are historical contexts, not claims that this project entered CASP or reproduces those original configurations. SA, GA and REMC are general search methods, not specific CASP editions.
+
+### Energy and scoring
+
+ProteinLab's approximate backbone score combines **steric clashes**, **Miyazawa–Jernigan contacts**, **screened electrostatics**, **torsion preferences**, **backbone hydrogen bonds** and **solvation**. Its hybrid uses a separate heavy-atom packing objective. Rosetta and QUARK use their own native scoring functions; their scores are not directly interchangeable. A lower optimization score does not prove a correct fold. [Scoring details](codex/logs/phase-05/score-integration.md)
+
+### Computational cost
+
+The search spaces are continuous; these are operation-level bounds, not a percentage of all possible folds or a guarantee of convergence. Let **L** be sequence length, **E(L)** time for one score evaluation, **W(L)** its workspace, **B** the number of evaluations, **P** population size and **R** replicas. Pairwise scoring can be quadratic in atom count; actual cost depends on the terms and implementation.
+
+| Method | Time | Working space | Scope |
+|:---|:---|:---|:---|
+| SA | O(B · E(L)) | O(L + W(L)) | Scoring and one current chain; excludes saved traces. |
+| GA | O(B · E(L) + B · L) | O(P · L + W(L)) | Candidate generation and scoring; diversity diagnostics add O(P²L) time and temporary space per recorded population. |
+| REMC | O(B · E(L) + B) | O(R · L + W(L)) | Live replicas; excludes recorded trajectories. |
+| Hybrid | Sum of its GA, REMC, SA and atomic-packing stages | Peak of stage workspaces plus retained outputs | Packing has its own budget and cost. |
+| Rosetta Abinitio | O(Σₘ (L−m+1) Fₘ m) for a direct fragment scan | O(Σₘ (L−m+1) K m) for retained fragments | Plus scoring, relaxation, library and decoys. |
+| RosettaCM | O(LH) per query–template HMM comparison | O(LH) for a full DP matrix | Plus template database, fragment assembly and refinement. |
+| QUARK QE | Up to O(JRCM · Eₙ(L)) for native proposals | O(RL + SL) coordinates | Plus preprocessing, scoring buffers and clustering. |
+
+For native methods, **m** is fragment length, **Fₘ** donor windows, **K** retained fragments, **H** template HMM length, **J** independent searches, **C** cycles, **M** moves per replica per cycle, **S** retained samples and **Eₙ** native score cost. A full pairwise sample-clustering table adds O(S²L) time and O(S²) space. [Native cost and assumptions](docs/CASP_BENCHMARK.md#theoretical-cost)
+
+## The 3D workspace
+
+<p align="center"><img src="frontend/public/landing/visualization.webp" alt="ProteinLab molecular workspace showing a classical structure and an ESMFold comparison" width="100%"><br><sub>A saved run alongside its independent ESMFold reference.</sub></p>
+
+[Mol*](https://molstar.org/) renders saved structures with rotation, zoom, residue selection, representation and color controls, plus optional backbone hydrogen bonds and disulfide bonds. Result panels show available energy, geometry, contact and comparison plots. Download available **PDB**, **mmCIF** and **PDF** reports; native runs can also provide their original PDB. [Explore the workflow](docs/PROJECT_WORKFLOW.md)
+
+## Benchmark
+
+Retrospective local runs use CASP target sequences and compare selected models to experimental structures. The chart shows **TM-score × 100**, not percentage of residues correct. Higher indicates better global agreement. The small panel, different native budgets and concurrent workloads do not establish a general ranking.
+
+![Bar chart of selected-model TM scores for three CASP targets, including a template-supported RosettaCM result](docs/assets/casp-benchmark.png)
+
+T1152-D1, T1006-D1 and T0815-D1 are from **CASP15, CASP13 and CASP11**, respectively. RosettaCM's T1006 result used a suitable template; its other two searches produced no model. QUARK runs are in progress and are not plotted. These are retrospective tests using domain boundaries for T1152 and T1006, not official CASP submissions. [Protocol, metrics, run times and limitations](docs/CASP_BENCHMARK.md)
+
+## Get started
+
+**Requirements:** Linux/WSL, Python 3.12+, PostgreSQL server binaries (`initdb`, `pg_ctl`) and Linux Node.js 22.12+. Native engines have additional Linux x86-64, storage and licensing requirements.
 
 ```bash
+git clone https://github.com/LuriMor/ProteinLab.git
+cd ProteinLab
 python3 -m venv .venv
 .venv/bin/python -m pip install uv==0.13.13
 .venv/bin/uv sync --locked
 .venv/bin/python scripts/local_db.py init
 .venv/bin/alembic upgrade head
-cd frontend
-npm ci
-npx playwright install chromium
-```
-
-`init` creates this checkout's private PostgreSQL cluster on `127.0.0.1:55432`, isolated database and restricted application login, and a mode-0600 `.env` containing generated credentials. It refuses to overwrite an existing cluster or `.env`. PostgreSQL data/logs and local secrets are ignored. `.env.example` documents external database configuration without usable credentials. The application role owns its development database/schema so it can run migrations; it has no server administration privileges. Existing host PostgreSQL and other services remain untouched.
-
-The repository excludes local databases, credentials, engine installations and downloaded scientific datasets. Follow the engine setup links below and the MJ data instructions to provision them separately. Small attributed scientific reference files needed by the application are included. The project has not yet been assigned a license; bundled third-party material retains its own notices and terms.
-
-Start, inspect or stop all project services from the repository root:
-
-```bash
-.venv/bin/python scripts/dev.py start
-.venv/bin/python scripts/dev.py status
-.venv/bin/python scripts/dev.py stop
-```
-
-`start` reuses the initialized PostgreSQL cluster and starts one API, one bounded local worker and one Vite process. It finds a compatible Linux Node on PATH or under nvm. Repeating `start` keeps the same processes; `stop` stops only identified project processes and preserves the database and credentials. Unknown listeners cause a clear failure instead of replacement. Readiness failures roll back only processes launched by that invocation. PID records and logs live under ignored `.local/dev/`. Migrate with `.venv/bin/alembic upgrade head` after schema changes before starting.
-
-Open [local frontend](http://127.0.0.1:5174). API [health](http://127.0.0.1:8000/health) is independent of DB state; [readiness](http://127.0.0.1:8000/ready) requires a real DB connection and current migration revision. Vite proxies `/api/` to the backend. Ports are loopback PostgreSQL 55432, API 8000 and frontend 5174; strict frontend port preserves the existing service on 5173. Remote-device access is unverified.
-
-The centralized command uses those fixed development ports. For diagnostics, `scripts/backend.sh` and `scripts/local_db.py` remain available, but stop managed services before starting them manually. The backend script accepts `PROTEINLAB_API_PORT`; standalone Vite accepts `PROTEINLAB_API_TARGET` for its proxy. Do not start another database instance for later phases.
-
-## Checks
-
-With project DB/API/frontend running:
-
-```bash
-.venv/bin/uv sync --locked
-.venv/bin/ruff check src tests scripts migrations
-.venv/bin/python scripts/generate_contract.py --check
-.venv/bin/pytest -q
-cd frontend
-npm run build
-npm run test:browser
-```
-
-Browser tests require the real backend/database and exercise desktop/narrow layouts, keyboard/touch retry and offline recovery. Generated browser screenshots/results are ignored. Production frontend build is verified separately; hosting/proxy configuration for deployment remains future work.
-
-## Frontend foundation
-
-`/` opens the scientific landing page; Launch Workspace opens the existing composer at `/workspace` with exactly Examples/Saved tabs. Type a plain sequence or paste one validated FASTA record; drag or tap sourced palette cards to insert, then reorder/remove residues with drag or keyboard/touch controls. Long drafts retain their complete text and show the current ordered-control window. The palette highlights present residues and reveals one lazily mounted CCD free-component viewer with source properties; the connected peptide preview remains separate.
-
-Title and sequence edits autosave to the database after a 500 ms debounce, under a stable draft UUID. Navigation flushes pending writes, failures expose Retry, and a per-tab journal preserves unsaved edits and browser-only settings through reload. Saved can reopen drafts and actual run histories. New draft preserves the previous entry before clearing the composer. Historical run snapshots remain unchanged.
-
-Examples are exact read-only Chignolin 1UAO, Trp-cage TC5b 1L2Y and Villin headpiece 1VII constructs. [Construct provenance and hashes](codex/logs/phase-04/backend.md). Simulated annealing, genetic search and replica exchange are available after verified MJ data installation; the GA→REMC→SA→heavy-atom hybrid is available. Advanced consumes the published schema/default-policy metadata and retains compatible overrides; no parameters are invented for unavailable solvers.
-
-The native catalogue offers Rosetta (Monte Carlo), RosettaCM (Template-Based) and QUARK (Replica Exchange Monte Carlo) when their pinned installations verify. RosettaCM searches a seven-chain experimental template library. The native engines show their predicted backbone in Mol* and expose the original engine PDB in the download menu. Native scratch uses the verified E: scientific volume. [Rosetta setup](backend/engines/rosetta/README.md) · [RosettaCM setup](backend/engines/rosettacm/README.md) · [QUARK setup](backend/engines/quark/README.md)
-
-`/workspace` opens the sequence composer; `/workspace/{run_id}` loads the saved best-scored backbone and measured optimizer/chemistry data. Sequence and physical atom picking support residue/range selection with actual bonded-atom details. Fixed controls offer representation/color, Advanced, used inputs, title autosave, saved history and verified PDB/mmCIF downloads; narrow layouts use collapsible panels. Reload/revisit reads stored outputs. Interrupted jobs remain explicit and Retry creates a separate history. Back/Forward preserves composer edits and the selected library tab. Keyboard, touch, Escape, reduced motion, solid-surface fallback, and long-input behavior are verified on desktop and narrow Chromium layouts. `/status` retains local diagnostics outside product navigation.
-
-Browser tests record only UUIDs allocated by their own test pages and automatically remove unchanged no-run drafts on the managed local instance. Cleanup checks exact content/timestamps and preserves modified entries, entries with runs, and all examples. Results/manifests are retained in ignored test output; other origins skip deletion. `scripts/cleanup_browser_drafts.py <draft-cleanup-input.json>` can replay a recorded managed-local cleanup. It never performs a broad user-entry deletion. [Composer verification](codex/logs/phase-04/frontend.md) · [Independent source/API/save-race checks](codex/logs/phase-04/independent.md)
-
-## Initial molecular geometry
-
-Typing a valid sequence prepares a real initial N/CA/C/O backbone through `POST /api/v1/previews`. Mol* loads those coordinates and synchronizes residue selection with the sequence strip; Fit view, rotation and zoom operate on the molecule. This is unoptimized geometry, not a predicted fold. The preview endpoint supports up to 256 residues and a 64 KiB request body on this development host, returning errors rather than truncating input. Chemistry and preview endpoints work without a database connection.
-
-The same geometry runs directly from Python:
-
-```python
-from proteinlab.engine.geometry import build_backbone
-from proteinlab.engine.structure import export_mmcif, validate_geometry
-
-model = build_backbone("ACDEFGHIKLMNPQRSTVWY")
-report = validate_geometry(model)
-cif_text = export_mmcif(model)
-```
-
-Coordinates use ångströms; internal torsions use radians. Undefined terminal angles are `None`. Omega belongs to the incoming peptide bond. Exported PDB/mmCIF files contain only the modeled backbone atoms. Separate CCD-derived side-chain centers and Cβ references support modeling and handedness checks; they are not extra exported atoms. Full side-chain geometry, Pro ring closure, pH-dependent charges and chemical/thermodynamic validity remain outside this representation.
-
-Small source snapshots and their licenses/attribution are bundled with the engine. Verify them offline with `.venv/bin/python scripts/acquire_phase3_data.py`. Use `--download` only to reproduce the pinned upstream inputs; changed upstream bytes leave the bundled snapshot intact and require a deliberate data revision. The Top8000 values are percentile contours. Their validation and uniform favored-center proposal do not establish an empirical probability density or a torsion energy. [Scientific provenance and limitations](codex/logs/phase-03/science.md) · [Independent numerical verification](codex/logs/phase-03/independent-science.md) · [Live viewer evidence](codex/logs/phase-03/viewer.md)
-
-## Molecular score and simulated annealing
-
-Install the verified MJ table locally before starting the API/worker:
-
-```bash
+cd frontend && npm ci && cd ..
 .venv/bin/python scripts/acquire_phase5_data.py --mj-only --download
+.venv/bin/python scripts/dev.py start
 ```
 
-The source installer verifies the exact primary table against pinned hashes. Its source payload/table remain ignored because redistribution terms were not established. The small derived CC BY 4.0 empirical torsion histogram is bundled; `scripts/acquire_phase5_data.py --download` reproduces it from the pinned observations. Installed wheels use `PROTEINLAB_MJ_DATA=/absolute/path/to/mj1996-table3.json`.
+Open **[localhost:5174](http://127.0.0.1:5174)**. Use `.venv/bin/python scripts/dev.py status` or `stop` to manage the local services. The MJ installer fetches and verifies separately licensed scientific data; without it, dependent ProteinLab solvers stay unavailable. [Full setup and checks](PROJECT_DETAILS.md#local-setup)
 
-The six enabled terms are backbone sterics, MJ contacts, screened electrostatics, empirical torsion, backbone hydrogen bonds and backbone solvation. Their raw units and reduced contributions are saved separately. The environment is fixed at 298.15 K, pH 7 dominant charges and 0.10 M electrolyte. This exploratory reduced score is not physical free energy or native-fold accuracy. Centroids are proxies; side-chain excluded volume, complete atomic reconstruction and refinement remain later work. [Sources and assumptions](codex/logs/phase-05/score-integration.md).
+### Native engines and data
 
-SA, GA and REMC default to 512 evaluations / 20 seconds, with a 50-residue limit for new submissions; historical64-residue snapshots remain readable/reusable. Optional Advanced controls use the published search and positive energy-weight schema. Runs record exact effective inputs, seed, scientific versions, actual counters and termination. Reproduce a fully resolved saved snapshot without HTTP or PostgreSQL:
+The large executables, databases, fragment libraries, credentials and generated results are **not stored in Git**. Install only the engines you need, then restart the API and worker. Availability depends on verified files and local resources.
 
-```bash
-.venv/bin/python scripts/fold.py snapshot.json --output .local/my-direct-fold
-```
+The current native-engine adapters require the project's specific mounted E: scientific volume at `/mnt/proteinlab-ssd`; installing their files alone on another machine is not yet sufficient. See the engine guides for the current paths and setup limitations.
 
-The output directory must be new. It contains the snapshot, measured progress, objective/metrics and actual PDB/mmCIF artifacts with hashes. Ctrl+C cooperatively cancels. GA records real population statistics, wrapped torsion diversity and exact genotype repeats; REMC records its effective reduced-temperature ladder, neighboring swaps and observed lineages/traversals; returning to a previous algorithm restores its compatible saved settings/seed/budget for reuse. For live end-to-end verification, `scripts/verify_folding.py --output .local/my-fold-verification` creates retained scientific test runs (`--algorithm ga`, `--algorithm remc` or `--algorithm hybrid`) and verifies direct/worker parity, persisted progress, export parsing, reuse and running cancellation. `scripts/measure_score.py` diagnoses fixed synthetic decoys without native reference data. [Phase 5 evidence](codex/logs/phase-05/integration.md). The frozen `codex/benchmarks/classical-smoke-v1.json` and `scripts/benchmark_folding.py` retain every seed, resolved snapshot and output for subsequent equal-evaluation algorithm comparisons; these optimization measurements do not establish native accuracy.
+- [Rosetta 3.15 setup](backend/engines/rosetta/README.md) — native executable, database, VALL and PSIPRED.
+- [RosettaCM setup](backend/engines/rosettacm/README.md) — Rosetta, HH-suite and a local template library.
+- [QUARK QE setup](backend/engines/quark/README.md) — native suite, NR and fragment datasets; check its academic-use terms.
 
-## Contracts and execution
+Small attributed scientific reference assets are included. Third-party software and data retain their own licenses; a project license has not yet been selected.
 
-The backend exposes `/v1/algorithms`, `/v1/entries`, `/v1/runs` and run artifact/cancellation endpoints. `GET /v1/runs/{run_id}/analysis` verifies saved artifacts and supplies residue mapping, actual exported atoms, torsions, Cα contacts/radius of gyration, backbone exposure and saved optimizer trace without rerunning search. Missing explicit-hydrogen/per-residue energy metrics remain explicit. Stage-aware `/v1/runs/{run_id}/reference` supplies independently cached producer structures, confidence, available PAE and verified Cα agreement; POST queues/retries through the existing worker, GET never requests inference. Through Vite, use `/api/v1/...`. Domain responses use a typed success/error envelope; health/readiness keep their bootstrap payloads. Algorithm definitions come from PostgreSQL, and availability requires an enabled version whose saved manifest matches trusted installed code. Installed `sa-backbone-v1`, `ga-backbone-v1` and `remc-backbone-v1` share checksum-verified science data; `hybrid-backbone-heavy-v1` adds sourced rotamer reconstruction and packing. No test solver is installed in the application.
+## Under the hood
 
-Run snapshots preserve normalized sequence, resolved parameters, seed, computational budgets, implementation/schema/default-policy and scientific versions. Title changes preserve reuse identity; computational changes create distinct histories. Compatible queued/running requests share work, while completed reuse requires intact artifacts. Original requested overrides remain separate from effective values. Entry sequence edits do not alter historical snapshots.
+**React + TypeScript** provide the sequence editor and Mol* viewer. The **FastAPI** backend validates inputs and serves projects, runs and saved structures; a local worker runs the selected engine. The frontend fetches the sequence, progress, structures and metrics from the API, and the viewer renders the actual saved coordinates.
 
-`proteinlab.engine.run_solver` is the independent Python entry point for a fully resolved snapshot and trusted registry. It imports no HTTP/database modules. The local worker claims persisted queued work under a PostgreSQL advisory lock and reconciles interrupted runs after worker restart. Cancellation and wall deadlines use cooperative checkpoints. The molecular SA implementation counts initialization, temperature calibration and proposals, retains its best valid state and reserves time for serialization without bypassing the hard wall deadline.
-
-Regenerate frontend DTOs and route constants after API changes:
-
-```bash
-.venv/bin/python scripts/generate_contract.py
-.venv/bin/python scripts/generate_contract.py --check
-```
-
-The local exporter reads FastAPI OpenAPI without a database connection. It generates `frontend/src/api.generated.ts`; unsupported schema constructs fail generation. It is scoped to the project's DTO shapes, not a general OpenAPI client generator. Availability requires both the trusted implementation and exact scientific data; missing MJ data leaves SA unavailable.
-
-- [Project requirements and reading order](codex/project-descriptions/PROJECT.md)
-- [Implementation phases](codex/goals/PHASES.md) and [implementation prompt](codex/goals/IMPLEMENTATION-PROMPT.md)
-- [UI contract](codex/designs/UI.md) and [reference images](codex/designs/REFERENCES.md)
-- [Phase 0 evidence](codex/logs/phase-00/) and [agent state](context/agent/SESSION.md)
-
-Python package: `src/proteinlab/`. React frontend: `frontend/`. The legacy AlphaFold checkout is a separate project.
-
-Phase 9 saves six hybrid stages with separate coarse and atomic score domains. Mol* computes DSSP from saved coordinates and supports cartoon, cartoon + atoms, element/sequence/secondary-structure colors, backbone H-bond proxies and declared disulfides. [Phase 9 evidence](codex/logs/phase-09/integration.md). Phase 10 implements the revised ≤50-residue automatic AI comparison: exact AlphaFold Database matches, then ESMFold v1 REST with explicit producer labels and cached originals.
-
-Run submission queues the same normalized sequence for folding and independent AI reference retrieval. The reference worker checks for an exact AlphaFold Database match, then uses official ESMFold v1 inference when needed. Saved references are reused across algorithms and can appear before folding finishes. The comparison uses the selected saved model once compatible coordinates are available. Build the pinned metric executable with `.venv/bin/python scripts/install_usalign.py` (requires g++). Verify the integration with `.venv/bin/python scripts/verify_ai_comparison.py --output .local/evidence/my-ai-check`. [Reference integration](codex/logs/phase-10/integration.md) · [CASP benchmark](docs/CASP_BENCHMARK.md)
-
-The workspace uses a static viewport, docked project library, heavy-atom composer and shared results viewport with either or both models, source-aware picking and immutable histories. [Frontend refinement](codex/designs/FRONTEND-REFINEMENT.md) · [Browser verification](codex/logs/phase-10/frontend-refinement.md)
-
-Composer previews use actual source-reconstructed heavy atoms by default, with implicit hydrogens and no optimization claim. API `POST /v1/previews` retains a backward-compatible backbone default and accepts `representation: "heavy_atom"`. SA/GA/REMC stored backbone outputs remain exactly as generated; hybrid saves distinct reconstructed/refined heavy stages. No renderer invents missing atoms.
-
-## Reports and final verification
-
-The existing Download menu includes PDF for the selected saved stage. `GET /api/v1/runs/{run_id}/report?stage=refined` downloads the same actual report (omit stage for the optimized backbone). It verifies original structures and uses cached AI data only; no fold/inference runs on export. Reports include inputs/seed/versions, separate score domains, measured plots and coordinate figures, geometry, available confidence/agreement and limitations. Runtime ReportLab and dev PDFium are locked. [Report and full acceptance evidence](codex/logs/phase-11/acceptance.md).
-
-```bash
-PROTEINLAB_TEST_USALIGN=.local/tools/USalign .venv/bin/pytest -q -Werror
-.venv/bin/python scripts/generate_contract.py --check
-.venv/bin/alembic check
-.venv/bin/python scripts/dev.py status
-```
-
-For read-only PDF browser verification, use the fixture environment variables documented in [the browser record](codex/logs/phase-11/frontend.md), selecting existing completed runs with cached references. All generated verification output belongs under ignored `.local/evidence/`. Phase12/AlphaFold1 remains deferred; no training/weights are needed to run the completed app.
+**PostgreSQL** stores `entries` (projects and sequences), `algorithms` / `algorithm_versions`, `runs` / `run_results`, `artifacts`, and cached `reference_predictions` / `reference_artifacts`. Alembic manages schema changes. Local credentials and database files stay outside Git. [Architecture and detailed operations](PROJECT_DETAILS.md)
