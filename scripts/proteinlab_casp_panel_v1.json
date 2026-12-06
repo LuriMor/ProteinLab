@@ -1,0 +1,129 @@
+{
+  "id": "proteinlab-casp-retrospective-v1",
+  "scope": "Retrospectively designated evaluation of small benign CASP domains. Earlier native results are known. The reference coordinates are scoring-only. This panel cannot establish blind CASP performance or broad performance.",
+  "seeds": [
+    164297,
+    164298,
+    164299
+  ],
+  "budget": {
+    "max_evaluations": 512,
+    "max_wall_ms": 120000
+  },
+  "sample_interval_seconds": 0.1,
+  "fragment_library": {
+    "path": ".local/evidence/proteinlab-casp-inputs-v1/empirical-fragments-pre2014-v1.json",
+    "sha256": "92de7e64017115de07d2e251771ed6733570e405abdd5f7fd19918005b20f70d",
+    "latest_donor_initial_release_year": 2002,
+    "source_pdb_ids": ["1K43", "2A3D", "1H95", "1TIU"],
+    "scope": "Initial donor releases predate all targets. The local slice comes from modern coordinate revisions. Exact donor and close homolog screening remains active during preparation."
+  },
+  "cases": {
+    "classical-cpu": {
+      "mode": "classical",
+      "device": "cpu",
+      "trajectories": 8,
+      "refine": true,
+      "adaptive": true
+    },
+    "classical-cuda": {
+      "mode": "classical",
+      "device": "cuda",
+      "trajectories": 8,
+      "refine": true,
+      "adaptive": true
+    },
+    "hybrid-cpu": {
+      "mode": "hybrid",
+      "device": "cpu",
+      "trajectories": 8,
+      "refine": true,
+      "adaptive": true
+    },
+    "fixed-cpu": {
+      "mode": "classical",
+      "device": "cpu",
+      "trajectories": 8,
+      "refine": true,
+      "adaptive": false
+    }
+  },
+  "validation_tool_sha256": {
+    "USalign": "2b84e2cc95eb7b40ec35e3594128acf79585d92056c07c61b87f3a8afc5b3f68",
+    "TMscore": "dca15bba916a57791a4ef19a7fcb2e0ed007c5508337b09a0d09171e1daaa187"
+  },
+  "constructs": {
+    "T1152-D1": {
+      "split": "development",
+      "sequence": "MYTVKPGDTMWKIAVKYQIGISEIIAANPQIKNPNLIYPGQKINIP",
+      "casp_version": 15,
+      "official_domain": "1-46",
+      "input_scope": "official CASP domain-only sequence, not full released construct",
+      "casp_source_url": "https://predictioncenter.org/casp15/target.cgi?id=109&view=all",
+      "prediction_cutoff_date": "2022-06-14",
+      "description": "Carbohydrate-bound LysM domain. The isolated-chain prediction has no ligand.",
+      "denied_pdb_ids": [
+        "7r1l"
+      ],
+      "reference": {
+        "kind": "experimental",
+        "pdb_id": "7R1L",
+        "source_url": "https://files.rcsb.org/download/7R1L.pdb",
+        "path": ".local/evidence/casp-panel-prep-v1/experimental-references/7R1L.pdb",
+        "sha256": "8f7485b1ced79fcbc315998f89cc143c025386acc5da9f44a10122f10948e2af",
+        "chain": "A",
+        "first_author_residue": 1,
+        "model": 1,
+        "preparation": "Use the first model and the mapped C\u03b1 positions without coordinate changes."
+      }
+    },
+    "T1006-D1": {
+      "split": "holdout",
+      "sequence": "DIYGDEITAVVSKIENVKGISQLKTRHIGQKIWAELNILVDPDSTIVQGETIASRVKKALTEQIRDIERVVVHFEPA",
+      "casp_version": 13,
+      "official_domain": "1-77",
+      "input_scope": "official CASP domain-only sequence, not full released construct",
+      "casp_source_url": "https://predictioncenter.org/casp13/target.cgi?id=139&view=all",
+      "prediction_cutoff_date": "2018-07-02",
+      "description": "Soluble cytoplasmic domain of a magnetosome transporter. Evaluation uses an isolated chain from the crystal dimer.",
+      "denied_pdb_ids": [
+        "6qek"
+      ],
+      "reference": {
+        "kind": "experimental",
+        "pdb_id": "6QEK",
+        "source_url": "https://files.rcsb.org/download/6QEK.pdb",
+        "path": ".local/evidence/casp-panel-prep-v1/experimental-references/6QEK.pdb",
+        "sha256": "324e46d0288109e4a693d4d5bb2feee4bfc32d69b9c65565e11c8fa7a5f270dc",
+        "chain": "A",
+        "first_author_residue": 1,
+        "model": 1,
+        "preparation": "Use the first model and the mapped C\u03b1 positions without coordinate changes."
+      }
+    },
+    "T0815-D1": {
+      "split": "holdout",
+      "sequence": "MDLPDIVNMYFDADSCNDTDALSETFAPDAVVEDEGARHQGVVAILRWWVAAKKAASYVAEPLESTVDGDKALVRAKVSGRFPGSPVTLTYSFTIKDGRIARLEIQ",
+      "casp_version": 11,
+      "official_domain": "1-106",
+      "input_scope": "complete released CASP11 target sequence; sequence read from official casp11.seq.txt",
+      "casp_source_url": "https://predictioncenter.org/casp11/target.cgi?id=90&view=all",
+      "prediction_cutoff_date": "2014-06-11",
+      "description": "SnoaL-like domain from a plant symbiont. Evaluation uses an isolated chain from its dimer.",
+      "denied_pdb_ids": [
+        "4u13"
+      ],
+      "reference": {
+        "kind": "experimental",
+        "pdb_id": "4U13",
+        "source_url": "https://files.rcsb.org/download/4U13.pdb",
+        "path": ".local/evidence/casp-panel-prep-v1/prepared-experimental-references/T0815-D1.pdb",
+        "sha256": "3e22375c8b4e51aa9ffbfba755dfcfed33e3c7003fae60327ccc855bc3e49326",
+        "chain": "A",
+        "first_author_residue": 1,
+        "model": 1,
+        "preparation": "retain N/CA/C/O model1 chainA author1..106; MSE1 and9 mapped to MET; no coordinates modified; tags-2,-1,0 and waters/ligands excluded"
+      }
+    }
+  }
+}

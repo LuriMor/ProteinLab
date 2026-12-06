@@ -130,6 +130,7 @@ def run_solver(
         checkpoint=checkpoint,
         progress=publish,
         remaining_seconds=lambda: max(0.0, deadline - monotonic()),
+        predicted_reference=caller.predicted_reference,
     )
     guarded.checkpoint()
     result = solver.execute(snapshot.model_copy(deep=True), guarded)
@@ -144,6 +145,7 @@ def run_solver(
 
 
 def _installed_solvers() -> SolverRegistry:
+    from proteinlab.engine.casp.solver import CASP_IDS, installed_casp
     from proteinlab.engine.energy_data import ScoreDataUnavailable
     from proteinlab.engine.ga_solver import installed_ga
     from proteinlab.engine.hybrid_solver import installed_hybrid
@@ -163,6 +165,7 @@ def _installed_solvers() -> SolverRegistry:
         solvers += (installed_sa(), installed_ga(), installed_remc())
     except ScoreDataUnavailable:
         return SolverRegistry(solvers)
+    solvers += tuple(installed_casp(algorithm_id) for algorithm_id in CASP_IDS)
     try:
         solvers += (installed_hybrid(),)
     except ScoreDataUnavailable:

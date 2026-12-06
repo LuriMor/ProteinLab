@@ -175,12 +175,13 @@ type DisplayProps = {
   ref?: Ref<RunMoleculeHandle>;
 };
 
-export function RunMolecule({ runId, analysis, reference, comparison, ...props }: DisplayProps & {
+export function RunMolecule({ runId, analysis, reference, comparison, selectedBackbone, ...props }: DisplayProps & {
   runId: string;
   analysis?: RunAnalysisView;
   coloring?: WorkspaceColoring;
   reference?: ReferenceModelView;
   comparison?: ReferenceComparisonView | null;
+  selectedBackbone?: boolean;
   layers?: readonly WorkspaceLayer[];
   referenceRepresentation?: WorkspaceRepresentation;
   referenceColoring?: ReferenceColoring;
@@ -194,7 +195,7 @@ export function RunMolecule({ runId, analysis, reference, comparison, ...props }
   const modelLabel = analysis?.representation === "heavy_atom" ?
     `${analysis.model_stage === "refined" ? "refined" : "reconstructed"} heavy atoms` :
     analysis?.model_stage === "initial" ? "initial backbone" : analysis?.model_stage === "ga" ? "GA backbone" :
-    analysis?.model_stage === "remc" ? "REMC backbone" : "best-scored backbone";
+    analysis?.model_stage === "remc" ? "REMC backbone" : selectedBackbone ? "selected backbone" : "best-scored backbone";
   const stage = analysis?.model_stage ?? "backbone";
   const stageModel = analysis?.hybrid?.models.find((item) => item.stage === stage);
   const comparisonArtifact = stageModel?.mmcif ?? stageModel?.pdb;

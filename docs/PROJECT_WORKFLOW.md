@@ -19,11 +19,13 @@ ProteinLab is a local workspace for building amino-acid sequences, exploring pre
 | Genetic algorithm (GA) | Evolves a population using selection, crossover and mutation. | Best-scored backbone, population objectives and torsion diversity over generations. |
 | Replica exchange Monte Carlo (REMC) | Searches at several temperatures and attempts exchanges between neighboring replicas. | Best-scored backbone, objective traces, exchange attempts and replica trajectories. |
 | ProteinLab hybrid | Runs GA, REMC and SA stages, then reconstructs and refines heavy atoms. | Separate stage structures and traces, plus heavy-atom packing and geometry measurements. |
+| ProteinLab-CASP Classical | Assembles experimental torsion fragments across several temperature slots and selects a backbone using energy and structural consensus. | Selected structure, minimum sampled score, sampling statistics and eligible heavy-atom refinement. |
+| ProteinLab-CASP Hybrid | Runs the same search with optional sparse distances from an exact-sequence AI prediction. | The same results, with the guidance source or fallback recorded in the run. |
 | Rosetta | Native fragment-based Monte Carlo search and refinement. | Selected native structure and original PDB, with available native run measurements. |
 | RosettaCM | HH-suite searches a small local template library; Rosetta assembles and refines a model from suitable matches. | Template-based structure and original PDB; a search without an acceptable template can produce no model. |
 | QUARK | Native fragment-based replica exchange, clustering and refinement. | Selected native structure and original PDB, with available native run measurements. |
 
-Availability depends on installed, verified engines and data. The original ProteinLab hybrid above is implemented; a new hybrid based on the native-engine benchmark is future work. Native engine scores and ProteinLab scores have different meanings and should not be compared as if they shared a scale.
+Availability depends on installed, verified engines and data. ProteinLab-CASP supports a CPU fallback and optional CUDA scoring. Each engine defines its own objective scale. [ProteinLab-CASP methods and setup](PROTEINLAB_CASP.md)
 
 ## Energy, graphs and comparison
 
@@ -36,4 +38,4 @@ Availability depends on installed, verified engines and data. The original Prote
 
 - The project grew from amino-acid chemistry and 3D backbone construction into scoring, independent search algorithms, saved results, atomic reconstruction, AI comparison and PDF reporting.
 - Original Rosetta, RosettaCM and QUARK engines were integrated into the same saved-run and viewer workflow. Retrospective CASP benchmarking is in progress; results and limitations are recorded in [CASP benchmark](CASP_BENCHMARK.md).
-- Further work includes completing native-engine comparisons, improving energy and geometry validation, and developing the new hybrid after the benchmark. See the [README](../README.md) for setup and detailed implementation notes.
+- ProteinLab-CASP adds a new Classical search and a Hybrid configuration with explicit AI target guidance. The [retrospective CASP evaluation](PROTEINLAB_CASP_BENCHMARK.md) reports experimental agreement separately from comparison with provider predictions.

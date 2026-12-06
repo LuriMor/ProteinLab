@@ -1,0 +1,578 @@
+"""Population-based fragment assembly with adaptive exploration and consensus."""
+
+from dataclasses import dataclass
+from functools import cache
+from math import ceil, log, pi
+from time import monotonic
+from typing import Literal
+
+import numpy as np
+from pydantic import Field
+
+from proteinlab.engine.atomic import AtomicModel, audit_atomic_geometry, load_rotamer_library
+from proteinlab.engine.atomic_packing import InitialAtomicPackingUnavailable, pack_atomic
+from proteinlab.engine.casp.coordinates import BatchBackbone
+from proteinlab.engine.casp.energy import TERMS, BatchEnergy, DistanceRestraint
+from proteinlab.engine.casp.inputs import PreparedInput, prepare
+from proteinlab.engine.contracts import (
+    Contract,
+    ExecutionBudget,
+    ExecutionContext,
+    ExecutionDeadlineExceeded,
+    Objective,
+    RunProgress,
+    normalize_sequence,
+)
+from proteinlab.engine.energy import MAX_SCORE_RESIDUES
+from proteinlab.engine.energy_data import score_data
+from proteinlab.engine.geometry import BackboneModel
+from proteinlab.engine.moves import TRANS_PROLINE_PHI, TRANS_PROLINE_PSI
+from proteinlab.engine.ramachandran import category_for
+
+SEARCH_VERSION = "casp-fragment-population-v1"
+SCORE_VERSION = "casp-reduced-backbone-v1"
+SCORE_UNITS = "reduced_score"
+ARCHIVE_LIMIT = 24
+MOVE_NAMES = ("local", "block", "restart")
+TRACE_INTERVALS = 64
+MIN_SEQUENCE_LENGTH = 4
+MAX_SEQUENCE_LENGTH = 128
+MIN_EVALUATIONS = 16
+
+
+class CaspConfig(Contract):
+    device: Literal["auto", "cpu", "cuda"] = Field(
+        default="auto",
+        title="Compute device",
+        description="Automatic CUDA detection, CPU, or require CUDA.",
+    )
+    trajectories: int = Field(default=16, strict=True, ge=4, le=32, title="Trajectories")
+    adaptive: bool = Field(default=True, title="Adaptive proposals")
+    refine: bool = Field(default=True, title="Heavy-atom refinement")
+
+
+@dataclass(frozen=True, slots=True)
+class CaspPoint:
+    stage: str
+    step: int
+    evaluations: int
+    elapsed_ms: int
+    temperature: float | None
+    current_objective: float
+    best_objective: float
+    accepted: int
+    invalid: int
+
+
+@dataclass(frozen=True, slots=True)
+class CaspStatistics:
+    device: str
+    trajectories: int
+    independent_starts: int
+    sweeps: int
+    proposals: int
+    accepted: int
+    invalid: int
+    exchanges_attempted: int
+    exchanges_accepted: int
+    move_attempts: dict[str, int]
+    move_accepts: dict[str, int]
+    initialization_evaluations: int
+    coarse_evaluations: int
+    atomic_evaluations: int
+    retained_candidates: int
+    preparation_ms: int
+    sampling_ms: int
+    selection_ms: int
+    refinement_ms: int
+    elapsed_ms: int
+    peak_cuda_bytes: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class CaspCandidate:
+    model: BackboneModel
+    total: float
+    trajectory: int
+
+
+@dataclass(frozen=True, slots=True)
+class CaspOutcome:
+    selected: BackboneModel
+    archive: tuple[CaspCandidate, ...]
+    refined: AtomicModel | None
+    statistics: CaspStatistics
+    trace: tuple[CaspPoint, ...]
+    initial_objective: Objective
+    selected_objective: Objective
+    minimum_objective: float
+    termination: str
+    refinement_status: str
+    provenance: dict
+
+    @property
+    def evaluations(self) -> int:
+        return self.statistics.coarse_evaluations + self.statistics.atomic_evaluations
+
+
+@dataclass(frozen=True, slots=True)
+class _State:
+    angles: np.ndarray
+    components: np.ndarray
+    ca: np.ndarray
+    contacts: np.ndarray
+    trajectory: int
+
+    @property
+    def total(self) -> float:
+        return float(self.components.sum())
+
+
+def _objective(components: np.ndarray) -> Objective:
+    values = dict(zip(TERMS, map(float, components), strict=True))
+    return Objective(
+        total=float(components.sum()),
+        units=SCORE_UNITS,
+        raw_components=values,
+        weighted_components=values,
+        raw_units={term: SCORE_UNITS for term in TERMS},
+    )
+
+
+def _aligned_rmsd(first: np.ndarray, second: np.ndarray) -> float:
+    x, y = first - first.mean(axis=0), second - second.mean(axis=0)
+    covariance = x.T @ y
+    singular = np.linalg.svd(covariance, compute_uv=False)
+    signed = singular[-1] if np.linalg.det(covariance) >= 0 else -singular[-1]
+    squared = np.square(x).sum() + np.square(y).sum() - 2 * (singular[:2].sum() + signed)
+    return float(np.sqrt(max(0, squared / len(first))))
+
+
+class _Archive:
+    """Reserve the score minimum and favor survivors with different contact maps."""
+
+    def __init__(self, size: int) -> None:
+        self.records: list[_State] = []
+        self.first, self.second = np.triu_indices(size, k=3)
+
+    def offer(
+        self,
+        angles: np.ndarray,
+        components: np.ndarray,
+        ca: np.ndarray,
+        trajectory: int,
+    ) -> bool:
+        pairs = ca[self.first] - ca[self.second]
+        contacts = np.sum(pairs * pairs, axis=1) < 8.0**2
+        candidate = _State(angles.copy(), components.copy(), ca.copy(), contacts, trajectory)
+        if not self.records:
+            self.records.append(candidate)
+            return True
+
+        similarity = []
+        for incumbent in self.records:
+            union = np.count_nonzero(contacts | incumbent.contacts)
+            similarity.append(
+                np.count_nonzero(contacts & incumbent.contacts) / union if union else 1.0
+            )
+        closest = int(np.argmax(similarity))
+        near = self.records[closest]
+        if similarity[closest] >= 0.85 and _aligned_rmsd(near.ca, ca) < 2.0:
+            if candidate.total < near.total:
+                self.records[closest] = candidate
+            return False
+        if len(self.records) < ARCHIVE_LIMIT:
+            self.records.append(candidate)
+            return True
+
+        # Keep a permanent minimum, then evict the worst score among the near half.
+        minimum = min(range(len(self.records)), key=lambda index: self.records[index].total)
+        eligible = np.argsort(-np.asarray(similarity), kind="stable")[: ARCHIVE_LIMIT // 2]
+        evict = max(
+            (index for index in eligible if index != minimum),
+            key=lambda index: self.records[index].total,
+        )
+        if candidate.total < self.records[evict].total or similarity[closest] < 0.35:
+            self.records[evict] = candidate
+            return True
+        return False
+
+    def select(self) -> _State:
+        ranked = sorted(self.records, key=lambda record: record.total)
+        # Consensus is calculated across independent initializations after score screening.
+        # Each trajectory contributes at most one nearest representative.
+        eligible = ranked[: max(1, ceil(len(ranked) / 2))]
+        support = []
+        for candidate in eligible:
+            nearest: dict[int, float] = {}
+            for peer in eligible:
+                if peer.trajectory != candidate.trajectory:
+                    distance = _aligned_rmsd(candidate.ca, peer.ca)
+                    nearest[peer.trajectory] = min(distance, nearest.get(peer.trajectory, np.inf))
+            support.append(float(np.median(list(nearest.values()))) if nearest else np.inf)
+        consensus_rank = np.argsort(np.argsort(support, kind="stable"), kind="stable")
+        return eligible[min(range(len(eligible)), key=lambda i: (i + consensus_rank[i], i))]
+
+
+class _Proposals:
+    def __init__(self, sequence: str, prepared: PreparedInput, builder: BatchBackbone) -> None:
+        self.size = len(sequence)
+        self.prolines = np.array([i for i, code in enumerate(sequence) if i and code == "P"], int)
+        self.base = builder.extended.copy()
+        self.base[self.prolines] = (TRANS_PROLINE_PHI, TRANS_PROLINE_PSI)
+        self.fragments = prepared.fragments
+        self.secondary = prepared.secondary
+        self.priors = []
+        for i in range(self.size):
+            category = category_for(sequence, i, None if i == 0 else pi)
+            values = score_data().rama_probabilities[(category.value if category else "general")]
+            grid = np.linspace(-pi, pi, len(values), endpoint=False) + pi / len(values)
+            self.priors.append((values, grid))
+
+    def mask(self, angles: np.ndarray) -> None:
+        angles[self.prolines, 0] = TRANS_PROLINE_PHI
+        angles[0, 0] = angles[-1, 1] = 0.0
+
+    def sample_site(self, i: int, rng: np.random.Generator) -> np.ndarray:
+        values, grid = self.priors[i]
+        index = rng.choice(values.size, p=values.ravel())
+        return grid[[index // len(grid), index % len(grid)]]
+
+    def initial(self, index: int, rng: np.random.Generator) -> np.ndarray:
+        angles = self.base.copy()
+        # Alternate extended, sequence-informed alpha/beta-biased and empirically
+        # assembled starts. The canonical extended chain supplies a valid fallback.
+        if index % 4 == 1:
+            angles[:, :] = np.deg2rad((-65, -45))
+        elif index % 4 == 2 and self.secondary is not None:
+            helix = np.argmax(self.secondary, axis=1) == 1
+            angles[helix] = np.deg2rad((-65, -45))
+        elif index:
+            for _ in range(max(1, self.size // 6)):
+                self.splice(angles, rng)
+        self.mask(angles)
+        return angles
+
+    def splice(self, angles: np.ndarray, rng: np.random.Generator) -> None:
+        if self.fragments:
+            fragment = self.fragments[int(rng.integers(len(self.fragments)))]
+            angles[fragment.start : fragment.start + len(fragment.angles)] = fragment.angles
+        else:
+            i = int(rng.integers(self.size))
+            angles[i] = self.sample_site(i, rng)
+
+    def propose(
+        self,
+        state: np.ndarray,
+        arm: int,
+        rng: np.random.Generator,
+        record: _State,
+    ) -> np.ndarray:
+        result = state.copy()
+        if arm == 0:
+            i = int(rng.integers(self.size))
+            axis = int(rng.integers(2))
+            # Redirect terminal or held proline axes to a defined neighbor.
+            if axis == 0 and (i == 0 or i in self.prolines):
+                axis = 1
+            if axis == 1 and i == self.size - 1:
+                i -= 1
+            result[i, axis] += rng.normal(0, np.deg2rad(25))
+        elif arm == 1:
+            self.splice(result, rng)
+        else:
+            width = int(rng.integers(3, self.size + 1))
+            start = int(rng.integers(self.size - width + 1))
+            result[start : start + width] = record.angles[start : start + width]
+            self.splice(result, rng)
+        self.mask(result)
+        return (result + pi) % (2 * pi) - pi
+
+
+@cache
+def _rotamers():
+    return load_rotamer_library()
+
+
+def fold(
+    sequence: str,
+    *,
+    prepared: PreparedInput | None = None,
+    config: CaspConfig | None = None,
+    budget: ExecutionBudget,
+    seed: int,
+    restraints: tuple[DistanceRestraint, ...] = (),
+    guide_provenance: dict | None = None,
+    context: ExecutionContext | None = None,
+) -> CaspOutcome:
+    """Fold with no database, HTTP, or user-interface dependency."""
+    started = monotonic()
+    sequence = normalize_sequence(sequence)
+    if not MIN_SEQUENCE_LENGTH <= len(sequence) <= MAX_SEQUENCE_LENGTH:
+        raise ValueError("ProteinLab-CASP supports 4 to 128 standard residues")
+    if budget.max_evaluations < MIN_EVALUATIONS:
+        raise ValueError("ProteinLab-CASP requires at least 16 evaluations")
+    config = config or CaspConfig()
+    caller = context or ExecutionContext()
+    deadline = started + budget.max_wall_ms / 1000
+
+    def remaining() -> float:
+        local = deadline - monotonic()
+        outer = caller.remaining_seconds()
+        return local if outer is None else min(local, outer)
+
+    def elapsed() -> int:
+        return round((monotonic() - started) * 1000)
+
+    def checkpoint() -> None:
+        caller.checkpoint()
+        if remaining() <= 0:
+            raise ExecutionDeadlineExceeded("ProteinLab-CASP exceeded its wall budget")
+
+    def publish(stage: str, step: int, evaluations: int, **objectives) -> None:
+        checkpoint()
+        caller.publish(
+            RunProgress(
+                stage=stage,
+                stage_version=SEARCH_VERSION,
+                step=step,
+                evaluations=evaluations,
+                elapsed_ms=elapsed(),
+                **objectives,
+            )
+        )
+
+    publish("casp_preparation", 0, 0)
+    if prepared is None:
+        prepared = prepare(
+            sequence,
+            context=ExecutionContext(checkpoint=checkpoint, remaining_seconds=remaining),
+        )
+    if prepared.sequence != sequence:
+        raise ValueError("Prepared inputs do not match the exact target sequence")
+    backbone = BatchBackbone(sequence)
+    scorer = BatchEnergy(sequence, device=config.device)
+    generator = _Proposals(sequence, prepared, backbone)
+    archive = _Archive(len(sequence))
+    preparation_ms = elapsed()
+    count = min(config.trajectories, max(4, budget.max_evaluations // 4))
+    rngs = [np.random.default_rng(child) for child in np.random.SeedSequence(seed).spawn(count + 1)]
+    exchange = rngs.pop()
+    angles = np.stack([generator.initial(i, rng) for i, rng in enumerate(rngs)])
+    attempts = np.zeros(len(MOVE_NAMES), dtype=int)
+    successes = np.zeros(len(MOVE_NAMES), dtype=int)
+    rewards = np.zeros(len(MOVE_NAMES))
+    stagnant = np.zeros(count, dtype=int)
+    origins = np.arange(count)
+    trace: list[CaspPoint] = []
+    exchanges_attempted = exchanges_accepted = 0
+    refinement_cap = (
+        budget.max_evaluations // 8 if config.refine and len(sequence) <= MAX_SCORE_RESIDUES else 0
+    )
+    coarse_limit = budget.max_evaluations - refinement_cap
+
+    def evaluate(proposal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        xyz, centers = backbone.coordinates(proposal)
+        return scorer.evaluate(xyz, centers, proposal, restraints), xyz[:, :, 1]
+
+    components, ca = evaluate(angles)
+    total = components.sum(axis=1)
+    valid = np.isfinite(total)
+    if not np.any(valid):
+        raise ValueError("No chemically admissible initial CASP backbone")
+    for i in np.flatnonzero(valid):
+        archive.offer(angles[i], components[i], ca[i], int(i))
+    first = int(np.flatnonzero(valid)[0])
+    initial = _objective(components[first])
+    starts = len(np.unique(angles[valid], axis=0))
+    invalid = count - int(valid.sum())
+    i_invalid = np.flatnonzero(~valid)
+    total[i_invalid] = total[first]
+    angles[i_invalid] = angles[first]
+    origins[i_invalid] = first
+    initialization_evaluations = evaluations = count
+    sweeps = proposals = accepted = 0
+    temperature = max(1.0, float(np.median(np.abs(total[valid] - np.min(total[valid])))))
+    ladder = np.geomspace(0.5, 4.0, count)
+    next_trace = 0
+    trace_stride = max(1, ceil(coarse_limit / TRACE_INTERVALS))
+    longest_step = 0.0
+    reserve = min(budget.max_wall_ms / 1000 * 0.1, 1.0)
+
+    def record(cold_temperature: float) -> None:
+        best = min(state.total for state in archive.records)
+        point = CaspPoint(
+            "casp_sampling",
+            sweeps,
+            evaluations,
+            elapsed(),
+            cold_temperature,
+            float(total[0]),
+            best,
+            accepted,
+            invalid,
+        )
+        trace.append(point)
+        publish(
+            point.stage,
+            point.step,
+            point.evaluations,
+            current_objective=point.current_objective,
+            best_objective=best,
+            objective_units=SCORE_UNITS,
+        )
+
+    temperatures = ladder * temperature
+    record(float(temperatures[0]))
+    while evaluations < coarse_limit and remaining() > reserve + longest_step:
+        checkpoint()
+        step_started = monotonic()
+        width = min(count, coarse_limit - evaluations)
+        choices = []
+        proposed = []
+        cooling = max(0.1, 1.0 - proposals / max(1, coarse_limit - count))
+        temperatures = np.maximum(ladder * temperature * cooling, 0.1)
+        for i in range(width):
+            rng = rngs[i]
+            # UCB exploration keeps underused proposal families available. A
+            # trajectory that stops improving gets a cross-basin recombination.
+            if config.adaptive and stagnant[i] >= 12:
+                arm = 2
+                stagnant[i] = 0
+            elif config.adaptive:
+                utility = rewards / np.maximum(attempts, 1)
+                uncertainty = np.sqrt(2 * log(2 + proposals) / np.maximum(attempts, 1))
+                arm = int(np.argmax(utility + uncertainty + rng.uniform(0, 1e-8, len(MOVE_NAMES))))
+            else:
+                arm = int(rng.integers(len(MOVE_NAMES)))
+            choices.append(arm)
+            peer = archive.records[int(rng.integers(len(archive.records)))]
+            proposed.append(generator.propose(angles[i], arm, rng, peer))
+        new_angles = np.stack(proposed)
+        scores, new_ca = evaluate(new_angles)
+        new_total = scores.sum(axis=1)
+        evaluations += width
+        proposals += width
+        sweeps += 1
+        for i, arm in enumerate(choices):
+            attempts[arm] += 1
+            stagnant[i] += 1
+            delta = new_total[i] - total[i]
+            if not np.isfinite(new_total[i]):
+                invalid += 1
+                continue
+            novel = archive.offer(new_angles[i], scores[i], new_ca[i], int(origins[i]))
+            if delta <= 0 or np.log(rngs[i].random()) < -delta / temperatures[i]:
+                accepted += 1
+                successes[arm] += 1
+                rewards[arm] += int(novel or delta < 0)
+                if delta < 0:
+                    stagnant[i] = 0
+                angles[i] = new_angles[i]
+                total[i] = new_total[i]
+        if width == count and sweeps % 4 == 0:
+            parity = (sweeps // 4 - 1) % 2
+            for i in range(parity, count - 1, 2):
+                j = i + 1
+                exchanges_attempted += 1
+                log_ratio = (1 / temperatures[i] - 1 / temperatures[j]) * (total[i] - total[j])
+                if np.log(exchange.random()) < log_ratio:
+                    exchanges_accepted += 1
+                    angles[[i, j]] = angles[[j, i]]
+                    total[[i, j]] = total[[j, i]]
+                    origins[[i, j]] = origins[[j, i]]
+                    stagnant[[i, j]] = stagnant[[j, i]]
+        if proposals >= next_trace:
+            record(float(temperatures[0]))
+            next_trace = proposals + trace_stride
+        longest_step = max(longest_step, monotonic() - step_started)
+    if trace[-1].evaluations != evaluations:
+        record(float(temperatures[0]))
+    sampling_ms = elapsed() - preparation_ms
+
+    selection_started = elapsed()
+    publish("casp_selection", sweeps, evaluations)
+    chosen = archive.select()
+    selected = backbone.model(chosen.angles)
+    selection_ms = elapsed() - selection_started
+    refinement_started = elapsed()
+    atomic_evaluations = 0
+    refined = None
+    refinement_status = "disabled" if not config.refine else "length_limit"
+    if refinement_cap:
+        refinement_status = "wall_budget"
+        if remaining() > 2 * reserve + 0.1:
+            publish("casp_refinement", 0, evaluations)
+            try:
+                packing = pack_atomic(
+                    selected,
+                    _rotamers(),
+                    budget=ExecutionBudget(
+                        max_evaluations=refinement_cap,
+                        max_wall_ms=max(1, int((remaining() - reserve) * 1000)),
+                    ),
+                    context=ExecutionContext(
+                        checkpoint=checkpoint,
+                        remaining_seconds=lambda: max(0.0, remaining() - reserve),
+                    ),
+                    residue_order="clash_priority",
+                    cache_pair_terms=True,
+                )
+            except InitialAtomicPackingUnavailable as error:
+                atomic_evaluations = error.evaluations
+                refinement_status = str(error)
+            else:
+                atomic_evaluations = packing.evaluations
+                audit = audit_atomic_geometry(packing.best_model, _rotamers())
+                refinement_status = (
+                    "refined" if audit.hard_sterics.hard_steric_valid else "hard_overlap"
+                )
+                if refinement_status == "refined":
+                    refined = packing.best_model
+    refinement_ms = elapsed() - refinement_started
+    publish("casp_export", 0, evaluations + atomic_evaluations)
+    candidates = tuple(
+        CaspCandidate(backbone.model(state.angles), state.total, state.trajectory)
+        for state in sorted(archive.records, key=lambda state: state.total)
+    )
+    checkpoint()
+    stats = CaspStatistics(
+        str(scorer.device),
+        count,
+        starts,
+        sweeps,
+        proposals,
+        accepted,
+        invalid,
+        exchanges_attempted,
+        exchanges_accepted,
+        dict(zip(MOVE_NAMES, map(int, attempts), strict=True)),
+        dict(zip(MOVE_NAMES, map(int, successes), strict=True)),
+        initialization_evaluations,
+        evaluations,
+        atomic_evaluations,
+        len(candidates),
+        preparation_ms,
+        sampling_ms,
+        selection_ms,
+        refinement_ms,
+        elapsed(),
+        scorer.peak_vram_bytes,
+    )
+    return CaspOutcome(
+        selected,
+        candidates,
+        refined,
+        stats,
+        tuple(trace),
+        initial,
+        _objective(chosen.components),
+        candidates[0].total,
+        "evaluation_budget" if evaluations == coarse_limit else "wall_budget",
+        refinement_status,
+        {
+            "preparation": prepared.provenance,
+            "guidance": guide_provenance,
+            "restraints": len(restraints),
+        },
+    )

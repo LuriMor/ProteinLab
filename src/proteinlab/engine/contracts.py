@@ -2,7 +2,7 @@ from collections.abc import Callable
 from enum import StrEnum
 from hashlib import sha256
 from json import dumps
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from pydantic import (
     BaseModel,
@@ -15,6 +15,9 @@ from pydantic import (
 )
 
 RESIDUES = frozenset("ACDEFGHIKLMNPQRSTVWY")
+
+if TYPE_CHECKING:
+    from proteinlab.engine.reference_structure import ReferenceStructure
 # JSON consumers must round-trip the exact seed as a browser integer.
 MAX_SEED = 2**53 - 1
 Seed = Annotated[int, Field(strict=True, ge=0, le=MAX_SEED)]
@@ -170,10 +173,14 @@ class ExecutionContext:
         checkpoint: Callable[[], None] = lambda: None,
         progress: Callable[[RunProgress], None] = lambda _: None,
         remaining_seconds: Callable[[], float | None] = lambda: None,
+        predicted_reference: Callable[
+            [str, float, Callable[[], None]], "tuple[ReferenceStructure, dict] | None"
+        ] = lambda *_: None,
     ) -> None:
         self.checkpoint = checkpoint
         self._progress = progress
         self._remaining_seconds = remaining_seconds
+        self.predicted_reference = predicted_reference
 
     def remaining_seconds(self) -> float | None:
         """Return the caller's remaining cooperative wall budget if available."""

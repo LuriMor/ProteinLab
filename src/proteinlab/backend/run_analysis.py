@@ -15,6 +15,7 @@ from proteinlab.backend.schemas import (
     AnnealingTracePointView,
     ApiProblem,
     ArtifactView,
+    AtomicBondView,
     AtomicStericAuditView,
     BackboneContactView,
     BackboneHydrogenBondView,
@@ -38,6 +39,7 @@ from proteinlab.engine.backbone_io import (
     read_mmcif_sites,
     read_pdb_sites,
 )
+from proteinlab.engine.casp.solver import CASP_IDS, CASP_REFINED_SCHEMAS, CASP_SUMMARY_SCHEMA
 from proteinlab.engine.contracts import ArtifactKind, Representation, RunSnapshot
 from proteinlab.engine.energy_data import score_parameters
 from proteinlab.engine.ga_solver import GA_SUMMARY_SCHEMA
@@ -86,7 +88,13 @@ def run_analysis(runs: Runs, run_id: UUID, stage: StructureStage = "backbone") -
             for artifact in run.result.artifacts
         }
     models = {}
-    for name, (pdb_schema, mmcif_schema) in STRUCTURE_SCHEMAS.items():
+    casp = snapshot.algorithm_id in CASP_IDS
+    stage_schemas = (
+        {"backbone": STRUCTURE_SCHEMAS["backbone"], "refined": CASP_REFINED_SCHEMAS}
+        if casp
+        else STRUCTURE_SCHEMAS
+    )
+    for name, (pdb_schema, mmcif_schema) in stage_schemas.items():
         pdb = artifacts.get((ArtifactKind.STRUCTURE, "pdb", pdb_schema))
         mmcif = artifacts.get((ArtifactKind.STRUCTURE, "mmcif", mmcif_schema))
         if pdb is not None:
@@ -95,18 +103,23 @@ def run_analysis(runs: Runs, run_id: UUID, stage: StructureStage = "backbone") -
         raise ApiProblem(
             409, "analysis_unavailable", "No supported saved backbone PDB is available"
         )
-    if stage not in models or (stage != "backbone" and snapshot.algorithm_id != "hybrid"):
+    if stage not in models or (
+        stage != "backbone" and not (casp or snapshot.algorithm_id == "hybrid")
+    ):
         raise ApiProblem(
             409, "structure_stage_unavailable", "The selected saved structure stage is unavailable"
         )
     pdb_artifact, selected_mmcif = models[stage]
     heavy = stage in ("reconstructed", "refined")
-    mmcif_artifact = models.get("backbone", (None, None))[1] if heavy else selected_mmcif
+    mmcif_artifact = (
+        models.get("backbone", (None, None))[1] if heavy and not casp else selected_mmcif
+    )
     summary_schema = {
         "sa": SA_SUMMARY_SCHEMA,
         "ga": GA_SUMMARY_SCHEMA,
         "remc": REMC_SUMMARY_SCHEMA,
         "hybrid": HYBRID_SUMMARY_SCHEMA,
+        **dict.fromkeys(CASP_IDS, CASP_SUMMARY_SCHEMA),
     }.get(snapshot.algorithm_id)
     summary_artifact = artifacts.get((ArtifactKind.METRICS, "json", summary_schema))
     summary = read_summary(runs, summary_artifact, fingerprint)
@@ -201,6 +214,7 @@ def describe_run(
     sequence = snapshot.sequence
     pdb = read_artifact(runs, pdb_artifact)
     heavy = stage in ("reconstructed", "refined")
+    casp = snapshot.algorithm_id in CASP_IDS
     if heavy:
         layout = heavy_layout(sequence)
     else:
@@ -211,9 +225,14 @@ def describe_run(
     displayed_backbone = np.asarray([positions[:4] for positions in displayed])
     atomic_bonds = None
     if heavy:
-        if hybrid is None or hybrid.atomic is None:
+        if casp:
+            atomic_bonds = TypeAdapter(list[AtomicBondView]).validate_python(
+                summary.get("refinement", {}).get("bonds")
+            )
+        elif hybrid is not None and hybrid.atomic is not None:
+            atomic_bonds = hybrid.atomic.bonds
+        else:
             raise ValueError("The saved heavy-atom covalent graph is unavailable")
-        atomic_bonds = hybrid.atomic.bonds
         atom_count = sum(len(atoms) for atoms in layout)
         pairs = {(bond.first, bond.second) for bond in atomic_bonds}
         if len(pairs) != len(atomic_bonds) or any(
@@ -222,7 +241,13 @@ def describe_run(
             raise ValueError("Saved covalent pairs do not match the atom map")
     coordinates = displayed_backbone
     if mmcif_artifact is not None:
-        coordinates = read_mmcif_backbone(read_artifact(runs, mmcif_artifact), sequence)
+        cif = read_artifact(runs, mmcif_artifact)
+        if casp and heavy:
+            all_atoms = read_mmcif_sites(cif, sequence, layout)
+            starts = np.cumsum([0, *(len(site) for site in layout[:-1])])
+            coordinates = np.asarray(all_atoms)[starts[:, None] + np.arange(4)]
+        else:
+            coordinates = read_mmcif_backbone(cif, sequence)
         # The two formats are rounded independently to three and six decimal places.
         if np.max(np.abs(coordinates - displayed_backbone)) > 0.000501:
             raise ValueError("Saved backbone coordinates differ beyond export precision")
@@ -267,7 +292,7 @@ def describe_run(
     trace = genetic_trace = None
     replica_exchange_trace = replica_temperatures = replica_traversals = None
     try:
-        if snapshot.algorithm_id == "sa":
+        if snapshot.algorithm_id == "sa" or casp:
             trace = ANNEALING_TRACE_ADAPTER.validate_python(summary["trace"])
         elif snapshot.algorithm_id == "ga":
             genetic_trace = GENETIC_TRACE_ADAPTER.validate_python(summary["trace"])

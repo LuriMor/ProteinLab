@@ -11,6 +11,7 @@ import type { Series } from "./workspace-plots";
 import { MetricGrid, Reduction, ScoreComparison, StageBars, useInitialObjective } from "./results-presentation";
 import { EnergyResults } from "./EnergyResults";
 import { nativeEngineName } from "./native-folding";
+import { isCasp } from "./casp-folding";
 
 const resultTabs = [
   { key: "optimizer", label: "Optimizer", Icon: ChartNoAxesCombined },
@@ -69,6 +70,7 @@ const geneticDiversitySeries: Series<GeneticTracePointView>[] = [
 ];
 
 function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAnalysisView; initial?: Objective }) {
+  const casp = isCasp(run.snapshot.algorithm_id);
   const genetic = run.snapshot.algorithm_id === "ga";
   const replicaExchange = run.snapshot.algorithm_id === "remc";
   const annealing = !genetic && !replicaExchange;
@@ -86,6 +88,16 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
   const invalid = countMetric(run, "invalid");
   const temperature = last?.temperature;
   const fraction = countMetric(run, "acceptance_fraction");
+  const minimum = countMetric(run, "minimum_sampled_objective");
+  const guidance = object(object(run.result?.metrics?.guidance).value);
+  const device = object(run.result?.metrics?.compute_device).value;
+  const refinement = object(run.result?.metrics?.refinement_status).value;
+  const stages = casp ? [
+    { label: "Input preparation", elapsed: countMetric(run, "preparation_ms"), evaluations: 0 },
+    { label: "Fragment search", elapsed: countMetric(run, "sampling_ms"), evaluations: countMetric(run, "coarse_evaluations") },
+    { label: "Consensus selection", elapsed: countMetric(run, "selection_ms"), evaluations: 0 },
+    { label: "Heavy-atom refinement", elapsed: countMetric(run, "refinement_ms"), evaluations: countMetric(run, "atomic_evaluations") },
+  ] : [{ label: genetic ? "Genetic algorithm" : replicaExchange ? "Replica exchange" : "Simulated annealing", elapsed, evaluations }];
   const liveScore = genetic ? population?.mean_objective ?? progress?.current_objective
     : replicaExchange ? replicas?.slot_objectives[0] ?? progress?.current_objective
       : progress?.current_objective ?? last?.current_objective;
@@ -99,12 +111,13 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
       <MetricGrid items={[
         { label: "Execution time", value: elapsed == null ? "Unavailable" : <>{number(elapsed / 1000)} <small>s</small></> },
         { label: "Total evaluations", value: number(evaluations) },
-        { label: "Best backbone", value: number(score?.total ?? progress?.best_objective), hint: "Lower reduced score is better for this objective; it is not structural accuracy." },
+        { label: casp ? "Selected backbone" : "Best backbone", value: number(casp ? score?.total : score?.total ?? progress?.best_objective), hint: casp ? "The saved model is selected by score and trajectory consensus." : "Lower reduced score is better for this objective; it is not structural accuracy." },
         { label: "Score reduction", value: <Reduction initial={initial?.total} best={score?.total} />,
           hint: "100 × (initial − best) / |initial|. Unavailable for a zero initial score; negative means the objective increased. Not an accuracy percentage." },
       ]} />
-      <ScoreComparison initial={initial?.total} best={score?.total ?? progress?.best_objective} />
-      <StageBars stages={[{ label: genetic ? "Genetic algorithm" : replicaExchange ? "Replica exchange" : "Simulated annealing", elapsed, evaluations }]} />
+      <ScoreComparison initial={initial?.total} best={casp ? score?.total : score?.total ?? progress?.best_objective}
+        resultLabel={casp ? "Selected" : undefined} />
+      <StageBars stages={stages} />
       {!!trace?.length && (
         <>
           <TracePlot trace={trace} label="Objective" unit="reduced units" series={scoreSeries} />
@@ -140,7 +153,20 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
           {run.termination && <><dt>Termination</dt><dd>{humanize(run.termination)}</dd></>}
           {run.failure_code && <><dt>Failure</dt><dd>{humanize(run.failure_code)}</dd></>}
           {(score?.total ?? progress?.best_objective) != null &&
-            <><dt>Best score</dt><dd>{number(score?.total ?? progress?.best_objective)} reduced</dd></>}
+            <><dt>{casp && score ? "Selected score" : "Best score"}</dt><dd>{number(score?.total ?? progress?.best_objective)} reduced</dd></>}
+          {casp && run.result && <>
+            <dt>Minimum sampled score</dt><dd>{number(minimum)} reduced</dd>
+            <dt>Independent starts</dt><dd>{number(countMetric(run, "independent_starts"))}</dd>
+            <dt>Retained candidates</dt><dd>{number(countMetric(run, "retained_candidates"))}</dd>
+            <dt>Compute device</dt><dd>{typeof device === "string" ? device.toUpperCase() : "Unavailable"}</dd>
+            <dt>Refinement</dt><dd>{typeof refinement === "string" ? humanize(refinement) : "Unavailable"}</dd>
+            {guidance.mode === "ai_target_guided_reconstruction" && <>
+              <dt>Guidance</dt><dd>AI target-guided reconstruction · {number(countMetric(run, "distance_restraints"))} restraints</dd>
+            </>}
+            {guidance.mode === "classical_fallback" && <>
+              <dt>Guidance</dt><dd>{typeof guidance.reason === "string" ? guidance.reason : "Classical fallback"}</dd>
+            </>}
+          </>}
           {liveScore != null && <><dt>{liveScoreLabel}</dt><dd>{number(liveScore)} reduced</dd></>}
           {generation != null && <><dt>Generation</dt><dd>{number(generation)}</dd></>}
           {sweeps != null && <><dt>Completed sweeps</dt><dd>{number(sweeps)}</dd></>}

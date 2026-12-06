@@ -136,15 +136,17 @@ function ReferenceConfidence({ reference }: { reference: Reference }) {
   </>;
 }
 
-export function ReferenceResults({ reference, comparison, foldPending, retryComparison }: {
+export function ReferenceResults({ reference, comparison, foldPending, retryComparison, guided }: {
   reference: Reference;
   comparison?: Comparison | null;
   foldPending?: boolean;
   retryComparison?: () => void;
+  guided?: boolean;
 }) {
   return (
     <>
       <h3 className="comparison-producer">{reference.model}</h3>
+      {guided && <p className="muted">This prediction supplied distance restraints for the selected fold.</p>}
       {comparison ? <Agreement comparison={comparison} reference={reference} /> : <>
         <p className="muted" role="status">{foldPending ? "Waiting for the folded structure to compare."
           : comparison === undefined ? "Loading agreement…" : "Agreement unavailable for this model."}</p>

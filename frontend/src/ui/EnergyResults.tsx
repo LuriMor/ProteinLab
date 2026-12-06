@@ -5,6 +5,7 @@ import { ScoreTable } from "./HybridResults";
 import { MetricGrid, Reduction, ScoreComparison } from "./results-presentation";
 import { number, TracePlot } from "./workspace-plots";
 import { nativeEngineName } from "./native-folding";
+import { isCasp } from "./casp-folding";
 
 const terms = [
   { key: "electrostatic", label: "Electrostatic", explanation: "Screened formal-charge proxy at fixed pH, including termini." },
@@ -13,13 +14,15 @@ const terms = [
   { key: "solvation", label: "Solvation", explanation: "Backbone solvent exposure and the sourced solvation scale." },
   { key: "steric", label: "Steric", explanation: "Repulsive backbone steric overlap penalty." },
   { key: "torsion", label: "Torsion", explanation: "Sourced statistical backbone torsion preferences." },
+  { key: "restraint", label: "Distance restraints", explanation: "Deviation from sparse AI-derived Cα distance observations." },
 ];
 
 function EnergyBars({ score }: { score: Objective }) {
-  const max = Math.max(0, ...terms.map((term) => Math.abs(score.weighted_components[term.key] ?? 0)));
+  const present = terms.filter((term) => Object.hasOwn(score.weighted_components, term.key));
+  const max = Math.max(0, ...present.map((term) => Math.abs(score.weighted_components[term.key] ?? 0)));
   return <figure className="science-energy" aria-label="Weighted backbone energy contributions">
     <figcaption>Weighted contributions <span className="muted">· reduced score</span></figcaption>
-    {terms.map((term) => {
+    {present.map((term) => {
       const value = score.weighted_components[term.key];
       const available = value != null && Number.isFinite(value);
       const width = available && max > 0 ? Math.abs(value) / max * 50 : 0;
@@ -39,6 +42,7 @@ export function EnergyResults({ run, ledger, initial, children }: {
   run: RunView; ledger?: HybridAnalysisView | null; initial?: Objective; children: ReactNode;
 }) {
   const hybrid = run.snapshot.algorithm_id === "hybrid";
+  const casp = isCasp(run.snapshot.algorithm_id);
   const score = hybrid ? ledger?.best_objective : run.result?.objective;
   const starting = hybrid ? ledger?.initial_objective : initial;
   const atomic = ledger?.atomic;
@@ -53,21 +57,21 @@ export function EnergyResults({ run, ledger, initial, children }: {
   </>;
   return <>
     <MetricGrid items={[
-      { label: "Backbone score", value: number(score?.total), hint: "Saved best backbone objective in reduced units. Lower is better for this exploratory model, not proof of structural accuracy." },
+      { label: "Backbone score", value: number(score?.total), hint: casp ? "Selected backbone objective in reduced units." : "Saved best backbone objective in reduced units. Lower is better for this exploratory model, not proof of structural accuracy." },
       { label: "Score reduction", value: <Reduction initial={starting?.total} best={score?.total} />,
-        hint: "100 × (initial − saved best) / |initial|. Undefined at zero; negative indicates an increased score." },
+        hint: "100 × (initial − saved score) / |initial|. Undefined at zero. A negative value indicates an increased score." },
     ]} />
     {score ? <EnergyBars score={score} /> : <p className="science-note">{run.status === "completed" ? "Saved backbone score unavailable." : "Energy components become available after a completed fold."}</p>}
     <details className="workspace-details science-technical"><summary>Energy values and parameters</summary>
       {score && <ScoreTable score={score} label="Backbone components · raw / weighted" />}
       <p className="science-note">Objective units: {score?.units ?? "Unavailable"}. Score version: {run.snapshot.science.score}.</p>
-      <ScoreComparison initial={starting?.total} best={score?.total} />
+      <ScoreComparison initial={starting?.total} best={score?.total} resultLabel={casp ? "Selected" : undefined} />
       {starting && <details className="workspace-details"><summary>Initial backbone terms</summary><ScoreTable score={starting} label="Initial backbone components" /></details>}
-      <table className="score-table"><caption>Recorded energy weights</caption>
+      {!casp && <table className="score-table"><caption>Recorded energy weights</caption>
         <thead><tr><th scope="col">Term</th><th scope="col">Weight</th></tr></thead>
-        <tbody>{terms.map((term) => <tr key={term.key}><th scope="row">{term.label}</th>
+        <tbody>{terms.filter((term) => term.key !== "restraint").map((term) => <tr key={term.key}><th scope="row">{term.label}</th>
           <td>{number(typeof run.snapshot.parameters[term.key] === "number" ? run.snapshot.parameters[term.key] as number : undefined)}</td></tr>)}</tbody>
-      </table>
+      </table>}
     </details>
     {hybrid && <section className="science-packing" aria-label="Heavy-atom packing objective">
       <h3>Heavy-atom packing</h3>

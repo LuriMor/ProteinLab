@@ -28,6 +28,7 @@ from proteinlab.backend.schemas import (
     StructureStage,
 )
 from proteinlab.engine.backbone_io import BACKBONE_LAYOUT, read_mmcif_sites, read_pdb_sites
+from proteinlab.engine.casp.solver import CASP_IDS, CASP_REFINED_SCHEMAS
 from proteinlab.engine.chemistry import residue
 from proteinlab.engine.contracts import ArtifactKind
 from proteinlab.engine.hybrid_solver import STRUCTURE_SCHEMAS
@@ -129,7 +130,11 @@ def compare_reference(
     if run.result is None:
         return None
     sequence = run.snapshot["sequence"]
-    pdb_schema, cif_schema = STRUCTURE_SCHEMAS[stage]
+    pdb_schema, cif_schema = (
+        CASP_REFINED_SCHEMAS
+        if stage == "refined" and run.snapshot["algorithm_id"] in CASP_IDS
+        else STRUCTURE_SCHEMAS[stage]
+    )
     sources = {
         item.format: item
         for item in run.result.artifacts

@@ -12,6 +12,7 @@ from threading import Event, Lock
 from time import monotonic
 from uuid import UUID, uuid4
 
+from pydantic import TypeAdapter
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
@@ -24,6 +25,7 @@ from proteinlab.backend.reference_store import (
     fail_reference,
     next_reference,
     reference_artifacts,
+    reference_for_sequence,
     save_reference,
 )
 from proteinlab.backend.runs import Runs
@@ -36,6 +38,7 @@ from proteinlab.engine.contracts import (
     RunSnapshot,
     SolverResult,
 )
+from proteinlab.engine.reference_structure import ReferenceStructure
 from proteinlab.engine.registry import INSTALLED_SOLVERS, run_solver
 from proteinlab.engine.rosetta_cm import NoTemplateMatch
 
@@ -212,11 +215,44 @@ class Worker:
             last_write = monotonic()
             last_stage = progress.stage
 
+        def predicted_reference(
+            sequence: str,
+            wait: float,
+            check: Callable[[], None],
+        ) -> tuple[ReferenceStructure, dict] | None:
+            deadline = monotonic() + wait
+            while True:
+                check()
+                with self.runs.sessions() as session:
+                    prediction = reference_for_sequence(session, sequence)
+                    if prediction is None or prediction.status == "unavailable":
+                        return None
+                    if prediction.status == "ready":
+                        storage = reference_artifacts(self.runs.artifacts)
+                        if not prediction.artifacts or not all(
+                            storage.verify(item) for item in prediction.artifacts
+                        ):
+                            return None
+                        structure = TypeAdapter(ReferenceStructure).validate_python(
+                            prediction.structure
+                        )
+                        return structure, {
+                            **prediction.provenance,
+                            "reference_identity": prediction.identity,
+                        }
+                if (remaining := deadline - monotonic()) <= 0:
+                    return None
+                stopping.wait(min(remaining, POLL_INTERVAL))
+
         try:
             result = run_solver(
                 self.runs.registry,
                 snapshot,
-                ExecutionContext(checkpoint=checkpoint, progress=publish),
+                ExecutionContext(
+                    checkpoint=checkpoint,
+                    progress=publish,
+                    predicted_reference=predicted_reference,
+                ),
             )
             self.complete(run_id, result, elapsed(), verify_lock)
         except ExecutionCancelled:

@@ -21,5 +21,8 @@ build/
 /PROJECT_DETAILS.md
 /codex/
 /context/
-/tests/
+/tests/*
+!/tests/test_casp_energy.py
+!/tests/test_casp_inputs.py
+!/tests/test_casp_solver.py
 /frontend/tests/

@@ -12,6 +12,7 @@ import {
   object, parameterGroups, parameterProperties, parameterProperty, parameterValues, retainCompatibleParameters,
 } from "../parameters";
 import { AdvancedParameters } from "./AdvancedParameters";
+import { caspStageModels, isCasp } from "./casp-folding";
 import { isModelStage, modelStages } from "./hybrid-stages";
 import { nativeEngineName } from "./native-folding";
 import { ReferenceModelStatus, ReferenceResults } from "./ReferenceResults";
@@ -505,7 +506,9 @@ function RunControls({
         <label className="workspace-algorithm">
           <span className="field-label">Model stage</span>
           <select className="line-input" value={stages.stage} onChange={(event) => selectStage(event.target.value)}>
-            {Object.entries(modelStages).map(([stage, label]) => {
+            {Object.entries(modelStages).filter(([stage]) =>
+              !isCasp(run.snapshot.algorithm_id) || stages.models.some((model) => model.stage === stage)
+            ).map(([stage, label]) => {
               const available = stages.models.some((model) => model.stage === stage);
               return <option key={stage} value={stage} disabled={!available}>
                 {label}{available ? "" : " (unavailable)"}
@@ -543,8 +546,8 @@ function WorkspaceView({
   const analysisPath = run.status === "completed" ? resourcePath(apiRoutes.getRunAnalysis.path, "run_id", run.id) : null;
   const { resource: backbone, retry: retryBackbone } = useResource<RunAnalysisView>(analysisPath);
   const baseModel = backbone.status === "ready" ? backbone.data : undefined;
-  const known = hybrid && isModelStage(selectedStage) ? selectedStage : "backbone";
-  const availableModels = baseModel?.hybrid?.models;
+  const availableModels = baseModel?.hybrid?.models ?? caspStageModels(run);
+  const known = (hybrid || availableModels) && isModelStage(selectedStage) ? selectedStage : "backbone";
   const omitted = availableModels && !availableModels.some((model) => model.stage === known);
   const stage = omitted ? "backbone" : known;
   const { resource: alternate, retry: retryAlternate } = useResource<RunAnalysisView>(
@@ -557,11 +560,11 @@ function WorkspaceView({
   useEffect(() => { if (model) setLastModel(model); }, [model]);
   const retainedModel = model ?? lastModel;
   const ledger = baseModel?.hybrid ?? model?.hybrid;
-  const stages: HybridStageControls | undefined = ledger ? {
-    requested: selectedStage, stage, models: ledger.models,
+  const stages: HybridStageControls | undefined = availableModels ? {
+    requested: selectedStage, stage, models: availableModels,
     fallback: !!selectedStage && (selectedStage !== known || !!omitted),
   } : undefined;
-  const stageModel = model && ledger?.models.find((item) => item.stage === model.model_stage);
+  const stageModel = model && availableModels?.find((item) => item.stage === model.model_stage);
   const referenceState = useRunReference(run.id, run.status === "completed");
   const baseReference = referenceState.state.status === "loaded" ? referenceState.state.data : undefined;
   const reference = baseReference?.status === "ready" && baseReference.reference?.sequence === run.snapshot.sequence
@@ -573,6 +576,7 @@ function WorkspaceView({
     : stageReference.status === "ready" ? (stageReference.data.comparison ?? null)
     : stageReference.status === "error" ? null : undefined;
   const referenceResults = reference ? <ReferenceResults reference={reference} comparison={comparison}
+    guided={object(object(run.result?.metrics?.guidance).value).reference_identity === reference.identity}
     foldPending={run.status === "queued" || run.status === "running"}
     retryComparison={stage !== "backbone" && stageReference.status === "error" ? retryStageReference : undefined} />
     : <ReferenceModelStatus {...referenceState} />;
@@ -648,7 +652,7 @@ function WorkspaceView({
       <main className="workspace-model" aria-label="Model">
         {(retainedModel || showReference) && (
           <div className="workspace-active-model" aria-hidden={!modelVisible} inert={!modelVisible}>
-            <RunMolecule runId={run.id} analysis={retainedModel} ref={molecule}
+            <RunMolecule runId={run.id} analysis={retainedModel} ref={molecule} selectedBackbone={isCasp(run.snapshot.algorithm_id)}
               reference={reference} comparison={comparison} layers={layers}
               referenceRepresentation={views.reference.representation} referenceColoring={views.reference.coloring}
               referenceSelectionMode={views.reference.selectionMode}

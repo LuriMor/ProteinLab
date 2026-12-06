@@ -17,13 +17,13 @@ export function MetricGrid({ items }: { items: Array<{ label: string; value: Rea
   </div>)}</dl>;
 }
 
-export function ScoreComparison({ initial, best, label = "Backbone score" }: {
-  initial?: number | null; best?: number | null; label?: string;
+export function ScoreComparison({ initial, best, label = "Backbone score", resultLabel = "Best" }: {
+  initial?: number | null; best?: number | null; label?: string; resultLabel?: string;
 }) {
   const maximum = Math.max(Math.abs(initial ?? 0), Math.abs(best ?? 0));
   return <figure className="science-score-comparison" aria-label={label + " comparison"}>
     <figcaption>{label}<Help label="About score comparison">Lower is better for this objective. Bars share a zero baseline, with negative scores to the left and positive scores to the right. Signed values are shown alongside.</Help></figcaption>
-    {[{ label: "Initial", value: initial }, { label: "Best", value: best }].map((item) => <div key={item.label}>
+    {[{ label: "Initial", value: initial }, { label: resultLabel, value: best }].map((item) => <div key={item.label}>
       <span>{item.label}</span><span className="science-score-track"><i style={{ width: `${maximum && item.value != null ? Math.abs(item.value) / maximum * 50 : 0}%`, left: `${item.value != null && item.value < 0 && maximum ? 50 - Math.abs(item.value) / maximum * 50 : 50}%` }} /></span>
       <strong>{number(item.value)}</strong>
     </div>)}

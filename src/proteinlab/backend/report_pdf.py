@@ -20,6 +20,7 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from proteinlab.backend.schemas import RunAnalysisView, RunReferenceView, RunView
+from proteinlab.engine.casp.solver import CASP_IDS
 from proteinlab.engine.contracts import Objective
 from proteinlab.engine.native_output import NATIVE_ENGINE_IDS, NATIVE_EVALUATIONS
 
@@ -46,6 +47,8 @@ ALGORITHMS = {
     "ga": "Genetic algorithm",
     "remc": "Replica exchange Monte Carlo",
     "hybrid": "Hybrid folding and atomic refinement",
+    "casp-classical": "ProteinLab-CASP Classical",
+    "casp-hybrid": "ProteinLab-CASP Hybrid",
 }
 REFERENCE_REASONS = {
     "sequence_limit": "This historical sequence exceeds the current 50-residue reference limit.",
@@ -865,8 +868,20 @@ def build_report_pdf(
     )
     if run.result.objective is not None:
         objective = run.result.objective
+        model_label = "Selected" if run.snapshot.algorithm_id in CASP_IDS else "Best saved"
         report.paragraph(
-            f"Best saved backbone objective {text_value(objective.total)} {objective.units}."
+            f"{model_label} backbone objective {text_value(objective.total)} {objective.units}."
+        )
+    guidance = run.result.metrics.get("guidance")
+    if (
+        run.snapshot.algorithm_id in CASP_IDS
+        and guidance is not None
+        and isinstance(guidance.value, dict)
+        and guidance.value.get("mode") == "ai_target_guided_reconstruction"
+    ):
+        report.paragraph(
+            "AI target-guided reconstruction. "
+            f"Distance source {guidance.value.get('model') or 'saved AI prediction'}."
         )
     inputs(report, run)
     optimizer(report, run, analysis)

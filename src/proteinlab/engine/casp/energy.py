@@ -1,0 +1,341 @@
+"""Exact batched scoring of the coarse trans-backbone search representation."""
+
+from dataclasses import dataclass
+from math import isfinite, pi
+from typing import Literal
+
+import numpy as np
+from numpy.typing import NDArray
+
+from proteinlab.engine.contracts import normalize_sequence
+from proteinlab.engine.energy import SCORE_UNITS, electrostatic_constants
+from proteinlab.engine.energy_data import score_data
+from proteinlab.engine.geometry import BACKBONE_ELEMENTS
+from proteinlab.engine.ramachandran import category_for
+
+TERMS = ("steric", "mj", "electrostatic", "torsion", "hbond", "restraint")
+RAW_UNITS = dict.fromkeys(TERMS, SCORE_UNITS)
+# Limit live candidate/pair intermediates independently of total batch size.
+BATCH_CHUNK = 64
+PAIR_CHUNK = 8192
+
+Device = Literal["auto", "cpu", "cuda"]
+FloatArray = NDArray[np.float64]
+
+
+@dataclass(frozen=True, slots=True)
+class DistanceRestraint:
+    """A Cα distance observation with a standard deviation, both in ångströms."""
+
+    i: int
+    j: int
+    target_angstrom: float
+    sigma_angstrom: float
+
+
+def _array_backend(device: Device):
+    if device == "cpu":
+        return np
+    if device not in ("auto", "cuda"):
+        raise ValueError(f"Unknown CASP scoring device {device!r}")
+    try:
+        import cupy
+    except (ImportError, OSError) as error:
+        if device == "cuda":
+            raise RuntimeError("CASP CUDA scoring requires the optional CuPy runtime") from error
+        return np
+    try:
+        # Include a kernel, since a visible device alone does not prove NVRTC works.
+        if cupy.cuda.runtime.getDeviceCount() > 0:
+            (cupy.zeros(1, dtype=cupy.float64) + 1).get()
+            return cupy
+    except (
+        cupy.cuda.runtime.CUDARuntimeError,
+        cupy.cuda.compiler.CompileException,
+        OSError,
+        RuntimeError,
+    ) as error:
+        if device == "cuda":
+            raise RuntimeError("CASP CUDA scoring could not initialize CuPy") from error
+    if device == "cuda":
+        raise RuntimeError("CASP CUDA scoring requires an accessible NVIDIA GPU")
+    return np
+
+
+class BatchEnergy:
+    """Sum fixed-topology pair, torsion and optional Gaussian restraint terms.
+
+    Every column is dimensionless in the existing reduced-score convention.
+    Inputs use N/Cα/C/O coordinates and fitted side-chain centers in ångströms.
+    Glycine uses Cα for its center. Torsions are φ/ψ with fixed trans ω and the
+    terminal φ/ψ rows omitted from the conformational prior.
+    """
+
+    def __init__(self, sequence: str, device: Device = "auto") -> None:
+        self.sequence = normalize_sequence(sequence)
+        self._xp = xp = _array_backend(device)
+        self.device = "cpu" if xp is np else "cuda"
+        data = score_data()
+        self.dataset_versions = data.dataset_versions.copy()
+        self._parameters = p = data.parameters
+        self._electrostatics = electrostatic_constants(data)
+        count = len(self.sequence)
+
+        # Backbone covalent paths are linear N–Cα–C with O on a branch at C.
+        vdw = np.tile([p["bondi_radii_angstrom"][atom] for atom in BACKBONE_ELEMENTS], count)
+        covalent = np.tile(
+            [p["covalent_radii_angstrom"][atom] for atom in BACKBONE_ELEMENTS], count
+        )
+        path = (3 * np.arange(count)[:, None] + [0, 1, 2, 2]).ravel()
+        branch = np.tile([0, 0, 0, 1], count)
+        i, j = np.triu_indices(count * 4, 1)
+        nonbonded = (
+            abs(path[i] - path[j]) + branch[i] + branch[j] > p["excluded_through_backbone_bonds"]
+        )
+        i, j = i[nonbonded], j[nonbonded]
+        self._steric = tuple(
+            xp.asarray(a) for a in (i, j, vdw[i] + vdw[j], covalent[i] + covalent[j])
+        )
+
+        i, j = np.triu_indices(count, p["mj_minimum_sequence_separation"])
+        letters = np.array([data.mj_order.index(letter) for letter in self.sequence])
+        self._contact = tuple(xp.asarray(a) for a in (i, j, data.mj_rt[letters[i], letters[j]]))
+        self._glycine = xp.asarray(
+            [i for i, code in enumerate(self.sequence) if code == "G"], dtype=np.intp
+        )
+
+        charged = [i for i, code in enumerate(self.sequence) if code in p["sidechain_charges"]]
+        self._charged = xp.asarray(charged, dtype=np.intp)
+        sites = np.array([0, count - 1, *charged])
+        charge = np.array(
+            [
+                p["terminal_charges"]["n_terminus"],
+                p["terminal_charges"]["c_terminus"],
+                *(p["sidechain_charges"][self.sequence[i]] for i in charged),
+            ]
+        )
+        i, j = np.triu_indices(len(sites), 1)
+        separated = abs(sites[i] - sites[j]) >= 2
+        i, j = i[separated], j[separated]
+        self._charge = tuple(xp.asarray(a) for a in (i, j, charge[i] * charge[j]))
+
+        self._donors = np.array(
+            [i for i, code in enumerate(self.sequence) if i and code != "P"], dtype=np.intp
+        )
+        categories = tuple(data.rama_probabilities)
+        tables = np.stack([data.rama_probabilities[category] for category in categories])
+        self._rama = xp.asarray(tables)
+        self._rama_peak = xp.asarray(tables.max(axis=(1, 2)))
+        self._rama_categories = xp.asarray(
+            [
+                categories.index(category_for(self.sequence, i, pi).value)
+                for i in range(1, count - 1)
+            ],
+            dtype=np.intp,
+        )
+        self._pool = None if xp is np else xp.cuda.MemoryPool()
+        self.peak_vram_bytes: int | None = None if xp is np else 0
+
+    def _pair_distances(self, xyz, i, j):
+        delta = xyz[:, i] - xyz[:, j]
+        return self._xp.sqrt((delta * delta).sum(axis=-1))
+
+    def _steric_score(self, xyz):
+        xp = self._xp
+        i, j, vdw, hard = self._steric
+        total = xp.zeros(len(xyz), dtype=xp.float64)
+        for start in range(0, len(i), PAIR_CHUNK):
+            block = slice(start, start + PAIR_CHUNK)
+            r = self._pair_distances(xyz, i[block], j[block])
+            # Clamp rejected distances only to keep invalid rows finite until the gate.
+            bump = xp.maximum((vdw[block] / xp.maximum(r, hard[block])) ** 6 - 1, 0)
+            total += (bump * bump).sum(axis=1)
+            total = xp.where((r < hard[block]).any(axis=1), xp.inf, total)
+        return total
+
+    def _contact_score(self, xyz):
+        xp = self._xp
+        i, j, potential = self._contact
+        total = xp.zeros(len(xyz), dtype=xp.float64)
+        for start in range(0, len(i), PAIR_CHUNK):
+            block = slice(start, start + PAIR_CHUNK)
+            r = self._pair_distances(xyz, i[block], j[block])
+            total += ((r <= self._parameters["mj_cutoff_angstrom"]) * potential[block]).sum(axis=1)
+            total = xp.where((r <= 0).any(axis=1), xp.inf, total)
+        return total
+
+    def _electrostatic_score(self, coordinates, centers):
+        xp = self._xp
+        i, j, product = self._charge
+        sites = xp.concatenate(
+            (coordinates[:, :1, 0], coordinates[:, -1:, 3], centers[:, self._charged]), axis=1
+        )
+        constants = self._electrostatics
+        total = xp.zeros(len(sites), dtype=xp.float64)
+        for start in range(0, len(i), PAIR_CHUNK):
+            block = slice(start, start + PAIR_CHUNK)
+            r = self._pair_distances(sites, i[block], j[block])
+            positive = r > 0
+            safe_r = xp.where(positive, r, 1)
+            interaction = (
+                product[block] * xp.exp(-safe_r / constants.debye_length_angstrom) / safe_r
+            )
+            total += interaction.sum(axis=1)
+            total = xp.where(positive.all(axis=1), total, xp.inf)
+        return total * (constants.coulomb_kcal_angstrom_per_mole / constants.rt_kcal_per_mole)
+
+    def _torsion_score(self, angles):
+        xp = self._xp
+        size = self._rama.shape[-1]
+        finite = xp.isfinite(angles)
+        # Index the table safely when an interior angle is invalid.
+        angles = xp.where(finite, angles, 0)
+        positions = xp.remainder((angles + pi) * size / (2 * pi) - 0.5, size)
+        grid = positions.astype(np.intp)
+        # Floating remainder can round a tiny negative input up to size.
+        i, j = grid[:, :, 0] % size, grid[:, :, 1] % size
+        dx, dy = (positions - grid).transpose(2, 0, 1)
+        category = self._rama_categories
+        p = (
+            (1 - dx) * (1 - dy) * self._rama[category, i, j]
+            + dx * (1 - dy) * self._rama[category, (i + 1) % size, j]
+            + (1 - dx) * dy * self._rama[category, i, (j + 1) % size]
+            + dx * dy * self._rama[category, (i + 1) % size, (j + 1) % size]
+        )
+        return xp.where(
+            finite.all(axis=(1, 2)), -xp.log(p / self._rama_peak[category]).sum(axis=1), xp.inf
+        )
+
+    def _hbond_score(self, coordinates):
+        xp = self._xp
+        p = self._parameters
+        count = len(self.sequence)
+        acceptors = xp.arange(count)
+        donor_chunk = max(1, PAIR_CHUNK // count)
+        total = xp.zeros(len(coordinates), dtype=xp.float64)
+        limit = min(p["hbond_acceptors_per_donor"], count)
+        coupling = (
+            p["hbond_coulomb_kcal_angstrom_per_mole"]
+            * p["hbond_carbonyl_charge_e"]
+            * p["hbond_donor_charge_e"]
+        )
+        ca, carbon, oxygen = (coordinates[:, None, :, i] for i in (1, 2, 3))
+        for start in range(0, len(self._donors), donor_chunk):
+            donors = xp.asarray(self._donors[start : start + donor_chunk])
+            donor_ca = coordinates[:, :, 1][:, donors, None]
+            nitrogen = coordinates[:, :, 0][:, donors, None]
+            direction = (coordinates[:, :, 2] - coordinates[:, :, 3])[:, donors - 1, None]
+            norm = xp.linalg.norm(direction, axis=-1, keepdims=True)
+            hydrogen = nitrogen + direction * (
+                p["hbond_virtual_nh_angstrom"] / xp.where(norm > 0, norm, 1)
+            )
+            eligible = (abs(donors[:, None] - acceptors) >= 2) & (
+                xp.linalg.norm(donor_ca - ca, axis=-1) < p["hbond_ca_cutoff_angstrom"]
+            )
+            distances = tuple(
+                xp.linalg.norm(a - b, axis=-1)
+                for a, b in (
+                    (oxygen, nitrogen),
+                    (carbon, hydrogen),
+                    (oxygen, hydrogen),
+                    (carbon, nitrogen),
+                )
+            )
+            singular = (
+                (norm[..., 0] <= 0)
+                | (distances[0] <= 0)
+                | (distances[1] <= 0)
+                | (distances[2] <= 0)
+                | (distances[3] <= 0)
+            )
+            a, b, c, d = (xp.where(r > 0, r, 1) for r in distances)
+            values = xp.maximum(
+                coupling * (1 / a + 1 / b - 1 / c - 1 / d), p["hbond_floor_kcal_per_mole"]
+            )
+            scores = xp.where(eligible & (values < p["hbond_cutoff_kcal_per_mole"]), values, 0)
+            # The pinned donor cap is two. A generic partition keeps that cap configurable.
+            total += xp.partition(scores, limit - 1, axis=2)[:, :, :limit].sum(axis=(1, 2))
+            total = xp.where((eligible & singular).any(axis=(1, 2)), xp.inf, total)
+        return total / self._electrostatics.rt_kcal_per_mole
+
+    def _restraint_inputs(self, restraints: tuple[DistanceRestraint, ...]):
+        count = len(self.sequence)
+        for item in restraints:
+            if not (
+                0 <= item.i < item.j < count
+                and isfinite(item.target_angstrom)
+                and item.target_angstrom > 0
+                and isfinite(item.sigma_angstrom)
+                and item.sigma_angstrom > 0
+            ):
+                raise ValueError("Invalid CASP Cα distance restraint")
+        xp = self._xp
+        return (
+            xp.asarray([item.i for item in restraints], dtype=np.intp),
+            xp.asarray([item.j for item in restraints], dtype=np.intp),
+            xp.asarray([item.target_angstrom for item in restraints], dtype=np.float64),
+            xp.asarray([item.sigma_angstrom for item in restraints], dtype=np.float64),
+        )
+
+    def _restraint_score(self, ca, inputs):
+        i, j, target, sigma = inputs
+        total = self._xp.zeros(len(ca), dtype=np.float64)
+        for start in range(0, len(i), PAIR_CHUNK):
+            block = slice(start, start + PAIR_CHUNK)
+            r = self._pair_distances(ca, i[block], j[block])
+            total += (0.5 * ((r - target[block]) / sigma[block]) ** 2).sum(axis=1)
+        return total
+
+    def evaluate(
+        self,
+        coordinates: FloatArray,
+        centers: FloatArray,
+        torsions: FloatArray,
+        restraints: tuple[DistanceRestraint, ...] = (),
+    ) -> FloatArray:
+        """Evaluate a batch, returning one row of terms per candidate in input order."""
+        count = len(self.sequence)
+        if (
+            coordinates.ndim != 4
+            or coordinates.shape[1:] != (count, 4, 3)
+            or centers.shape != (len(coordinates), count, 3)
+            or torsions.shape != (len(coordinates), count, 2)
+        ):
+            raise ValueError("Invalid CASP scoring batch shape")
+        if self._pool is None:
+            return self._evaluate(coordinates, centers, torsions, restraints)
+        with self._xp.cuda.using_allocator(self._pool.malloc):
+            result = self._evaluate(coordinates, centers, torsions, restraints)
+        # Total memory reserved at this point includes reusable temporaries but
+        # excludes the GPU context and the persistent sequence-specific tables.
+        self.peak_vram_bytes = max(self.peak_vram_bytes or 0, self._pool.total_bytes())
+        return result
+
+    def _evaluate(self, coordinates, centers, torsions, restraints):
+        xp = self._xp
+        inputs = self._restraint_inputs(restraints)
+        scores = np.empty((len(coordinates), len(TERMS)), dtype=np.float64)
+        for start in range(0, len(coordinates), BATCH_CHUNK):
+            block = slice(start, start + BATCH_CHUNK)
+            xyz = xp.asarray(coordinates[block], dtype=np.float64)
+            centroids = xp.array(centers[block], dtype=np.float64, copy=True)
+            angles = xp.asarray(torsions[block, 1:-1], dtype=np.float64)
+            centroids[:, self._glycine] = xyz[:, self._glycine, 1]
+            finite_geometry = xp.isfinite(xyz).all(axis=(1, 2, 3)) & xp.isfinite(centroids).all(
+                axis=(1, 2)
+            )
+            steric = self._steric_score(xyz.reshape(len(xyz), -1, 3))
+            values = xp.stack(
+                (
+                    xp.where(finite_geometry, steric, xp.inf),
+                    self._contact_score(centroids),
+                    self._electrostatic_score(xyz, centroids),
+                    self._torsion_score(angles),
+                    self._hbond_score(xyz),
+                    self._restraint_score(xyz[:, :, 1], inputs),
+                ),
+                axis=1,
+            )
+            values = xp.where(xp.isfinite(values), values, xp.inf)
+            scores[block] = values if xp is np else xp.asnumpy(values)
+        return scores
