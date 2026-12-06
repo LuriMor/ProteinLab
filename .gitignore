@@ -22,6 +22,8 @@ build/
 /codex/
 /context/
 /tests/*
+!/tests/test_casp_anchor_fit.py
+!/tests/test_casp_blast_alignment.py
 !/tests/test_casp_energy.py
 !/tests/test_casp_inputs.py
 !/tests/test_casp_solver.py

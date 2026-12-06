@@ -23,9 +23,11 @@ from proteinlab.engine.casp.inputs import PreparedInput
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.casp.search import CaspConfig, fold
 from proteinlab.engine.casp.solver import (
+    CASP_ANCHORED_VERSION,
     CASP_IDS,
     CASP_PARALLEL_VERSION,
     CASP_VERSION,
+    HYBRID_ID,
     installed_casp,
 )
 from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
@@ -165,6 +167,11 @@ def test_migration_manifest_matches_installed_solver():
             spec = installed_casp(algorithm_id, version=version)
             assert pins[algorithm_id]["version"] == spec.implementation_version
             assert pins[algorithm_id]["specification"] == spec.manifest()
+    hybrid = installed_casp(HYBRID_ID, version=CASP_ANCHORED_VERSION)
+    pin = json.loads((ROOT / "migrations/data/casp-hybrid-0015.json").read_text())
+    assert pin["version"] == hybrid.implementation_version
+    assert pin["specification"] == hybrid.manifest()
+    assert hybrid.parameter_model().fit_target_coordinates is False
 
 
 def test_casp_sequence_limit_is_independent_of_reference_and_legacy_limits(app):
@@ -241,7 +248,10 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         path = f"/v1/runs/{run_id}"
         run = client.get(path).json()["data"]
         assert run["status"] == "completed", run
-        assert run["snapshot"]["implementation_version"] == CASP_PARALLEL_VERSION
+        expected_version = (
+            CASP_ANCHORED_VERSION if algorithm == HYBRID_ID else CASP_PARALLEL_VERSION
+        )
+        assert run["snapshot"]["implementation_version"] == expected_version
         assert run["evaluations"] <= 128
         if algorithm == "casp-hybrid":
             assert run["result"]["metrics"]["guidance"]["value"]["mode"] == "classical_fallback"

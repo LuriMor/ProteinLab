@@ -881,7 +881,7 @@ def build_report_pdf(
     ):
         report.paragraph(
             "AI target-guided reconstruction. "
-            f"Distance source {guidance.value.get('model') or 'saved AI prediction'}."
+            f"Guidance source {guidance.value.get('model') or 'saved AI prediction'}."
         )
     inputs(report, run)
     optimizer(report, run, analysis)

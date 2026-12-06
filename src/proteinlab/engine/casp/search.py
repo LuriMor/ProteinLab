@@ -11,6 +11,12 @@ from pydantic import Field
 
 from proteinlab.engine.atomic import AtomicModel, audit_atomic_geometry, load_rotamer_library
 from proteinlab.engine.atomic_packing import InitialAtomicPackingUnavailable, pack_atomic
+from proteinlab.engine.casp.anchor_fit import (
+    ANCHOR_FIT_VERSION,
+    CoordinateAnchors,
+    SeededAnchors,
+    fit_coordinate_anchors,
+)
 from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.energy import TERMS, BatchEnergy, DistanceRestraint
 from proteinlab.engine.casp.inputs import PreparedInput, prepare
@@ -29,6 +35,7 @@ from proteinlab.engine.energy_data import score_data
 from proteinlab.engine.geometry import BackboneModel
 from proteinlab.engine.moves import TRANS_PROLINE_PHI, TRANS_PROLINE_PSI
 from proteinlab.engine.ramachandran import category_for
+from proteinlab.engine.structural_metrics import kabsch_ca
 
 SEARCH_VERSION = "casp-fragment-population-v1"
 SCORE_VERSION = "casp-reduced-backbone-v1"
@@ -89,6 +96,8 @@ class CaspStatistics:
     refinement_ms: int
     elapsed_ms: int
     peak_cuda_bytes: int | None
+    anchor_fit_evaluations: int = 0
+    anchor_fit_ms: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -114,7 +123,11 @@ class CaspOutcome:
 
     @property
     def evaluations(self) -> int:
-        return self.statistics.coarse_evaluations + self.statistics.atomic_evaluations
+        return (
+            self.statistics.coarse_evaluations
+            + self.statistics.atomic_evaluations
+            + self.statistics.anchor_fit_evaluations
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,9 +166,12 @@ def _aligned_rmsd(first: np.ndarray, second: np.ndarray) -> float:
 class _Archive:
     """Reserve the score minimum and favor survivors with different contact maps."""
 
-    def __init__(self, size: int) -> None:
+    def __init__(self, size: int, anchors: CoordinateAnchors | None = None) -> None:
         self.records: list[_State] = []
         self.first, self.second = np.triu_indices(size, k=3)
+        self.anchor_coordinates = anchors.coordinates if anchors is not None else None
+        self.anchor_sites = np.asarray(anchors.indices, dtype=np.intp) if anchors else None
+        self.anchor_best: tuple[float, float, _State] | None = None
 
     def offer(
         self,
@@ -167,6 +183,12 @@ class _Archive:
         pairs = ca[self.first] - ca[self.second]
         contacts = np.sum(pairs * pairs, axis=1) < 8.0**2
         candidate = _State(angles.copy(), components.copy(), ca.copy(), contacts, trajectory)
+        if self.anchor_sites is not None:
+            match = kabsch_ca(ca[self.anchor_sites], self.anchor_coordinates)
+            if match is not None:
+                rank = (match.rmsd_angstrom, candidate.total)
+                if self.anchor_best is None or rank < self.anchor_best[:2]:
+                    self.anchor_best = (*rank, candidate)
         if not self.records:
             self.records.append(candidate)
             return True
@@ -200,6 +222,8 @@ class _Archive:
         return False
 
     def select(self) -> _State:
+        if self.anchor_best is not None:
+            return self.anchor_best[2]
         ranked = sorted(self.records, key=lambda record: record.total)
         # Consensus is calculated across independent initializations after score screening.
         # Each trajectory contributes at most one nearest representative.
@@ -214,6 +238,16 @@ class _Archive:
             support.append(float(np.median(list(nearest.values()))) if nearest else np.inf)
         consensus_rank = np.argsort(np.argsort(support, kind="stable"), kind="stable")
         return eligible[min(range(len(eligible)), key=lambda i: (i + consensus_rank[i], i))]
+
+    def retained(self) -> list[_State]:
+        ranked = sorted(self.records, key=lambda record: record.total)
+        if self.anchor_best is not None:
+            selected = self.anchor_best[2]
+            if all(item is not selected for item in ranked):
+                ranked = sorted(
+                    [*ranked[: ARCHIVE_LIMIT - 1], selected], key=lambda item: item.total
+                )
+        return ranked
 
 
 class _Proposals:
@@ -307,6 +341,7 @@ def fold(
     guide_provenance: dict | None = None,
     context: ExecutionContext | None = None,
     coordinate_method: CoordinateMethod = "sequential",
+    anchor_seed: SeededAnchors | None = None,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -363,12 +398,45 @@ def fold(
     else:
         raise ValueError("Unknown CASP backbone coordinate method")
     generator = _Proposals(sequence, prepared, backbone)
-    archive = _Archive(len(sequence))
     preparation_ms = elapsed()
-    count = min(config.trajectories, max(4, budget.max_evaluations // 4))
+    anchor_fit = None
+    anchor_provenance = None
+    anchor_cap = min(128, budget.max_evaluations // 4, budget.max_evaluations - MIN_EVALUATIONS)
+    anchor_wall_ms = min(5000, int(remaining() * 250))
+    if anchor_seed is not None and anchor_cap >= 4 and anchor_wall_ms >= 50:
+        publish("casp_anchor_fit", 0, 0)
+        anchor_fit = fit_coordinate_anchors(
+            sequence,
+            anchor_seed.angles,
+            anchor_seed.anchors,
+            budget=ExecutionBudget(max_evaluations=anchor_cap, max_wall_ms=anchor_wall_ms),
+            context=ExecutionContext(checkpoint=checkpoint, remaining_seconds=remaining),
+        )
+        anchor_provenance = {
+            "method": ANCHOR_FIT_VERSION,
+            "positions": list(anchor_seed.anchors.indices),
+            "source_rmsd_before_angstrom": (
+                anchor_fit.initial_rmsd_angstrom
+                if np.isfinite(anchor_fit.initial_rmsd_angstrom)
+                else None
+            ),
+            "source_rmsd_after_angstrom": anchor_fit.best_clear_rmsd_angstrom,
+            "termination": anchor_fit.termination,
+        }
+    elif anchor_seed is not None:
+        anchor_provenance = {"method": ANCHOR_FIT_VERSION, "termination": "insufficient_budget"}
+    fitted_angles = anchor_fit.angles if anchor_fit else None
+    fit_evaluations = anchor_fit.evaluations if anchor_fit else 0
+    fit_ms = anchor_fit.elapsed_ms if anchor_fit else 0
+    archive = _Archive(len(sequence), anchor_seed.anchors if fitted_angles is not None else None)
+    sampling_started = elapsed()
+    search_budget = budget.max_evaluations - fit_evaluations
+    count = min(config.trajectories, max(4, search_budget // 4))
     rngs = [np.random.default_rng(child) for child in np.random.SeedSequence(seed).spawn(count + 1)]
     exchange = rngs.pop()
     angles = np.stack([generator.initial(i, rng) for i, rng in enumerate(rngs)])
+    if fitted_angles is not None:
+        angles[0] = fitted_angles
     attempts = np.zeros(len(MOVE_NAMES), dtype=int)
     successes = np.zeros(len(MOVE_NAMES), dtype=int)
     rewards = np.zeros(len(MOVE_NAMES))
@@ -377,9 +445,9 @@ def fold(
     trace: list[CaspPoint] = []
     exchanges_attempted = exchanges_accepted = 0
     refinement_cap = (
-        budget.max_evaluations // 8 if config.refine and len(sequence) <= MAX_SCORE_RESIDUES else 0
+        search_budget // 8 if config.refine and len(sequence) <= MAX_SCORE_RESIDUES else 0
     )
-    coarse_limit = budget.max_evaluations - refinement_cap
+    coarse_limit = search_budget - refinement_cap
 
     def evaluate(proposal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         xyz, centers = backbone.coordinates(proposal)
@@ -418,7 +486,7 @@ def fold(
         point = CaspPoint(
             "casp_sampling",
             sweeps,
-            evaluations,
+            evaluations + fit_evaluations,
             elapsed(),
             cold_temperature,
             float(total[0]),
@@ -500,12 +568,12 @@ def fold(
             record(float(temperatures[0]))
             next_trace = proposals + trace_stride
         longest_step = max(longest_step, monotonic() - step_started)
-    if trace[-1].evaluations != evaluations:
+    if trace[-1].evaluations != evaluations + fit_evaluations:
         record(float(temperatures[0]))
-    sampling_ms = elapsed() - preparation_ms
+    sampling_ms = elapsed() - sampling_started
 
     selection_started = elapsed()
-    publish("casp_selection", sweeps, evaluations)
+    publish("casp_selection", sweeps, evaluations + fit_evaluations)
     chosen = archive.select()
     selected = backbone.model(chosen.angles)
     selection_ms = elapsed() - selection_started
@@ -516,7 +584,7 @@ def fold(
     if refinement_cap:
         refinement_status = "wall_budget"
         if remaining() > 2 * reserve + 0.1:
-            publish("casp_refinement", 0, evaluations)
+            publish("casp_refinement", 0, evaluations + fit_evaluations)
             try:
                 packing = pack_atomic(
                     selected,
@@ -544,10 +612,10 @@ def fold(
                 if refinement_status == "refined":
                     refined = packing.best_model
     refinement_ms = elapsed() - refinement_started
-    publish("casp_export", 0, evaluations + atomic_evaluations)
+    publish("casp_export", 0, evaluations + atomic_evaluations + fit_evaluations)
     candidates = tuple(
         CaspCandidate(backbone.model(state.angles), state.total, state.trajectory)
-        for state in sorted(archive.records, key=lambda state: state.total)
+        for state in archive.retained()
     )
     checkpoint()
     stats = CaspStatistics(
@@ -572,6 +640,8 @@ def fold(
         refinement_ms,
         elapsed(),
         scorer.peak_vram_bytes,
+        fit_evaluations,
+        fit_ms,
     )
     provenance = {
         "preparation": prepared.provenance,
@@ -583,6 +653,11 @@ def fold(
             "method": coordinate_method,
             "device": "cpu" if coordinate_xp is np else "cuda",
         }
+    if anchor_provenance is not None:
+        anchor_provenance["selected_source_rmsd_angstrom"] = (
+            archive.anchor_best[0] if archive.anchor_best is not None else None
+        )
+        provenance["anchor_fit"] = anchor_provenance
     return CaspOutcome(
         selected,
         candidates,

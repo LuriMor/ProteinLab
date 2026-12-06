@@ -92,8 +92,11 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
   const guidance = object(object(run.result?.metrics?.guidance).value);
   const device = object(run.result?.metrics?.compute_device).value;
   const refinement = object(run.result?.metrics?.refinement_status).value;
+  const anchorFitCalls = countMetric(run, "anchor_fit_evaluations") ?? 0;
+  const anchorPositions = countMetric(run, "anchor_positions") ?? 0;
   const stages = casp ? [
     { label: "Input preparation", elapsed: countMetric(run, "preparation_ms"), evaluations: 0 },
+    ...(anchorFitCalls > 0 ? [{ label: "Anchor fit", elapsed: countMetric(run, "anchor_fit_ms"), evaluations: anchorFitCalls }] : []),
     { label: "Fragment search", elapsed: countMetric(run, "sampling_ms"), evaluations: countMetric(run, "coarse_evaluations") },
     { label: "Consensus selection", elapsed: countMetric(run, "selection_ms"), evaluations: 0 },
     { label: "Heavy-atom refinement", elapsed: countMetric(run, "refinement_ms"), evaluations: countMetric(run, "atomic_evaluations") },
@@ -161,7 +164,8 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
             <dt>Compute device</dt><dd>{typeof device === "string" ? device.toUpperCase() : "Unavailable"}</dd>
             <dt>Refinement</dt><dd>{typeof refinement === "string" ? humanize(refinement) : "Unavailable"}</dd>
             {guidance.mode === "ai_target_guided_reconstruction" && <>
-              <dt>Guidance</dt><dd>AI target-guided reconstruction · {number(countMetric(run, "distance_restraints"))} restraints</dd>
+              <dt>Guidance</dt><dd>AI target-guided reconstruction{anchorPositions > 0 && <> · {number(anchorPositions)} Cα anchors</>}
+                {" · "}{number(countMetric(run, "distance_restraints"))} distance restraints</dd>
             </>}
             {guidance.mode === "classical_fallback" && <>
               <dt>Guidance</dt><dd>{typeof guidance.reason === "string" ? guidance.reason : "Classical fallback"}</dd>

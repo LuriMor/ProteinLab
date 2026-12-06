@@ -4,6 +4,8 @@ from dataclasses import asdict
 from time import monotonic
 from typing import TYPE_CHECKING
 
+from pydantic import Field
+
 from proteinlab.engine.atomic import (
     ATOMIC_VERSION,
     ROTAMER_SHA256,
@@ -13,7 +15,13 @@ from proteinlab.engine.atomic import (
 )
 from proteinlab.engine.atomic_packing import PACKING_VERSION
 from proteinlab.engine.backbone_result import backbone_artifacts, backbone_science
-from proteinlab.engine.casp.guidance import GUIDE_POLICY, target_distances
+from proteinlab.engine.casp.anchor_fit import ANCHOR_FIT_VERSION
+from proteinlab.engine.casp.guidance import (
+    ANCHOR_GUIDE_POLICY,
+    GUIDE_POLICY,
+    target_anchors,
+    target_distances,
+)
 from proteinlab.engine.casp.search import (
     MAX_SEQUENCE_LENGTH,
     MIN_EVALUATIONS,
@@ -44,15 +52,30 @@ HYBRID_ID = "casp-hybrid"
 CASP_IDS = (CLASSICAL_ID, HYBRID_ID)
 CASP_VERSION = "casp-backbone-v1"
 CASP_PARALLEL_VERSION = "casp-backbone-v2"
+CASP_ANCHORED_VERSION = "casp-backbone-v3"
 CASP_SUMMARY_SCHEMA = "casp-summary-v1"
 CASP_REFINED_SCHEMAS = ("casp-refined-heavy-pdb-v1", "casp-refined-heavy-mmcif-v1")
 
 
+class CaspAnchoredConfig(CaspConfig):
+    fit_target_coordinates: bool = Field(
+        default=False,
+        title="Fit exact AI backbone anchors",
+        description="Enable target-guided reconstruction from confident positions of the exact AI prediction.",
+    )
+
+
 def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResult:
     started = monotonic()
-    config = CaspConfig.model_validate(snapshot.parameters)
+    controls = (
+        CaspAnchoredConfig
+        if snapshot.implementation_version == CASP_ANCHORED_VERSION
+        else CaspConfig
+    )
+    config = controls.model_validate(snapshot.parameters)
     restraints = ()
     guide = None
+    anchor_seed = None
     if snapshot.algorithm_id == HYBRID_ID:
         guide = {"mode": "classical_fallback", "reason": "No eligible exact AI reference"}
         if len(snapshot.sequence) <= MAX_REFERENCE_RESIDUES:
@@ -71,7 +94,9 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
             if prediction is not None:
                 reference, provenance = prediction
                 restraints = target_distances(snapshot.sequence, reference)
-                if restraints:
+                if isinstance(config, CaspAnchoredConfig) and config.fit_target_coordinates:
+                    anchor_seed = target_anchors(snapshot.sequence, reference)
+                if restraints or anchor_seed is not None:
                     guide = {
                         **provenance,
                         "mode": "ai_target_guided_reconstruction",
@@ -91,11 +116,19 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         guide_provenance=guide,
         context=context,
         coordinate_method=(
-            "prefix-cpu"
-            if snapshot.implementation_version == CASP_PARALLEL_VERSION
-            else "sequential"
+            "prefix-cpu" if snapshot.implementation_version != CASP_VERSION else "sequential"
         ),
+        anchor_seed=anchor_seed,
     )
+    anchor_fit = outcome.provenance.get("anchor_fit")
+    if guide is not None and anchor_fit is not None:
+        if anchor_fit.get("selected_source_rmsd_angstrom") is not None:
+            guide = {**guide, "anchor_policy": ANCHOR_GUIDE_POLICY}
+        elif not restraints:
+            guide = {
+                "mode": "classical_fallback",
+                "reason": "No chemically valid anchor fit was available within the run budget",
+            }
     stats = asdict(outcome.statistics)
     summary = {
         "snapshot_fingerprint": snapshot.identity(),
@@ -106,7 +139,7 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         "minimum_sampled_objective": outcome.minimum_objective,
         "trace": [asdict(point) for point in outcome.trace],
         "counts": stats,
-        "provenance": outcome.provenance,
+        "provenance": {**outcome.provenance, "guidance": guide},
         "termination": outcome.termination,
         "refinement": {"status": outcome.refinement_status},
         "elapsed_ms": round((monotonic() - started) * 1000),
@@ -128,6 +161,8 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         "sampling_ms",
         "selection_ms",
         "refinement_ms",
+        "anchor_fit_evaluations",
+        "anchor_fit_ms",
     ):
         metrics[name] = Metric(
             method="casp_search",
@@ -164,6 +199,17 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         units="count",
         value=len(restraints),
     )
+    metrics["anchor_positions"] = Metric(
+        method="casp_search",
+        method_version=SEARCH_VERSION,
+        units="count",
+        value=(
+            len(anchor_fit["positions"])
+            if anchor_fit is not None
+            and anchor_fit.get("selected_source_rmsd_angstrom") is not None
+            else 0
+        ),
+    )
     extras = ()
     if outcome.refined is not None:
         from proteinlab.engine.casp.search import _rotamers
@@ -198,7 +244,9 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
 def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "InstalledSolver":
     from proteinlab.engine.registry import InstalledSolver
 
-    if version not in (CASP_VERSION, CASP_PARALLEL_VERSION):
+    if version not in (CASP_VERSION, CASP_PARALLEL_VERSION, CASP_ANCHORED_VERSION) or (
+        version == CASP_ANCHORED_VERSION and algorithm_id != HYBRID_ID
+    ):
         raise ValueError("Unknown ProteinLab-CASP implementation version")
     base = backbone_science()
     science = base.model_copy(
@@ -212,8 +260,11 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
                 "atomic_rotamers": ROTAMER_SHA256,
                 **({"guidance_policy": GUIDE_POLICY} if algorithm_id == HYBRID_ID else {}),
                 **(
-                    {"coordinate_build": "affine-prefix-fp64-v1"}
-                    if version == CASP_PARALLEL_VERSION
+                    {"coordinate_build": "affine-prefix-fp64-v1"} if version != CASP_VERSION else {}
+                ),
+                **(
+                    {"anchor_fit": ANCHOR_FIT_VERSION, "anchor_guidance": ANCHOR_GUIDE_POLICY}
+                    if version == CASP_ANCHORED_VERSION
                     else {}
                 ),
             },
@@ -222,10 +273,18 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
     return InstalledSolver(
         algorithm_id=algorithm_id,
         implementation_version=version,
-        parameter_schema_version="casp-assembly-controls-v1",
-        default_policy_version="casp-population-local-v1",
+        parameter_schema_version=(
+            "casp-hybrid-anchor-controls-v1"
+            if version == CASP_ANCHORED_VERSION
+            else "casp-assembly-controls-v1"
+        ),
+        default_policy_version=(
+            "casp-hybrid-optional-anchors-v1"
+            if version == CASP_ANCHORED_VERSION
+            else "casp-population-local-v1"
+        ),
         science=science,
-        parameter_model=CaspConfig,
+        parameter_model=CaspAnchoredConfig if version == CASP_ANCHORED_VERSION else CaspConfig,
         representations=(Representation.BACKBONE,),
         default_representation=Representation.BACKBONE,
         default_budget=ExecutionBudget(max_evaluations=2048, max_wall_ms=120_000),
