@@ -43,6 +43,7 @@ CLASSICAL_ID = "casp-classical"
 HYBRID_ID = "casp-hybrid"
 CASP_IDS = (CLASSICAL_ID, HYBRID_ID)
 CASP_VERSION = "casp-backbone-v1"
+CASP_PARALLEL_VERSION = "casp-backbone-v2"
 CASP_SUMMARY_SCHEMA = "casp-summary-v1"
 CASP_REFINED_SCHEMAS = ("casp-refined-heavy-pdb-v1", "casp-refined-heavy-mmcif-v1")
 
@@ -89,6 +90,11 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         restraints=restraints,
         guide_provenance=guide,
         context=context,
+        coordinate_method=(
+            "prefix-cpu"
+            if snapshot.implementation_version == CASP_PARALLEL_VERSION
+            else "sequential"
+        ),
     )
     stats = asdict(outcome.statistics)
     summary = {
@@ -189,9 +195,11 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
     )
 
 
-def installed_casp(algorithm_id: str) -> "InstalledSolver":
+def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "InstalledSolver":
     from proteinlab.engine.registry import InstalledSolver
 
+    if version not in (CASP_VERSION, CASP_PARALLEL_VERSION):
+        raise ValueError("Unknown ProteinLab-CASP implementation version")
     base = backbone_science()
     science = base.model_copy(
         update={
@@ -203,12 +211,17 @@ def installed_casp(algorithm_id: str) -> "InstalledSolver":
                 "atomic_packing": PACKING_VERSION,
                 "atomic_rotamers": ROTAMER_SHA256,
                 **({"guidance_policy": GUIDE_POLICY} if algorithm_id == HYBRID_ID else {}),
+                **(
+                    {"coordinate_build": "affine-prefix-fp64-v1"}
+                    if version == CASP_PARALLEL_VERSION
+                    else {}
+                ),
             },
         },
     )
     return InstalledSolver(
         algorithm_id=algorithm_id,
-        implementation_version=CASP_VERSION,
+        implementation_version=version,
         parameter_schema_version="casp-assembly-controls-v1",
         default_policy_version="casp-population-local-v1",
         science=science,

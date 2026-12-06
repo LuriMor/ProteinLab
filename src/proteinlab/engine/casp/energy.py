@@ -7,10 +7,10 @@ from typing import Literal
 import numpy as np
 from numpy.typing import NDArray
 
+from proteinlab.engine.casp.steric import StericTopology, sparse_steric
 from proteinlab.engine.contracts import normalize_sequence
 from proteinlab.engine.energy import SCORE_UNITS, electrostatic_constants
 from proteinlab.engine.energy_data import score_data
-from proteinlab.engine.geometry import BACKBONE_ELEMENTS
 from proteinlab.engine.ramachandran import category_for
 
 TERMS = ("steric", "mj", "electrostatic", "torsion", "hbond", "restraint")
@@ -18,8 +18,11 @@ RAW_UNITS = dict.fromkeys(TERMS, SCORE_UNITS)
 # Limit live candidate/pair intermediates independently of total batch size.
 BATCH_CHUNK = 64
 PAIR_CHUNK = 8192
+# Conservative crossover from matched synthetic and seeded-search CPU runs.
+SPARSE_STERIC_MIN_RESIDUES = 46
 
 Device = Literal["auto", "cpu", "cuda"]
+StericKernel = Literal["auto", "dense", "sparse"]
 FloatArray = NDArray[np.float64]
 
 
@@ -69,32 +72,35 @@ class BatchEnergy:
     Inputs use N/Cα/C/O coordinates and fitted side-chain centers in ångströms.
     Glycine uses Cα for its center. Torsions are φ/ψ with fixed trans ω and the
     terminal φ/ψ rows omitted from the conformational prior.
+    CPU batches of at least 46 residues use the exact sparse steric kernel by
+    default. Smaller CPU batches and CUDA use the dense steric kernel.
     """
 
-    def __init__(self, sequence: str, device: Device = "auto") -> None:
+    def __init__(
+        self, sequence: str, device: Device = "auto", *, steric: StericKernel = "auto"
+    ) -> None:
         self.sequence = normalize_sequence(sequence)
         self._xp = xp = _array_backend(device)
         self.device = "cpu" if xp is np else "cuda"
+        if steric not in ("auto", "dense", "sparse"):
+            raise ValueError(f"Unknown CASP steric kernel {steric!r}")
+        if steric == "sparse" and xp is not np:
+            raise ValueError("The sparse CASP steric kernel requires CPU scoring")
         data = score_data()
         self.dataset_versions = data.dataset_versions.copy()
         self._parameters = p = data.parameters
         self._electrostatics = electrostatic_constants(data)
         count = len(self.sequence)
 
-        # Backbone covalent paths are linear N–Cα–C with O on a branch at C.
-        vdw = np.tile([p["bondi_radii_angstrom"][atom] for atom in BACKBONE_ELEMENTS], count)
-        covalent = np.tile(
-            [p["covalent_radii_angstrom"][atom] for atom in BACKBONE_ELEMENTS], count
-        )
-        path = (3 * np.arange(count)[:, None] + [0, 1, 2, 2]).ravel()
-        branch = np.tile([0, 0, 0, 1], count)
-        i, j = np.triu_indices(count * 4, 1)
-        nonbonded = (
-            abs(path[i] - path[j]) + branch[i] + branch[j] > p["excluded_through_backbone_bonds"]
-        )
-        i, j = i[nonbonded], j[nonbonded]
-        self._steric = tuple(
-            xp.asarray(a) for a in (i, j, vdw[i] + vdw[j], covalent[i] + covalent[j])
+        if steric == "auto":
+            steric = "sparse" if xp is np and count >= SPARSE_STERIC_MIN_RESIDUES else "dense"
+        topology = StericTopology.from_parameters(p, count)
+        self.steric_kernel = steric
+        self._steric_topology = topology if steric == "sparse" else None
+        self._steric = (
+            None
+            if self._steric_topology is not None
+            else tuple(xp.asarray(a) for a in topology.dense_arrays())
         )
 
         i, j = np.triu_indices(count, p["mj_minimum_sequence_separation"])
@@ -141,6 +147,8 @@ class BatchEnergy:
         return self._xp.sqrt((delta * delta).sum(axis=-1))
 
     def _steric_score(self, xyz):
+        if self._steric_topology is not None:
+            return sparse_steric(xyz, self._steric_topology, PAIR_CHUNK)
         xp = self._xp
         i, j, vdw, hard = self._steric
         total = xp.zeros(len(xyz), dtype=xp.float64)

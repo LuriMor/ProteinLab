@@ -20,8 +20,14 @@ from proteinlab.backend.worker import Worker
 from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.guidance import target_distances
 from proteinlab.engine.casp.inputs import PreparedInput
+from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.casp.search import CaspConfig, fold
-from proteinlab.engine.casp.solver import CASP_IDS, installed_casp
+from proteinlab.engine.casp.solver import (
+    CASP_IDS,
+    CASP_PARALLEL_VERSION,
+    CASP_VERSION,
+    installed_casp,
+)
 from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
 from proteinlab.engine.reference_structure import (
     ReferenceAtom,
@@ -46,6 +52,49 @@ def test_batched_backbone_matches_scalar_geometry_and_centers():
             for i, center in enumerate(model.sidechain_centers)
         ]
         np.testing.assert_allclose(centers[batch], scalar_centers, atol=1e-11, rtol=0)
+
+
+@pytest.mark.parametrize("length", [1, 4, 11, 46, 77, 106, 128])
+def test_parallel_backbone_matches_sequential_with_odd_and_even_prefixes(length):
+    sequence = (SEQUENCE * (1 + length // len(SEQUENCE)))[:length]
+    generator = np.random.default_rng(length)
+    angles = generator.uniform(-np.pi, np.pi, (5, length, 2))
+    angles[0] = BatchBackbone(sequence).extended
+    expected = BatchBackbone(sequence).coordinates(angles)
+    actual = ParallelBackbone(sequence).coordinates(angles)
+    for observed, reference in zip(actual, expected, strict=True):
+        np.testing.assert_allclose(observed, reference, atol=1e-10, rtol=0)
+    empty, _ = ParallelBackbone(sequence).coordinates(angles[:0])
+    assert empty.shape == (0, length, 4, 3)
+
+
+def test_cuda_prefix_geometry_and_energy_on_device():
+    from proteinlab.engine.casp.energy import BatchEnergy
+
+    sequence = (SEQUENCE * 7)[:128]
+    try:
+        scorer = BatchEnergy(sequence, "cuda")
+    except RuntimeError as error:
+        if BatchEnergy(sequence).device == "cpu":
+            pytest.skip(str(error))
+        raise
+
+    xp = scorer._xp
+    serial = BatchBackbone(sequence)
+    parallel = ParallelBackbone(sequence, xp)
+    angles = np.stack([serial.extended, serial.extended + 0.01])
+    expected_xyz, expected_centers = serial.coordinates(angles)
+    xyz, centers = parallel.coordinates(angles)
+    assert isinstance(xyz, xp.ndarray)
+    assert isinstance(centers, xp.ndarray)
+    np.testing.assert_allclose(xp.asnumpy(xyz), expected_xyz, atol=1e-10, rtol=0)
+    np.testing.assert_allclose(xp.asnumpy(centers), expected_centers, atol=1e-10, rtol=0)
+    np.testing.assert_allclose(
+        scorer.evaluate(xyz, centers, angles),
+        scorer.evaluate(expected_xyz, expected_centers, angles),
+        atol=2e-10,
+        rtol=1e-11,
+    )
 
 
 def test_seeded_search_budget_progress_archive_and_chemistry():
@@ -110,11 +159,53 @@ def app(tmp_path: Path):
 
 
 def test_migration_manifest_matches_installed_solver():
-    pins = json.loads((ROOT / "migrations/data/casp-0013.json").read_text())
-    for algorithm_id in CASP_IDS:
-        spec = installed_casp(algorithm_id)
-        assert pins[algorithm_id]["version"] == spec.implementation_version
-        assert pins[algorithm_id]["specification"] == spec.manifest()
+    for migration, version in (("0013", CASP_VERSION), ("0014", CASP_PARALLEL_VERSION)):
+        pins = json.loads((ROOT / f"migrations/data/casp-{migration}.json").read_text())
+        for algorithm_id in CASP_IDS:
+            spec = installed_casp(algorithm_id, version=version)
+            assert pins[algorithm_id]["version"] == spec.implementation_version
+            assert pins[algorithm_id]["specification"] == spec.manifest()
+
+
+def test_casp_sequence_limit_is_independent_of_reference_and_legacy_limits(app):
+    with TestClient(app) as client:
+        catalogue = {item["id"]: item for item in client.get("/v1/algorithms").json()["data"]}
+        assert all(catalogue[key]["max_submission_sequence_length"] == 128 for key in CASP_IDS)
+        assert catalogue["sa"]["max_submission_sequence_length"] == 50
+        request = {
+            "entry_id": str(uuid4()),
+            "algorithm_id": "casp-classical",
+            "new_entry": {"title": "Long CASP backbone", "sequence": (SEQUENCE * 7)[:128]},
+            "seed": 918,
+            "budget": {"max_evaluations": 16, "max_wall_ms": 30_000},
+            "parameters": {"device": "cpu", "refine": False},
+        }
+        response = client.post("/v1/runs", json=request)
+        assert response.status_code == 202, response.json()
+        run = response.json()["data"]["run"]
+        path = f"/v1/runs/{run['id']}"
+        reference = client.get(path + "/reference").json()["data"]
+        assert reference["status"] == "unavailable" and reference["reason"] == "sequence_limit"
+        worker = Worker(app.state.db, app.state.runs)
+        claimed, snapshot = worker.claim()
+        worker.execute(claimed, snapshot, Event(), lambda: None)
+        assert client.get(path).json()["data"]["status"] == "completed"
+        assert len(client.get(path + "/analysis").json()["data"]["residues"]) == 128
+
+        too_long = {
+            **request,
+            "entry_id": str(uuid4()),
+            "new_entry": {"title": "Oversized CASP", "sequence": (SEQUENCE * 7)[:129]},
+        }
+        assert client.post("/v1/runs", json=too_long).status_code == 422
+        legacy = {
+            **request,
+            "entry_id": str(uuid4()),
+            "algorithm_id": "sa",
+            "parameters": {},
+            "new_entry": {"title": "Oversized legacy fold", "sequence": (SEQUENCE * 3)[:51]},
+        }
+        assert client.post("/v1/runs", json=legacy).json()["error"]["code"] == "sequence_limit"
 
 
 @pytest.mark.parametrize("algorithm", CASP_IDS)
@@ -150,6 +241,7 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         path = f"/v1/runs/{run_id}"
         run = client.get(path).json()["data"]
         assert run["status"] == "completed", run
+        assert run["snapshot"]["implementation_version"] == CASP_PARALLEL_VERSION
         assert run["evaluations"] <= 128
         if algorithm == "casp-hybrid":
             assert run["result"]["metrics"]["guidance"]["value"]["mode"] == "classical_fallback"

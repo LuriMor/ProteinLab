@@ -101,3 +101,67 @@ def test_casp_auto_falls_back_to_numpy_without_cupy(monkeypatch):
     np.testing.assert_array_equal(engine.evaluate(xyz, centers, torsions), 0)
     with pytest.raises(RuntimeError, match="requires the optional CuPy runtime"):
         BatchEnergy("G", "cuda")
+
+
+@pytest.mark.parametrize("pair_chunk", [29, 8192])
+def test_casp_sparse_is_bitwise_dense_for_finite_mixed_batch(monkeypatch, pair_chunk):
+    xyz, centers, torsions = _batch(_backbones())
+    rng = np.random.default_rng(42)
+    # Include valid distances, severe clashing rows and nonzero WCA scores.
+    perturbations = rng.normal(0, 0.3, (64, *xyz.shape[1:]))
+    xyz = np.tile(xyz, (32, 1, 1, 1)) + perturbations
+    xyz[0, -1, 0] = xyz[0, 0, 0]
+    centers = np.tile(centers, (32, 1, 1))
+    torsions = np.tile(torsions, (32, 1, 1))
+    dense = BatchEnergy(SEQUENCE, "cpu", steric="dense")
+    sparse = BatchEnergy(SEQUENCE, "cpu", steric="sparse")
+    monkeypatch.setattr(energy, "PAIR_CHUNK", pair_chunk)
+    expected = dense.evaluate(xyz, centers, torsions)
+    assert np.isinf(expected[:, 0]).any()
+    assert ((expected[:, 0] > 0) & np.isfinite(expected[:, 0])).any()
+    np.testing.assert_array_equal(sparse.evaluate(xyz, centers, torsions), expected)
+
+
+def test_casp_sparse_preserves_exact_hard_and_soft_boundaries():
+    dense = BatchEnergy("AAAA", "cpu", steric="dense")
+    sparse = BatchEnergy("AAAA", "cpu", steric="sparse")
+    i, j, vdw, hard = dense._steric
+    first, second = i[0], j[0]
+    distances = [
+        np.nextafter(hard[0], -np.inf),
+        hard[0],
+        np.nextafter(hard[0], np.inf),
+        np.nextafter(vdw[0], -np.inf),
+        vdw[0],
+        np.nextafter(vdw[0], np.inf),
+    ]
+    xyz = np.zeros((len(distances), 16, 3))
+    xyz[:, :, 0] = 100 * np.arange(16)
+    xyz[:, first, 0] = 0
+    xyz[:, second, 0] = distances
+    expected = dense._steric_score(xyz)
+    assert np.isinf(expected[0]) and np.isfinite(expected[1:]).all()
+    assert expected[3] > 0 and (expected[4:] == 0).all()
+    np.testing.assert_array_equal(sparse._steric_score(xyz), expected)
+
+
+def test_casp_sparse_preserves_reductions_for_dense_spatial_neighborhood():
+    residues = 48
+    spacing = 2.35
+    rng = np.random.default_rng(58)
+    positions = np.indices((6, 6, 6)).reshape(3, -1).T.astype(float) * spacing
+    xyz = np.stack([rng.permutation(positions)[: residues * 4] for _ in range(3)])
+    xyz[1] += np.array([-200, 112, 40])
+    xyz[2] = xyz[2, :, [2, 1, 0]].T
+    dense = BatchEnergy("A" * residues, "cpu", steric="dense")
+    sparse = BatchEnergy("A" * residues, "cpu", steric="sparse")
+    expected = dense._steric_score(xyz)
+    assert ((expected > 0) & np.isfinite(expected)).all()
+    np.testing.assert_array_equal(sparse._steric_score(xyz), expected)
+    np.testing.assert_array_equal(sparse._steric_score(xyz[:1]), dense._steric_score(xyz[:1]))
+
+
+def test_casp_default_steric_kernel_uses_measured_cpu_crossover():
+    threshold = energy.SPARSE_STERIC_MIN_RESIDUES
+    assert BatchEnergy("A" * (threshold - 1), "cpu").steric_kernel == "dense"
+    assert BatchEnergy("A" * threshold, "cpu").steric_kernel == "sparse"

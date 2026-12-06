@@ -145,7 +145,12 @@ def run_solver(
 
 
 def _installed_solvers() -> SolverRegistry:
-    from proteinlab.engine.casp.solver import CASP_IDS, installed_casp
+    from proteinlab.engine.casp.solver import (
+        CASP_IDS,
+        CASP_PARALLEL_VERSION,
+        CASP_VERSION,
+        installed_casp,
+    )
     from proteinlab.engine.energy_data import ScoreDataUnavailable
     from proteinlab.engine.ga_solver import installed_ga
     from proteinlab.engine.hybrid_solver import installed_hybrid
@@ -165,7 +170,11 @@ def _installed_solvers() -> SolverRegistry:
         solvers += (installed_sa(), installed_ga(), installed_remc())
     except ScoreDataUnavailable:
         return SolverRegistry(solvers)
-    solvers += tuple(installed_casp(algorithm_id) for algorithm_id in CASP_IDS)
+    solvers += tuple(
+        installed_casp(algorithm_id, version=version)
+        for algorithm_id in CASP_IDS
+        for version in (CASP_VERSION, CASP_PARALLEL_VERSION)
+    )
     try:
         solvers += (installed_hybrid(),)
     except ScoreDataUnavailable:

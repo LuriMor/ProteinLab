@@ -34,6 +34,7 @@ from proteinlab.backend.schemas import (
     SubmitRun,
     normalize_draft_sequence,
 )
+from proteinlab.engine.casp.solver import CASP_IDS
 from proteinlab.engine.contracts import MAX_SEED, RunSnapshot
 from proteinlab.engine.reference_structure import MAX_REFERENCE_RESIDUES
 from proteinlab.engine.registry import InstalledSolver, SolverRegistry
@@ -54,6 +55,12 @@ def sequence_fields(original: str) -> dict:
 
 def missing(resource: str) -> ApiProblem:
     return ApiProblem(404, f"{resource}_not_found", f"The {resource} was not found")
+
+
+def submission_sequence_limit(algorithm_id: str, solver_limit: int | None) -> int:
+    if algorithm_id in CASP_IDS and solver_limit is not None:
+        return solver_limit
+    return MAX_REFERENCE_RESIDUES
 
 
 class Runs:
@@ -81,6 +88,9 @@ class Runs:
                     )
                     for version in algorithm.versions
                 ]
+                active_spec = next(
+                    (version.specification for version in versions if version.available), {}
+                )
                 catalogue.append(
                     AlgorithmView(
                         id=algorithm.id,
@@ -88,7 +98,9 @@ class Runs:
                         family=algorithm.family,
                         available=any(version.available for version in versions),
                         versions=versions,
-                        max_submission_sequence_length=MAX_REFERENCE_RESIDUES,
+                        max_submission_sequence_length=submission_sequence_limit(
+                            algorithm.id, active_spec.get("max_sequence_length")
+                        ),
                     )
                 )
             return catalogue
@@ -277,11 +289,14 @@ class Runs:
                     and all(self.artifacts.verify(item) for item in run.result.artifacts)
                 ):
                     return SubmissionView(run=RunView.model_validate(run), disposition="reused")
-            if len(entry.sequence) > MAX_REFERENCE_RESIDUES:
+            sequence_limit = submission_sequence_limit(
+                solver.algorithm_id, solver.max_sequence_length
+            )
+            if len(entry.sequence) > sequence_limit:
                 raise ApiProblem(
                     422,
                     "sequence_limit",
-                    f"New folding runs accept up to {MAX_REFERENCE_RESIDUES} residues",
+                    f"New folding runs accept up to {sequence_limit} residues",
                 )
             run = Run(
                 entry_id=entry.id,

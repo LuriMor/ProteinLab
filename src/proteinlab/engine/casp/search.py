@@ -14,6 +14,7 @@ from proteinlab.engine.atomic_packing import InitialAtomicPackingUnavailable, pa
 from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.energy import TERMS, BatchEnergy, DistanceRestraint
 from proteinlab.engine.casp.inputs import PreparedInput, prepare
+from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.contracts import (
     Contract,
     ExecutionBudget,
@@ -38,6 +39,7 @@ TRACE_INTERVALS = 64
 MIN_SEQUENCE_LENGTH = 4
 MAX_SEQUENCE_LENGTH = 128
 MIN_EVALUATIONS = 16
+CoordinateMethod = Literal["sequential", "prefix-cpu", "prefix-device"]
 
 
 class CaspConfig(Contract):
@@ -304,6 +306,7 @@ def fold(
     restraints: tuple[DistanceRestraint, ...] = (),
     guide_provenance: dict | None = None,
     context: ExecutionContext | None = None,
+    coordinate_method: CoordinateMethod = "sequential",
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -350,8 +353,15 @@ def fold(
         )
     if prepared.sequence != sequence:
         raise ValueError("Prepared inputs do not match the exact target sequence")
-    backbone = BatchBackbone(sequence)
     scorer = BatchEnergy(sequence, device=config.device)
+    if coordinate_method == "sequential":
+        backbone = BatchBackbone(sequence)
+        coordinate_xp = np
+    elif coordinate_method in ("prefix-cpu", "prefix-device"):
+        coordinate_xp = scorer._xp if coordinate_method == "prefix-device" else np
+        backbone = ParallelBackbone(sequence, coordinate_xp)
+    else:
+        raise ValueError("Unknown CASP backbone coordinate method")
     generator = _Proposals(sequence, prepared, backbone)
     archive = _Archive(len(sequence))
     preparation_ms = elapsed()
@@ -373,7 +383,11 @@ def fold(
 
     def evaluate(proposal: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         xyz, centers = backbone.coordinates(proposal)
-        return scorer.evaluate(xyz, centers, proposal, restraints), xyz[:, :, 1]
+        scores = scorer.evaluate(xyz, centers, proposal, restraints)
+        alpha_carbons = xyz[:, :, 1]
+        if coordinate_xp is not np:
+            alpha_carbons = coordinate_xp.asnumpy(alpha_carbons)
+        return scores, alpha_carbons
 
     components, ca = evaluate(angles)
     total = components.sum(axis=1)
@@ -559,6 +573,16 @@ def fold(
         elapsed(),
         scorer.peak_vram_bytes,
     )
+    provenance = {
+        "preparation": prepared.provenance,
+        "guidance": guide_provenance,
+        "restraints": len(restraints),
+    }
+    if coordinate_method != "sequential":
+        provenance["coordinate_build"] = {
+            "method": coordinate_method,
+            "device": "cpu" if coordinate_xp is np else "cuda",
+        }
     return CaspOutcome(
         selected,
         candidates,
@@ -570,9 +594,5 @@ def fold(
         candidates[0].total,
         "evaluation_budget" if evaluations == coarse_limit else "wall_budget",
         refinement_status,
-        {
-            "preparation": prepared.provenance,
-            "guidance": guide_provenance,
-            "restraints": len(restraints),
-        },
+        provenance,
     )

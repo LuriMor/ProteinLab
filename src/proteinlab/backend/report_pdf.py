@@ -51,7 +51,7 @@ ALGORITHMS = {
     "casp-hybrid": "ProteinLab-CASP Hybrid",
 }
 REFERENCE_REASONS = {
-    "sequence_limit": "This historical sequence exceeds the current 50-residue reference limit.",
+    "sequence_limit": "This sequence exceeds the current 50-residue reference limit.",
     "classical_run_pending": "The classical run is pending.",
     "classical_run_unavailable": "The classical output is unavailable.",
     "provider_unavailable": "The reference provider reported a retrieval failure.",
