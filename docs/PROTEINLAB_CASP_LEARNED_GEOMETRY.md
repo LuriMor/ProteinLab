@@ -39,7 +39,7 @@ PYTHONPATH="$e_runtime" .venv/bin/python scripts/infer_casp_pair_geometry.py \
   --packet "$output_dir/distributions.npz" --receipt "$output_dir/prediction.json"
 ```
 
-The E: cache checks the exact query and the model, alignment and distribution identities and stores only an index reference to the output. The inference command outputs four probability tensors and no coordinates. The established Hybrid policies handle missing or rejected cached input. The current E: index contains the three benchmark targets. All nine integrated orientation-mode runs reproduced the selected and retained PDBs byte-for-byte. The tracked inference command reproduced all four T1152 tensors exactly. The managed CUDA worker also completed live 96-evaluation folds for T1152 and T1006 using 92 and 154 admitted pairs, respectively. Both backbones validated and their saved structure and report downloads passed verification.
+The E: cache checks the exact query and the model, alignment and distribution identities and stores only an index reference to the output. The inference command outputs four probability tensors. The established Hybrid policies handle missing or rejected cached input. The v5 audit used an E: index containing the three original benchmark targets. All nine integrated orientation-mode runs reproduced the selected and retained PDBs byte-for-byte. The tracked inference command reproduced all four T1152 tensors exactly. The managed CUDA worker also completed live 96-evaluation folds for T1152 and T1006 using 92 and 154 admitted pairs, respectively. Both backbones validated and their saved structure and report downloads passed verification.
 
 | Evidence directory on `/mnt/proteinlab-ssd/.local/evidence/` | Receipt and SHA-256 |
 | --- | --- |
