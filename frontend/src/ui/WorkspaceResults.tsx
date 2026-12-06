@@ -167,6 +167,9 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
               <dt>Guidance</dt><dd>AI target-guided reconstruction{anchorPositions > 0 && <> · {number(anchorPositions)} Cα anchors</>}
                 {" · "}{number(countMetric(run, "distance_restraints"))} distance restraints</dd>
             </>}
+            {guidance.mode === "ai_pair_geometry" && <>
+              <dt>Guidance</dt><dd>Learned distances and orientations · {number(countMetric(run, "geometry_pairs"))} pairs</dd>
+            </>}
             {guidance.mode === "classical_fallback" && <>
               <dt>Guidance</dt><dd>{typeof guidance.reason === "string" ? guidance.reason : "Classical fallback"}</dd>
             </>}

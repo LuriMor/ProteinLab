@@ -21,6 +21,7 @@ from proteinlab.engine.casp.compact import COMPACT_PIVOT_POLICY, TRIALS_PER_PIVO
 from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.energy import TERMS, BatchEnergy, DistanceRestraint
 from proteinlab.engine.casp.inputs import PreparedInput, prepare
+from proteinlab.engine.casp.pair_geometry import PairGeometryGuide
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.contracts import (
     Contract,
@@ -344,6 +345,7 @@ def fold(
     coordinate_method: CoordinateMethod = "sequential",
     anchor_seed: SeededAnchors | None = None,
     compact_pivots: bool = False,
+    pair_geometry: PairGeometryGuide | None = None,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -399,6 +401,9 @@ def fold(
         backbone = ParallelBackbone(sequence, coordinate_xp)
     else:
         raise ValueError("Unknown CASP backbone coordinate method")
+    if pair_geometry is not None and pair_geometry.sequence != sequence:
+        raise ValueError("Learned geometry must match the exact target sequence")
+    score_geometry = pair_geometry.compile(coordinate_xp) if pair_geometry is not None else None
     generator = _Proposals(sequence, prepared, backbone)
     pivots = CompactPivots(sequence, generator.priors) if compact_pivots else None
     preparation_ms = elapsed()
@@ -455,6 +460,11 @@ def fold(
     def evaluate(proposal: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
         xyz, centers = backbone.coordinates(proposal)
         scores = scorer.evaluate(xyz, centers, proposal, restraints)
+        if score_geometry is not None:
+            shape_scores = score_geometry(xyz)
+            if coordinate_xp is not np:
+                shape_scores = coordinate_xp.asnumpy(shape_scores)
+            scores[:, -1] += shape_scores
         if pivots is not None:
             axes = xyz[:, :, :3]
             if coordinate_xp is not np:

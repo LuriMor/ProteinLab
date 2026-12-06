@@ -23,6 +23,8 @@ from proteinlab.engine.casp.guidance import (
     target_anchors,
     target_distances,
 )
+from proteinlab.engine.casp.pair_geometry import PAIR_GEOMETRY_POLICY
+from proteinlab.engine.casp.pair_geometry_cache import cached_pair_geometry
 from proteinlab.engine.casp.search import (
     MAX_SEQUENCE_LENGTH,
     MIN_EVALUATIONS,
@@ -55,6 +57,7 @@ CASP_VERSION = "casp-backbone-v1"
 CASP_PARALLEL_VERSION = "casp-backbone-v2"
 CASP_ANCHORED_VERSION = "casp-backbone-v3"
 CASP_COMPACT_VERSION = "casp-backbone-v4"
+CASP_GEOMETRY_VERSION = "casp-backbone-v5"
 CASP_SUMMARY_SCHEMA = "casp-summary-v1"
 CASP_REFINED_SCHEMAS = ("casp-refined-heavy-pdb-v1", "casp-refined-heavy-mmcif-v1")
 
@@ -67,18 +70,31 @@ class CaspAnchoredConfig(CaspConfig):
     )
 
 
+class CaspGeometryConfig(CaspAnchoredConfig):
+    use_pair_geometry: bool = Field(
+        default=False,
+        title="Learned pair geometry",
+        description="Use cached AI distance and angle distributions when available.",
+    )
+
+
 def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResult:
     started = monotonic()
-    controls = (
-        CaspAnchoredConfig
-        if snapshot.implementation_version == CASP_ANCHORED_VERSION
-        else CaspConfig
-    )
+    controls = {
+        CASP_ANCHORED_VERSION: CaspAnchoredConfig,
+        CASP_GEOMETRY_VERSION: CaspGeometryConfig,
+    }.get(snapshot.implementation_version, CaspConfig)
     config = controls.model_validate(snapshot.parameters)
     restraints = ()
     guide = None
     anchor_seed = None
-    if snapshot.algorithm_id == HYBRID_ID:
+    learned_geometry = None
+    learned_status = None
+    if isinstance(config, CaspGeometryConfig) and config.use_pair_geometry and not config.fit_target_coordinates:
+        learned_geometry, learned_status = cached_pair_geometry(snapshot.sequence, context)
+        if learned_geometry is not None:
+            guide = learned_status
+    if snapshot.algorithm_id == HYBRID_ID and learned_geometry is None:
         guide = {"mode": "classical_fallback", "reason": "No eligible exact AI reference"}
         if len(snapshot.sequence) <= MAX_REFERENCE_RESIDUES:
             context.publish(
@@ -121,7 +137,8 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
             "prefix-cpu" if snapshot.implementation_version != CASP_VERSION else "sequential"
         ),
         anchor_seed=anchor_seed,
-        compact_pivots=snapshot.implementation_version == CASP_COMPACT_VERSION,
+        compact_pivots=snapshot.implementation_version == CASP_COMPACT_VERSION or learned_geometry is not None,
+        pair_geometry=learned_geometry,
     )
     anchor_fit = outcome.provenance.get("anchor_fit")
     if guide is not None and anchor_fit is not None:
@@ -147,6 +164,8 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         "refinement": {"status": outcome.refinement_status},
         "elapsed_ms": round((monotonic() - started) * 1000),
     }
+    if learned_status is not None:
+        summary["provenance"]["learned_geometry"] = learned_status
     metrics = {}
     for name in (
         "trajectories",
@@ -202,6 +221,13 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         units="count",
         value=len(restraints),
     )
+    if learned_geometry is not None:
+        metrics["geometry_pairs"] = Metric(
+            method="casp_search",
+            method_version=PAIR_GEOMETRY_POLICY,
+            units="count",
+            value=len(learned_geometry.pairs),
+        )
     metrics["anchor_positions"] = Metric(
         method="casp_search",
         method_version=SEARCH_VERSION,
@@ -252,8 +278,11 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
         CASP_PARALLEL_VERSION: "casp-population-local-v1",
         CASP_ANCHORED_VERSION: "casp-hybrid-optional-anchors-v1",
         CASP_COMPACT_VERSION: COMPACT_PIVOT_POLICY,
+        CASP_GEOMETRY_VERSION: PAIR_GEOMETRY_POLICY,
     }
-    version_algorithms = {CASP_ANCHORED_VERSION: HYBRID_ID, CASP_COMPACT_VERSION: CLASSICAL_ID}
+    version_algorithms = {
+        CASP_ANCHORED_VERSION: HYBRID_ID, CASP_COMPACT_VERSION: CLASSICAL_ID, CASP_GEOMETRY_VERSION: HYBRID_ID,
+    }
     if version not in policies or version_algorithms.get(version, algorithm_id) != algorithm_id:
         raise ValueError("Unknown ProteinLab-CASP implementation version")
     base = backbone_science()
@@ -272,24 +301,27 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
                 ),
                 **(
                     {"anchor_fit": ANCHOR_FIT_VERSION, "anchor_guidance": ANCHOR_GUIDE_POLICY}
-                    if version == CASP_ANCHORED_VERSION
+                    if version in (CASP_ANCHORED_VERSION, CASP_GEOMETRY_VERSION)
                     else {}
                 ),
                 **({"local_move": COMPACT_PIVOT_POLICY} if version == CASP_COMPACT_VERSION else {}),
+                **({"pair_geometry": PAIR_GEOMETRY_POLICY} if version == CASP_GEOMETRY_VERSION else {}),
             },
         },
     )
     return InstalledSolver(
         algorithm_id=algorithm_id,
         implementation_version=version,
-        parameter_schema_version=(
-            "casp-hybrid-anchor-controls-v1"
-            if version == CASP_ANCHORED_VERSION
-            else "casp-assembly-controls-v1"
-        ),
+        parameter_schema_version={
+            CASP_ANCHORED_VERSION: "casp-hybrid-anchor-controls-v1",
+            CASP_GEOMETRY_VERSION: "casp-hybrid-geometry-controls-v1",
+        }.get(version, "casp-assembly-controls-v1"),
         default_policy_version=policies[version],
         science=science,
-        parameter_model=CaspAnchoredConfig if version == CASP_ANCHORED_VERSION else CaspConfig,
+        parameter_model={
+            CASP_ANCHORED_VERSION: CaspAnchoredConfig,
+            CASP_GEOMETRY_VERSION: CaspGeometryConfig,
+        }.get(version, CaspConfig),
         representations=(Representation.BACKBONE,),
         default_representation=Representation.BACKBONE,
         default_budget=ExecutionBudget(max_evaluations=2048, max_wall_ms=120_000),

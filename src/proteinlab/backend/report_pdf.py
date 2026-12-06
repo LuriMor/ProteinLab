@@ -873,16 +873,16 @@ def build_report_pdf(
             f"{model_label} backbone objective {text_value(objective.total)} {objective.units}."
         )
     guidance = run.result.metrics.get("guidance")
-    if (
-        run.snapshot.algorithm_id in CASP_IDS
-        and guidance is not None
-        and isinstance(guidance.value, dict)
-        and guidance.value.get("mode") == "ai_target_guided_reconstruction"
-    ):
-        report.paragraph(
-            "AI target-guided reconstruction. "
-            f"Guidance source {guidance.value.get('model') or 'saved AI prediction'}."
-        )
+    if run.snapshot.algorithm_id in CASP_IDS and guidance is not None and isinstance(guidance.value, dict):
+        mode = guidance.value.get("mode")
+        description = {
+            "ai_target_guided_reconstruction": "AI target-guided reconstruction",
+            "ai_pair_geometry": "Learned distances and orientations",
+        }.get(mode if isinstance(mode, str) else "")
+        if description:
+            report.paragraph(
+                f"{description}. Guidance source {guidance.value.get('model') or 'saved AI prediction'}."
+            )
     inputs(report, run)
     optimizer(report, run, analysis)
     validity(report, analysis)
