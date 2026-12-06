@@ -29,9 +29,9 @@ ProteinLab requests an exact-sequence **AlphaFold Database** reference when avai
 
 ## Demo
 
-**Project walkthrough — coming soon.**
+![ProteinLab project walkthrough](docs/assets/proteinlab-demo.gif)
 
-<!-- Upload the demo to GitHub, then replace this comment and the line above with its video URL. -->
+[Watch or download the MP4](docs/assets/proteinlab-demo.mp4).
 
 ## Folding methods
 
