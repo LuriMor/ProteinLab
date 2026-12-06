@@ -48,11 +48,12 @@ export function ScoreTable({ score, label }: { score: Objective; label: string }
   );
 }
 
-export function HybridOptimizer({ run, ledger }: { run: RunView; ledger?: HybridAnalysisView | null }) {
+export function HybridOptimizer({ run, ledger, elapsed }: {
+  run: RunView; ledger?: HybridAnalysisView | null; elapsed: number | null;
+}) {
   const { progress } = run;
   const coarse = ledger?.stages.filter((stage) => stage.stage !== "atomic_packing") ?? [];
   const evaluations = run.evaluations ?? progress?.evaluations;
-  const elapsed = run.elapsed_ms ?? progress?.elapsed_ms;
   return <>
     <div className="science-status"><span className="run-status" role="status">{run.status}</span>
       {run.cancel_requested && <span>Cancellation requested</span>}</div>

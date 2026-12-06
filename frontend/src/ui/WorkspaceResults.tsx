@@ -11,6 +11,7 @@ import type { Series } from "./workspace-plots";
 import { MetricGrid, Reduction, ScoreComparison, StageBars, useInitialObjective } from "./results-presentation";
 import { EnergyResults } from "./EnergyResults";
 import { nativeEngineName } from "./native-folding";
+import { useRunElapsedMs } from "./workspace-state";
 import { isCasp } from "./casp-folding";
 
 const resultTabs = [
@@ -30,9 +31,8 @@ function countMetric(run: RunView, name: string) {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
-function NativeOptimizer({ run, engine }: { run: RunView; engine: string }) {
+function NativeOptimizer({ run, engine, elapsed }: { run: RunView; engine: string; elapsed: number | null }) {
   const score = run.result?.objective;
-  const elapsed = run.elapsed_ms ?? run.progress?.elapsed_ms;
   const decoys = countMetric(run, "decoy_count");
   const templates = countMetric(run, "template_count");
   const independentRuns = countMetric(run, "independent_runs");
@@ -69,7 +69,9 @@ const geneticDiversitySeries: Series<GeneticTracePointView>[] = [
   { name: "Mean pairwise wrapped RMS", color: "#acd4ad", read: (point) => point.diversity_deg },
 ];
 
-function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAnalysisView; initial?: Objective }) {
+function Optimizer({ run, analysis, initial, elapsed }: {
+  run: RunView; analysis?: RunAnalysisView; initial?: Objective; elapsed: number | null;
+}) {
   const casp = isCasp(run.snapshot.algorithm_id);
   const genetic = run.snapshot.algorithm_id === "ga";
   const replicaExchange = run.snapshot.algorithm_id === "remc";
@@ -81,7 +83,6 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
   const replicas = replicaExchange ? analysis?.replica_exchange_trace?.at(-1) : undefined;
   const score = run.result?.objective;
   const progress = run.progress;
-  const elapsed = run.elapsed_ms ?? progress?.elapsed_ms;
   const evaluations = run.evaluations ?? progress?.evaluations;
   const proposals = countMetric(run, "proposals");
   const accepted = countMetric(run, "accepted");
@@ -319,6 +320,7 @@ export function WorkspaceResults({ run, analysis, hybrid, comparisonContent, ref
 }) {
   const isHybrid = run.snapshot.algorithm_id === "hybrid";
   const nativeEngine = nativeEngineName(run.snapshot.algorithm_id);
+  const elapsed = useRunElapsedMs(run);
   const initial = useInitialObjective(run);
   const [tab, setTab] = useState<ResultTab>(referenceSelected ? "comparison" : "optimizer");
   useEffect(() => { if (referenceSelected) setTab("comparison"); }, [referenceSelected]);
@@ -362,9 +364,9 @@ export function WorkspaceResults({ run, analysis, hybrid, comparisonContent, ref
                   ? "The six-term backbone objective and three-term packing objective have separate scales."
                   : "The weighted objective uses reduced units for this backbone model."}</Help>}
               </div>
-              {tab === "optimizer" && (isHybrid ? <HybridOptimizer run={run} ledger={hybrid} />
-                : nativeEngine ? <NativeOptimizer run={run} engine={nativeEngine} />
-                  : <Optimizer run={run} analysis={analysis} initial={initial} />)}
+              {tab === "optimizer" && (isHybrid ? <HybridOptimizer run={run} ledger={hybrid} elapsed={elapsed} />
+                : nativeEngine ? <NativeOptimizer run={run} engine={nativeEngine} elapsed={elapsed} />
+                  : <Optimizer run={run} analysis={analysis} initial={initial} elapsed={elapsed} />)}
               {tab === "chemistry" && <EnergyResults run={run} ledger={hybrid} initial={initial}>
                 <Chemistry analysis={analysis} />
               </EnergyResults>}
