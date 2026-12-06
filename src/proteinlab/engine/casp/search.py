@@ -22,6 +22,7 @@ from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.energy import TERMS, BatchEnergy, DistanceRestraint
 from proteinlab.engine.casp.inputs import PreparedInput, prepare
 from proteinlab.engine.casp.pair_geometry import PairGeometryGuide
+from proteinlab.engine.casp.pair_seed import PAIR_SEED_CAP, PAIR_SEED_POLICY, build_pair_seed
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.contracts import (
     Contract,
@@ -100,6 +101,8 @@ class CaspStatistics:
     peak_cuda_bytes: int | None
     anchor_fit_evaluations: int = 0
     anchor_fit_ms: int = 0
+    pair_seed_evaluations: int = 0
+    pair_seed_ms: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +132,7 @@ class CaspOutcome:
             self.statistics.coarse_evaluations
             + self.statistics.atomic_evaluations
             + self.statistics.anchor_fit_evaluations
+            + self.statistics.pair_seed_evaluations
         )
 
 
@@ -346,6 +350,7 @@ def fold(
     anchor_seed: SeededAnchors | None = None,
     compact_pivots: bool = False,
     pair_geometry: PairGeometryGuide | None = None,
+    embed_pair_geometry: bool = False,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -436,15 +441,33 @@ def fold(
     fitted_angles = anchor_fit.angles if anchor_fit else None
     fit_evaluations = anchor_fit.evaluations if anchor_fit else 0
     fit_ms = anchor_fit.elapsed_ms if anchor_fit else 0
+    pair_seed = None
+    pair_seed_provenance = None
+    if embed_pair_geometry and pair_geometry is not None and anchor_seed is None:
+        seed_wall_ms = min(35_000, int(remaining() * 600))
+        if budget.max_evaluations >= 2 * PAIR_SEED_CAP and seed_wall_ms >= 120:
+            publish("casp_pair_embedding", 0, fit_evaluations)
+            pair_seed = build_pair_seed(
+                pair_geometry,
+                max_wall_ms=seed_wall_ms,
+                context=ExecutionContext(checkpoint=checkpoint, remaining_seconds=remaining),
+            )
+            pair_seed_provenance = pair_seed.provenance
+        else:
+            pair_seed_provenance = {"policy": PAIR_SEED_POLICY, "status": "insufficient_budget"}
+    seed_evaluations = pair_seed.evaluations if pair_seed else 0
+    pre_search_evaluations = fit_evaluations + seed_evaluations
     archive = _Archive(len(sequence), anchor_seed.anchors if fitted_angles is not None else None)
     sampling_started = elapsed()
-    search_budget = budget.max_evaluations - fit_evaluations
+    search_budget = budget.max_evaluations - pre_search_evaluations
     count = min(config.trajectories, max(4, search_budget // 4))
     rngs = [np.random.default_rng(child) for child in np.random.SeedSequence(seed).spawn(count + 1)]
     exchange = rngs.pop()
     angles = np.stack([generator.initial(i, rng) for i, rng in enumerate(rngs)])
     if fitted_angles is not None:
         angles[0] = fitted_angles
+    if pair_seed and pair_seed.angles:
+        angles[: len(pair_seed.angles)] = pair_seed.angles
     attempts = np.zeros(len(MOVE_NAMES), dtype=int)
     successes = np.zeros(len(MOVE_NAMES), dtype=int)
     rewards = np.zeros(len(MOVE_NAMES))
@@ -506,7 +529,7 @@ def fold(
         point = CaspPoint(
             "casp_sampling",
             sweeps,
-            evaluations + fit_evaluations,
+            evaluations + pre_search_evaluations,
             elapsed(),
             cold_temperature,
             float(total[0]),
@@ -595,12 +618,12 @@ def fold(
             record(float(temperatures[0]))
             next_trace = proposals + trace_stride
         longest_step = max(longest_step, monotonic() - step_started)
-    if trace[-1].evaluations != evaluations + fit_evaluations:
+    if trace[-1].evaluations != evaluations + pre_search_evaluations:
         record(float(temperatures[0]))
     sampling_ms = elapsed() - sampling_started
 
     selection_started = elapsed()
-    publish("casp_selection", sweeps, evaluations + fit_evaluations)
+    publish("casp_selection", sweeps, evaluations + pre_search_evaluations)
     chosen = archive.select()
     selected = backbone.model(chosen.angles)
     selection_ms = elapsed() - selection_started
@@ -611,7 +634,7 @@ def fold(
     if refinement_cap:
         refinement_status = "wall_budget"
         if remaining() > 2 * reserve + 0.1:
-            publish("casp_refinement", 0, evaluations + fit_evaluations)
+            publish("casp_refinement", 0, evaluations + pre_search_evaluations)
             try:
                 packing = pack_atomic(
                     selected,
@@ -639,7 +662,7 @@ def fold(
                 if refinement_status == "refined":
                     refined = packing.best_model
     refinement_ms = elapsed() - refinement_started
-    publish("casp_export", 0, evaluations + atomic_evaluations + fit_evaluations)
+    publish("casp_export", 0, evaluations + atomic_evaluations + pre_search_evaluations)
     candidates = tuple(
         CaspCandidate(backbone.model(state.angles), state.total, state.trajectory)
         for state in archive.retained()
@@ -669,6 +692,8 @@ def fold(
         scorer.peak_vram_bytes,
         fit_evaluations,
         fit_ms,
+        seed_evaluations,
+        pair_seed.elapsed_ms if pair_seed else 0,
     )
     provenance = {
         "preparation": prepared.provenance,
@@ -685,6 +710,8 @@ def fold(
             archive.anchor_best[0] if archive.anchor_best is not None else None
         )
         provenance["anchor_fit"] = anchor_provenance
+    if pair_seed_provenance is not None:
+        provenance["pair_seed"] = pair_seed_provenance
     if pivots is not None:
         provenance["local_move"] = {
             "method": COMPACT_PIVOT_POLICY,

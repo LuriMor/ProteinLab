@@ -12,6 +12,8 @@ from proteinlab.engine.casp.pair_geometry import (
     TRROSETTA_MODEL_SHA256,
     read_pair_geometry,
 )
+from proteinlab.engine.casp.pair_relax import TorsionRelax
+from proteinlab.engine.casp.pair_seed import PAIR_SEED_CAP
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.casp.search import CaspConfig, fold
 from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
@@ -20,11 +22,14 @@ from proteinlab.engine.structure import validate_geometry
 SEQUENCE = "AGTGAALVAGAT"
 
 
-def _packet(**extra):
+def _packet(*, polar_support=True, **extra):
     rng = np.random.default_rng(8039)
     n = len(SEQUENCE)
     data = {name: rng.uniform(0.01, 1, (n, n, bins)) for name, bins in OUTPUT_BINS.items()}
     data["dist"][..., 1:21] *= 4
+    if not polar_support:
+        data["phi"].fill(0)
+        data["phi"][..., 0] = 1
     for values in data.values():
         values /= values.sum(axis=-1, keepdims=True)
     stream = BytesIO()
@@ -45,6 +50,7 @@ def test_geometry_score_is_rigid_invariant_and_search_respects_budget():
         SEQUENCE,
         prepared=PreparedInput(SEQUENCE, (), {}),
         pair_geometry=guide,
+        embed_pair_geometry=True,
         compact_pivots=True,
         coordinate_method="prefix-cpu",
         seed=8,
@@ -53,8 +59,46 @@ def test_geometry_score_is_rigid_invariant_and_search_respects_budget():
         context=ExecutionContext(progress=points.append),
     )
     assert result.evaluations == points[-1].evaluations == 43
+    assert result.statistics.pair_seed_evaluations == 0
+    assert result.provenance["pair_seed"]["status"] == "insufficient_budget"
     assert validate_geometry(result.selected).valid
     assert np.isfinite(result.selected_objective.raw_components["restraint"])
+
+
+def test_pair_bootstrap_falls_back_and_charges_for_unusable_frames():
+    guide = read_pair_geometry(SEQUENCE, _packet(polar_support=False))
+    points = []
+    result = fold(
+        SEQUENCE,
+        prepared=PreparedInput(SEQUENCE, (), {}),
+        pair_geometry=guide,
+        embed_pair_geometry=True,
+        coordinate_method="prefix-cpu",
+        seed=8,
+        config=CaspConfig(trajectories=4, refine=False, device="cpu"),
+        budget=ExecutionBudget(max_evaluations=2 * PAIR_SEED_CAP, max_wall_ms=30000),
+        context=ExecutionContext(progress=points.append),
+    )
+    details = result.provenance["pair_seed"]
+    assert details["status"] == "unusable_frames" and details["starts"] == 0
+    assert details["stress_final"] <= details["stress_initial"]
+    assert 0 < result.statistics.pair_seed_evaluations < PAIR_SEED_CAP
+    assert result.evaluations == result.trace[-1].evaluations == points[-1].evaluations
+    assert result.evaluations == 2 * PAIR_SEED_CAP
+    assert validate_geometry(result.selected).valid
+
+
+def test_cleanup_torsion_torques_match_directional_finite_differences():
+    relaxer = TorsionRelax(read_pair_geometry(SEQUENCE, _packet()))
+    rng = np.random.default_rng(147)
+    angles = relaxer.builder.extended + rng.normal(0, 0.17, (len(SEQUENCE), 2))
+    analytic = relaxer.evaluate(angles).gradient
+    for direction in rng.normal(size=(3, len(analytic))):
+        perturbation = np.zeros_like(angles)
+        perturbation[relaxer.r, relaxer.a] = 1e-6 * direction
+        forward = relaxer.evaluate(angles + perturbation).loss
+        backward = relaxer.evaluate(angles - perturbation).loss
+        np.testing.assert_allclose(analytic @ direction, (forward - backward) / 2e-6, rtol=2e-5)
 
 
 def test_pair_cache_rejects_coordinate_payloads_wrong_queries_and_changed_packets(

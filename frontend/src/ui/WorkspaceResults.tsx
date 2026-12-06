@@ -94,9 +94,11 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
   const refinement = object(run.result?.metrics?.refinement_status).value;
   const anchorFitCalls = countMetric(run, "anchor_fit_evaluations") ?? 0;
   const anchorPositions = countMetric(run, "anchor_positions") ?? 0;
+  const pairSeedCalls = countMetric(run, "pair_seed_evaluations") ?? 0;
   const stages = casp ? [
     { label: "Input preparation", elapsed: countMetric(run, "preparation_ms"), evaluations: 0 },
     ...(anchorFitCalls > 0 ? [{ label: "Anchor fit", elapsed: countMetric(run, "anchor_fit_ms"), evaluations: anchorFitCalls }] : []),
+    ...(pairSeedCalls > 0 ? [{ label: "Pair-geometry initialization", elapsed: countMetric(run, "pair_seed_ms"), evaluations: pairSeedCalls }] : []),
     { label: "Fragment search", elapsed: countMetric(run, "sampling_ms"), evaluations: countMetric(run, "coarse_evaluations") },
     { label: "Consensus selection", elapsed: countMetric(run, "selection_ms"), evaluations: 0 },
     { label: "Heavy-atom refinement", elapsed: countMetric(run, "refinement_ms"), evaluations: countMetric(run, "atomic_evaluations") },

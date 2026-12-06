@@ -148,6 +148,7 @@ def _installed_solvers() -> SolverRegistry:
     from proteinlab.engine.casp.solver import (
         CASP_ANCHORED_VERSION,
         CASP_COMPACT_VERSION,
+        CASP_EMBEDDING_VERSION,
         CASP_GEOMETRY_VERSION,
         CASP_IDS,
         CASP_PARALLEL_VERSION,
@@ -184,6 +185,7 @@ def _installed_solvers() -> SolverRegistry:
         installed_casp(HYBRID_ID, version=CASP_ANCHORED_VERSION),
         installed_casp(CLASSICAL_ID, version=CASP_COMPACT_VERSION),
         installed_casp(HYBRID_ID, version=CASP_GEOMETRY_VERSION),
+        installed_casp(HYBRID_ID, version=CASP_EMBEDDING_VERSION),
     )
     try:
         solvers += (installed_hybrid(),)

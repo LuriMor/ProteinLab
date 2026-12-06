@@ -1,5 +1,7 @@
 # ProteinLab-CASP learned pair geometry
 
+Hybrid v6 adds distribution-seeded initialization to this scoring method. [Hybrid v6 algorithm and assessment](PROTEINLAB_CASP_PAIR_EMBEDDING.md)
+
 Hybrid v5 can guide the existing search with sparse trRosetta v1 distance and orientation distributions. In **Advanced**, set **Learned pair geometry** to true. The optimizer reports the restraint source and the number of admitted pairs. Exact-target anchor fitting, when explicitly enabled, takes precedence. The existing reference queue still provides independent ESMFold and AlphaFold DB comparisons. The geometry mode runs only when an exact-sequence distribution packet is available on E:.
 
 ## Matched accuracy

@@ -41,6 +41,7 @@ class PairGeometryGuide:
         selected = order[mass[order] >= 0.5][: 2 * n]
         p = probability[selected]
         self.sequence = sequence
+        self.distance_distributions = distributions["dist"]
         self.pairs = np.stack((i[selected], j[selected]), axis=1)
         if len(self.pairs) < 4:
             raise ValueError("Learned pair geometry supplies fewer than four supported pairs")

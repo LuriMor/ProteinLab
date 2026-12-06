@@ -26,6 +26,7 @@ from proteinlab.engine.casp.search import CaspConfig, fold
 from proteinlab.engine.casp.solver import (
     CASP_ANCHORED_VERSION,
     CASP_COMPACT_VERSION,
+    CASP_EMBEDDING_VERSION,
     CASP_GEOMETRY_VERSION,
     CASP_IDS,
     CASP_PARALLEL_VERSION,
@@ -144,8 +145,9 @@ def test_compact_pivot_matches_full_coordinate_rebuild_and_holds_proline_phi():
     )
     compact = CompactPivots(SEQUENCE, [(np.ones((3, 3)), np.linspace(-1, 1, 3))] * len(SEQUENCE))
     proposed = compact.propose(angles, xyz, rng)
-    np.testing.assert_array_equal(proposed[[c == "P" for c in SEQUENCE], 0],
-                                  angles[[c == "P" for c in SEQUENCE], 0])
+    np.testing.assert_array_equal(
+        proposed[[c == "P" for c in SEQUENCE], 0], angles[[c == "P" for c in SEQUENCE], 0]
+    )
     np.testing.assert_array_equal(proposed[[0, -1]], angles[[0, -1]])
     assert np.count_nonzero(proposed != angles) == 1
 
@@ -205,11 +207,12 @@ def test_migration_manifest_matches_installed_solver():
     pin = json.loads((ROOT / "migrations/data/casp-classical-0016.json").read_text())
     assert pin["version"] == classical.implementation_version
     assert pin["specification"] == classical.manifest()
-    geometry = installed_casp(HYBRID_ID, version=CASP_GEOMETRY_VERSION)
-    pin = json.loads((ROOT / "migrations/data/casp-hybrid-0017.json").read_text())
-    assert pin["version"] == geometry.implementation_version
-    assert pin["specification"] == geometry.manifest()
-    assert geometry.parameter_model().use_pair_geometry is False
+    for migration, version in (("0017", CASP_GEOMETRY_VERSION), ("0018", CASP_EMBEDDING_VERSION)):
+        geometry = installed_casp(HYBRID_ID, version=version)
+        pin = json.loads((ROOT / f"migrations/data/casp-hybrid-{migration}.json").read_text())
+        assert pin["version"] == geometry.implementation_version
+        assert pin["specification"] == geometry.manifest()
+        assert geometry.parameter_model().use_pair_geometry is False
 
 
 def test_casp_sequence_limit_is_independent_of_reference_and_legacy_limits(app):
@@ -287,7 +290,7 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         run = client.get(path).json()["data"]
         assert run["status"] == "completed", run
         expected_version = (
-            CASP_GEOMETRY_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
+            CASP_EMBEDDING_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
         )
         assert run["snapshot"]["implementation_version"] == expected_version
         assert run["evaluations"] <= 128
