@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="ProteinLab — from sequence to structure" width="100%">
+  <img src="docs/assets/banner.png" alt="ProteinLab title beside a folded protein" width="100%">
 </p>
 
 <p align="center">
