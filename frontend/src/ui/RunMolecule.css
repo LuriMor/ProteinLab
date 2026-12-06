@@ -70,7 +70,6 @@
   display: flex;
   gap: 0.125rem;
   overflow-x: auto;
-  scrollbar-width: thin;
   padding: 0.3125rem;
 }
 

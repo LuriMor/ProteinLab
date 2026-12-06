@@ -1,3 +1,5 @@
+import { useState } from "react";
+import type { PointerEvent } from "react";
 import { number } from "./workspace-plots";
 
 export function ResidueProfile({ label, unit, values, upper }: {
@@ -6,28 +8,59 @@ export function ResidueProfile({ label, unit, values, upper }: {
   values: (number | null)[];
   upper?: number;
 }) {
+  const [selected, setSelected] = useState<number>();
   const samples = values.flatMap((value, index) =>
     value == null || !Number.isFinite(value) ? [] : [{ index, value }]);
   if (!samples.length) return null;
   const max = upper ?? Math.max(1, ...samples.map((point) => point.value));
   const x = (index: number) => values.length === 1 ? 160 : 51 + index / (values.length - 1) * 217;
   const y = (value: number) => 105 - value / max * 91;
+  const active = samples.find((point) => point.index === selected);
+  function pointer(event: PointerEvent<SVGSVGElement>) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const coordinate = (event.clientX - bounds.left) * 280 / bounds.width;
+    const nearest = samples.reduce((best, point) =>
+      Math.abs(x(point.index) - coordinate) < Math.abs(x(best.index) - coordinate) ? point : best);
+    setSelected(nearest.index);
+  }
   return (
-    <figure className="result-plot">
+    <figure className="result-plot comparison-profile">
       <figcaption>{label} {unit && <span className="muted">({unit})</span>}</figcaption>
-      <svg viewBox="0 0 280 136" role="img" aria-label={label + " by residue"}>
+      <svg viewBox="0 0 280 136" role="img" aria-label={label + " by residue"}
+        tabIndex={0} onPointerMove={pointer} onPointerDown={pointer}
+        onPointerLeave={(event) => { if (event.pointerType === "mouse" && document.activeElement !== event.currentTarget) setSelected(undefined); }}
+        onFocus={() => setSelected((previous) => previous ?? samples[0].index)}
+        onBlur={() => setSelected(undefined)}
+        onKeyDown={(event) => {
+          const index = samples.findIndex((point) => point.index === selected);
+          let next: number;
+          switch (event.key) {
+            case "ArrowLeft": next = Math.max(0, index - 1); break;
+            case "ArrowRight": next = Math.min(samples.length - 1, index + 1); break;
+            case "Home": next = 0; break;
+            case "End": next = samples.length - 1; break;
+            case "Escape": setSelected(undefined); return;
+            default: return;
+          }
+          event.preventDefault();
+          setSelected(samples[next].index);
+        }}>
         <path d="M51 14V105H268" fill="none" stroke="var(--border)" />
         <text x="46" y="18" textAnchor="end">{number(max)}</text>
         <text x="46" y="105" textAnchor="end">0</text>
         <text x={x(0)} y="121" textAnchor="middle">1</text>
         {values.length > 1 && <text x={x(values.length - 1)} y="121" textAnchor="end">{values.length}</text>}
         <text x="160" y="132" textAnchor="middle">Residue</text>
+        {active && <line className="comparison-profile-guide" x1={x(active.index)} x2={x(active.index)} y1="14" y2="105" />}
         {samples.map(({ index, value }) => (
-          <circle key={index} cx={x(index)} cy={y(value)} r={values.length > 30 ? 1.75 : 2.5} fill="#9ec9e5">
+          <circle key={index} cx={x(index)} cy={y(value)} r={selected === index ? 3.5 : values.length > 30 ? 1.75 : 2.5} fill={selected === index ? "#ededed" : "#9ec9e5"}>
             <title>Residue {index + 1} · {number(value)}{unit ? " " + unit : ""}</title>
           </circle>
         ))}
       </svg>
+      <output className="comparison-profile-readout" aria-live="polite">
+        {active ? `Residue ${active.index + 1} · ${number(active.value)}${unit ? " " + unit : ""}` : ""}
+      </output>
     </figure>
   );
 }

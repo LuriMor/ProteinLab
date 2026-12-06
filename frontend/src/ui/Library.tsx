@@ -4,6 +4,8 @@ import { Dna, Plus, Search } from "lucide-react";
 import { useResource } from "../api";
 import { apiRoutes } from "../api.generated";
 import type { EntryCreate, EntrySource, EntryView } from "../api.generated";
+import { AppLink } from "./primitives";
+import type { Navigate } from "./primitives";
 import { ProjectCard } from "./ProjectCard";
 import type { ProjectAction } from "./ProjectDialog";
 import { MolecularThumbnail } from "./MolecularThumbnail";
@@ -31,13 +33,14 @@ function Pagination({
 type ProjectListProps = {
   selectedId?: string;
   onOpen: (entry: EntryView) => void;
+  onEdit: (entry: EntryView) => void;
   onAction: (action: ProjectAction) => void;
   savedRevision?: EntryCreate;
   refreshRevision: number;
 };
 
 function EntryList({
-  source, search, selectedId, onOpen, onAction, savedRevision, refreshRevision,
+  source, search, selectedId, onOpen, onEdit, onAction, savedRevision, refreshRevision,
 }: { source: EntrySource; search: string } & ProjectListProps) {
   const [offset, setOffset] = useState(0);
   const query = new URLSearchParams({ source, limit: String(pageSize), offset: String(offset) });
@@ -60,7 +63,7 @@ function EntryList({
       {resource.data.map((entry) => (
         <ProjectCard key={entry.id} entry={entry} selected={entry.id === selectedId}
           thumbnail={entry.sequence ? <MolecularThumbnail sequence={entry.sequence} /> : undefined}
-          onOpen={() => onOpen(entry)}
+          onOpen={() => onOpen(entry)} onEdit={() => onEdit(entry)}
           onRename={entry.source === "user" ? () => onAction({ kind: "rename", entry, trigger: document.activeElement as HTMLElement }) : undefined}
           onDelete={entry.source === "user" ? () => onAction({ kind: "delete", entry, trigger: document.activeElement as HTMLElement }) : undefined} />
       ))}
@@ -69,7 +72,8 @@ function EntryList({
   );
 }
 
-export function Library({ source, setSource, expanded, onClose, onNew, ...projects }: {
+export function Library({ source, setSource, expanded, onClose, onNew, navigate, ...projects }: {
+  navigate: Navigate;
   source: EntrySource;
   setSource: (source: EntrySource) => void;
   expanded: boolean;
@@ -125,12 +129,11 @@ export function Library({ source, setSource, expanded, onClose, onNew, ...projec
       }}>
       <div className="project-sidebar-header">
         <div className="project-brand">
-          <Dna size={22} aria-hidden="true" />
-          <h1 tabIndex={-1}>ProteinLab</h1>
+          <h1 tabIndex={-1}><AppLink href="/" navigate={navigate} className="project-home"><Dna size={22} aria-hidden="true" />ProteinLab</AppLink></h1>
+          <button className="text-action project-new" type="button" onClick={() => { setQuery(""); onNew(); }}>
+            <Plus size={16} aria-hidden="true" /> New Project
+          </button>
         </div>
-        <button className="text-action project-new" type="button" onClick={() => { setQuery(""); onNew(); }}>
-          <Plus size={16} aria-hidden="true" /> New Project
-        </button>
         <label className="project-search-field">
           <Search size={16} aria-hidden="true" />
           <input className="project-search" type="search" aria-label="Search projects" placeholder="Search projects"

@@ -5,7 +5,7 @@ from pathlib import Path
 from uuid import UUID
 
 from proteinlab.backend.artifacts import ArtifactUnavailable
-from proteinlab.backend.models import Run, RunStatus
+from proteinlab.backend.models import Run
 from proteinlab.backend.reference_store import (
     ReferencePrediction,
     enqueue_reference,
@@ -29,7 +29,7 @@ from proteinlab.backend.schemas import (
 )
 from proteinlab.engine.backbone_io import BACKBONE_LAYOUT, read_mmcif_sites, read_pdb_sites
 from proteinlab.engine.chemistry import residue
-from proteinlab.engine.contracts import ArtifactKind, Representation
+from proteinlab.engine.contracts import ArtifactKind
 from proteinlab.engine.hybrid_solver import STRUCTURE_SCHEMAS
 from proteinlab.engine.reference_structure import MAX_REFERENCE_RESIDUES
 from proteinlab.engine.structural_metrics import compare_ca
@@ -37,22 +37,12 @@ from proteinlab.engine.structural_metrics import compare_ca
 RETRYABLE = {"provider_unavailable", "provider_invalid_result"}
 
 
-def eligible_run(run: Run) -> bool:
-    return (
-        run.status == RunStatus.COMPLETED
-        and run.result is not None
-        and run.result.representation == Representation.BACKBONE
-        and run.snapshot["algorithm_id"] in ("sa", "ga", "remc", "hybrid")
-    )
-
-
 def request_reference(runs: Runs, run_id: UUID, retry: bool) -> None:
     with runs.sessions.begin() as session:
         run = session.get(Run, run_id)
         if run is None:
             raise missing("run")
-        if eligible_run(run):
-            enqueue_reference(session, run.snapshot["sequence"], retry=retry)
+        enqueue_reference(session, run.snapshot["sequence"], retry=retry)
 
 
 def reference_bonds(residues: list[ReferenceResidueView]) -> list[AtomicBondView]:
@@ -136,7 +126,7 @@ def compare_reference(
     model: ReferenceModelView,
     usalign_executable: Path | None,
 ) -> ReferenceComparisonView | None:
-    if stage != "backbone" and run.snapshot["algorithm_id"] != "hybrid":
+    if run.result is None:
         return None
     sequence = run.snapshot["sequence"]
     pdb_schema, cif_schema = STRUCTURE_SCHEMAS[stage]
@@ -209,12 +199,6 @@ def get_reference(
         sequence = run.snapshot["sequence"]
         if len(sequence) > MAX_REFERENCE_RESIDUES:
             return RunReferenceView(run_id=run_id, status="unavailable", reason="sequence_limit")
-        if run.status in (RunStatus.QUEUED, RunStatus.RUNNING):
-            return RunReferenceView(run_id=run_id, status="pending", reason="classical_run_pending")
-        if not eligible_run(run):
-            return RunReferenceView(
-                run_id=run_id, status="unavailable", reason="classical_run_unavailable"
-            )
         prediction = reference_for_sequence(session, sequence)
         if prediction is None:
             return RunReferenceView(run_id=run_id, status="not_requested")
@@ -244,9 +228,7 @@ def download_reference(runs: Runs, run_id: UUID, artifact_id: UUID) -> tuple[byt
         run = session.get(Run, run_id)
         if run is None:
             raise missing("run")
-        prediction = (
-            reference_for_sequence(session, run.snapshot["sequence"]) if eligible_run(run) else None
-        )
+        prediction = reference_for_sequence(session, run.snapshot["sequence"])
         artifact = (
             next(
                 (item for item in prediction.artifacts if item.id == artifact_id),

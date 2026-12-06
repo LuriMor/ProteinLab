@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from functools import cache
-from math import acos, degrees, isfinite
+from math import acos, degrees, isfinite, radians, sin
 
 import numpy as np
 
@@ -14,10 +14,12 @@ from proteinlab.engine.geometry import (
     BackboneModel,
     ResidueIdentity,
     Vector,
+    _cross,
     _frame,
     _template_proxies,
-    backbone_parameters,
+    _validate_omega_policy,
     extract_torsions,
+    model_geometry_parameters,
     wrap_angle,
 )
 
@@ -62,7 +64,7 @@ def _angle(a: Vector, b: Vector, c: Vector) -> float:
 
 
 def _orientation(n: Vector, ca: Vector, c: Vector, cb: Vector) -> float:
-    return float(np.dot(np.cross(n - ca, c - ca), cb - ca))
+    return float(np.dot(_cross(n - ca, c - ca), cb - ca))
 
 
 @cache
@@ -84,9 +86,18 @@ def validate_geometry(model: BackboneModel) -> GeometryReport:
     checked = 0
     opposite = 0
     carbonyl_errors = 0
+    parameters = model_geometry_parameters(model)
+    if model.trans_omega_limit_degrees is not None:
+        measured_omega = extract_torsions(model.coordinates).omega
+        _validate_omega_policy(measured_omega, model.trans_omega_limit_degrees)
+        if any(
+            abs(wrap_angle(stored - measured)) > BUILDER_TORSION_TOLERANCE_RADIAN
+            for stored, measured in zip(model.torsions.omega[1:], measured_omega[1:], strict=True)
+        ):
+            raise ValueError("Backbone omega torsions disagree with the coordinates")
     for index, code in enumerate(model.sequence):
         n, ca, c, o = model.coordinates[index]
-        geometry = backbone_parameters(code)
+        geometry = parameters[index]
         lengths.extend(
             (
                 abs(_distance(n, ca) - geometry.n_ca),
@@ -108,7 +119,7 @@ def validate_geometry(model: BackboneModel) -> GeometryReport:
             checked += 1
         if index + 1 < len(model.sequence):
             nn, nca, _, _ = model.coordinates[index + 1]
-            incoming = backbone_parameters(model.sequence[index + 1])
+            incoming = parameters[index + 1]
             lengths.append(abs(_distance(c, nn) - incoming.peptide_c_n))
             angles.extend(
                 (
@@ -116,14 +127,19 @@ def validate_geometry(model: BackboneModel) -> GeometryReport:
                     abs(_angle(c, nn, nca) - incoming.c_n_ca_deg),
                 )
             )
-            normal = np.cross(ca - c, nn - c)
+            normal = _cross(ca - c, nn - c)
             normal_length = np.linalg.norm(normal)
             if normal_length <= 1e-12:
                 raise ValueError("Cannot measure a peptide plane with collinear atoms")
             normal /= normal_length
-            planes.append(
-                max(abs(float(np.dot(o - c, normal))), abs(float(np.dot(nca - c, normal))))
-            )
+            ca_plane_error = abs(float(np.dot(nca - c, normal)))
+            if model.trans_omega_limit_degrees is not None:
+                # CA leaves the carbonyl/next-N plane under peptide twist. Its
+                # expected perpendicular displacement follows the N-CA cone.
+                omega = model.torsions.omega[index + 1]
+                expected = incoming.n_ca * sin(radians(incoming.c_n_ca_deg)) * abs(sin(omega))
+                ca_plane_error = abs(ca_plane_error - expected)
+            planes.append(max(abs(float(np.dot(o - c, normal))), ca_plane_error))
             axis = (ca - c) / np.linalg.norm(ca - c)
             oxygen_offset = o - c
             nitrogen_offset = nn - c
@@ -143,12 +159,106 @@ def validate_geometry(model: BackboneModel) -> GeometryReport:
     )
 
 
+def _geometry_is_valid(model: BackboneModel) -> bool:
+    """Certify common fixed-planar geometry; defer all other decisions to the report.
+
+    The public report retains its exact scalar measurements and exceptions.
+    This positive certificate is only used after the evaluator's integrity
+    check. It never rejects a model itself: unsupported, malformed, invalid or
+    near-boundary cases execute the original validator. The inner guards below
+    protect its fixed tolerances from vector/scalar floating-point differences.
+    """
+    xyz = model.coordinates
+    count = len(model.sequence)
+    if (
+        model.geometry_library is not None
+        or model.trans_omega_limit_degrees is not None
+        or xyz.shape != (count, 4, 3)
+        or xyz.dtype != np.float64
+        or not count
+        or not np.isfinite(xyz).all()
+        or len(model.cb_references) != count
+    ):
+        return validate_geometry(model).valid
+    parameters = model_geometry_parameters(model)
+    nongly = np.array([code != "G" for code in model.sequence])
+    references = []
+    for index in np.flatnonzero(nongly):
+        cb = model.cb_references[index]
+        if cb is None or np.shape(cb) != (3,) or not np.isfinite(cb).all():
+            return validate_geometry(model).valid
+        references.append(cb)
+
+    n, ca, c, o = np.moveaxis(xyz, 1, 0)
+
+    def expected(name):
+        return np.array([getattr(parameter, name) for parameter in parameters])
+
+    # Invalid/extreme intermediates go back through the scalar path below,
+    # under the caller's original NumPy error policy.
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        lengths = np.concatenate(
+            (
+                np.abs(np.linalg.norm(n - ca, axis=1) - expected("n_ca")),
+                np.abs(np.linalg.norm(ca - c, axis=1) - expected("ca_c")),
+                np.abs(np.linalg.norm(c - o, axis=1) - expected("c_o")),
+                np.abs(np.linalg.norm(c[:-1] - n[1:], axis=1) - expected("peptide_c_n")[1:]),
+            )
+        )
+        left = np.concatenate((n - ca, ca - c, ca[:-1] - c[:-1], c[:-1] - n[1:]))
+        right = np.concatenate((c - ca, o - c, n[1:] - c[:-1], ca[1:] - n[1:]))
+        scale = np.linalg.norm(left, axis=1) * np.linalg.norm(right, axis=1)
+        cosine = np.sum(left * right, axis=1) / scale
+        angles = np.abs(
+            np.degrees(np.arccos(np.clip(cosine, -1, 1)))
+            - np.concatenate(
+                (
+                    expected("n_ca_c_deg"),
+                    expected("ca_c_o_deg"),
+                    expected("ca_c_n_deg")[1:],
+                    expected("c_n_ca_deg")[1:],
+                )
+            )
+        )
+        normal = np.cross(ca[:-1] - c[:-1], n[1:] - c[:-1])
+        normal_length = np.linalg.norm(normal, axis=1)
+        normal /= normal_length[:, None]
+        planes = np.maximum(
+            np.abs(np.sum((ca[1:] - c[:-1]) * normal, axis=1)),
+            np.abs(np.sum((o[:-1] - c[:-1]) * normal, axis=1)),
+        )
+        axis = (ca[:-1] - c[:-1]) / np.linalg.norm(ca[:-1] - c[:-1], axis=1)[:, None]
+        oxygen, nitrogen = o[:-1] - c[:-1], n[1:] - c[:-1]
+        oxygen -= np.sum(oxygen * axis, axis=1)[:, None] * axis
+        nitrogen -= np.sum(nitrogen * axis, axis=1)[:, None] * axis
+        carbonyl = np.sum(oxygen * nitrogen, axis=1)
+        chiral = np.sum(
+            np.cross(n[nongly] - ca[nongly], c[nongly] - ca[nongly])
+            * (np.array(references).reshape(-1, 3) - ca[nongly]),
+            axis=1,
+        ) * np.array([_template_orientation(code) for code in model.sequence if code != "G"])
+
+    # These are strictly INSIDE GeometryReport.valid, not relaxed tolerances.
+    # Far-from-collinear angles and normals keep the rounding bounds conditioned.
+    if (
+        np.all(lengths < 1e-8 - 1e-10)
+        and np.all(angles < 1e-6 - 1e-8)
+        and np.all(planes < 1e-8 - 1e-10)
+        and np.all(scale > 1e-12)
+        and np.all(np.abs(cosine) < 1 - 1e-10)
+        and np.all(normal_length > 1e-12)
+        and np.all(carbonyl < -1e-10)
+        and np.all(chiral > 1e-10)
+    ):
+        return True
+    return validate_geometry(model).valid
+
+
 def validate_model_integrity(model: BackboneModel) -> None:
     """Require a builder-consistent model, allowing a proper rigid transformation."""
-    if model.chemistry_version != dataset_version(
-        "chemistry"
-    ) or model.geometry_version != dataset_version("geometry"):
+    if model.chemistry_version != dataset_version("chemistry"):
         raise ValueError("Backbone source versions do not match the installed data")
+    model_geometry_parameters(model)
 
     sequence = model.sequence
     expected_residues = tuple(
@@ -199,14 +309,31 @@ def validate_model_integrity(model: BackboneModel) -> None:
                 raise ValueError("Backbone proxies disagree with the CCD template and local frame")
 
 
+def validate_experimental_omega_export(model: BackboneModel) -> None:
+    """Gate explicit or nonplanar omega without changing legacy planar export policy."""
+    if model.trans_omega_limit_degrees is not None or any(
+        value is not None and abs(sin(value)) > 1e-10 for value in model.torsions.omega
+    ):
+        validate_model_integrity(model)
+        if not validate_geometry(model).valid:
+            raise ValueError("Cannot export invalid experimental backbone geometry")
+
+
 def export_pdb(model: BackboneModel, *, optimized: bool = False) -> str:
     """Export modeled backbone atoms only using one-based PDB author numbering."""
-    if len(model.residues) > 9999:
-        raise ValueError("This model exceeds the PDB residue-number field")
+    validate_experimental_omega_export(model)
     title = "BEST-SCORED BACKBONE GEOMETRY" if optimized else "INITIAL BACKBONE GEOMETRY"
+    return export_backbone_pdb(model.residues, model.coordinates, title)
+
+
+def export_backbone_pdb(
+    residues: tuple[ResidueIdentity, ...], coordinates: np.ndarray, title: str
+) -> str:
+    if len(residues) > 9999:
+        raise ValueError("This model exceeds the PDB residue-number field")
     lines = [f"REMARK 900 {title}", "MODEL        1"]
     serial = 0
-    for site, positions in zip(model.residues, model.coordinates, strict=True):
+    for site, positions in zip(residues, coordinates, strict=True):
         for atom, element, position in zip(
             BACKBONE_ATOMS, BACKBONE_ELEMENTS, positions, strict=True
         ):
@@ -218,7 +345,7 @@ def export_pdb(model: BackboneModel, *, optimized: bool = False) -> str:
                 f"ATOM  {serial:5d}  {atom:<3} {site.component_id:>3} {site.chain_id}"
                 f"{site.number:4d}    {''.join(coords)}{1.0:6.2f}{0.0:6.2f}          {element:>2}  "
             )
-    last = model.residues[-1]
+    last = residues[-1]
     lines.extend(
         (
             f"TER   {serial + 1:5d}      {last.component_id:>3} {last.chain_id}{last.number:4d}",
@@ -231,7 +358,14 @@ def export_pdb(model: BackboneModel, *, optimized: bool = False) -> str:
 
 def export_mmcif(model: BackboneModel, *, optimized: bool = False) -> str:
     """Export the same model with explicit mmCIF label and author identity fields."""
+    validate_experimental_omega_export(model)
     title = "Best-scored backbone geometry" if optimized else "Initial backbone geometry"
+    return export_backbone_mmcif(model.residues, model.coordinates, title)
+
+
+def export_backbone_mmcif(
+    residues: tuple[ResidueIdentity, ...], coordinates: np.ndarray, title: str
+) -> str:
     lines = [
         "data_proteinlab",
         f"_struct.title '{title}'",
@@ -247,7 +381,7 @@ def export_mmcif(model: BackboneModel, *, optimized: bool = False) -> str:
         "_entity_poly_seq.mon_id",
         "_entity_poly_seq.hetero",
     ]
-    lines.extend(f"1 {site.number} {site.component_id} n" for site in model.residues)
+    lines.extend(f"1 {site.number} {site.component_id} n" for site in residues)
     fields = (
         "group_PDB",
         "id",
@@ -272,7 +406,7 @@ def export_mmcif(model: BackboneModel, *, optimized: bool = False) -> str:
     )
     lines.extend(("#", "loop_", *(f"_atom_site.{name}" for name in fields)))
     serial = 0
-    for site, positions in zip(model.residues, model.coordinates, strict=True):
+    for site, positions in zip(residues, coordinates, strict=True):
         for atom, element, position in zip(
             BACKBONE_ATOMS, BACKBONE_ELEMENTS, positions, strict=True
         ):

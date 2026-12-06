@@ -10,7 +10,7 @@ import numpy as np
 from numpy.random import PCG64, Generator
 from pydantic import Field, TypeAdapter, model_validator
 
-from proteinlab.engine.annealing import InitialStateUnavailable, ScoreEvaluation
+from proteinlab.engine.annealing import BackboneBuilder, InitialStateUnavailable, ScoreEvaluation
 from proteinlab.engine.contracts import (
     Contract,
     ExecutionBudget,
@@ -21,6 +21,7 @@ from proteinlab.engine.contracts import (
     Seed,
     normalize_sequence,
 )
+from proteinlab.engine.fragment_library import FragmentLibrary
 from proteinlab.engine.geometry import BackboneModel, Torsions, build_backbone
 from proteinlab.engine.moves import TorsionMoves, seed_trans_proline
 from proteinlab.engine.ramachandran import category_for, sample_favored
@@ -176,6 +177,13 @@ def genetic_backbone(
     budget: ExecutionBudget,
     seed: int,
     context: ExecutionContext | None = None,
+    segment_probability: float = 0.0,
+    include_turns: bool = False,
+    include_hairpins: bool = False,
+    fragment_library: FragmentLibrary | None = None,
+    fragment_probability: float = 0.0,
+    broad_pivot_probability: float = 0.0,
+    build: BackboneBuilder = build_backbone,
 ) -> GeneticResult:
     """Minimize a common molecular score with an independent, seeded genetic algorithm."""
     started = monotonic()
@@ -206,7 +214,7 @@ def genetic_backbone(
         nonlocal evaluations, invalid, duplicate_genotypes, evaluation_time, score_units
         checkpoint()
         before = monotonic()
-        model = build_backbone(sequence, angles) if model is None else model
+        model = build(sequence, angles) if model is None else model
         if model.torsions in seen:
             duplicate_genotypes += 1
         else:
@@ -268,8 +276,17 @@ def genetic_backbone(
     sequence = normalize_sequence(sequence)
     seed = SEED_ADAPTER.validate_python(seed)
     rng = Generator(PCG64(seed))
-    moves = TorsionMoves.for_sequence(sequence, config.torsion_step_deg)
-    seed_angles = seed_trans_proline(sequence, build_backbone(sequence).torsions)
+    moves = TorsionMoves.for_sequence(
+        sequence,
+        config.torsion_step_deg,
+        segment_probability=segment_probability,
+        broad_pivot_probability=broad_pivot_probability,
+        include_turns=include_turns,
+        include_hairpins=include_hairpins,
+        fragment_library=fragment_library,
+        fragment_probability=fragment_probability,
+    )
+    seed_angles = seed_trans_proline(sequence, build(sequence, None).torsions)
     init_limit = min(budget.max_evaluations, config.population_size * MAX_INIT_ATTEMPTS_PER_MEMBER)
     population: list[_Individual] = []
     population_genotypes: set[Torsions] = set()

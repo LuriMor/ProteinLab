@@ -12,7 +12,7 @@ export type RunMoleculeHandle = { fit(): void; clearSelection(): void };
 type Point = { x: number; y: number };
 type Selection = { layer: WorkspaceLayer; start: number; end: number; awaitingEnd: boolean };
 type DetailAnchor = { point?: Point; atomName?: string };
-type SavedView = { artifactId: string; selection: Selection | null; camera?: WorkspaceCamera };
+type SavedView = { artifactId?: string; selection: Selection | null; camera?: WorkspaceCamera };
 
 const savedViews = new Map<string, SavedView>();
 const viewCacheLimit = 16;
@@ -175,8 +175,9 @@ type DisplayProps = {
   ref?: Ref<RunMoleculeHandle>;
 };
 
-export function RunMolecule({ analysis, reference, comparison, ...props }: DisplayProps & {
-  analysis: RunAnalysisView;
+export function RunMolecule({ runId, analysis, reference, comparison, ...props }: DisplayProps & {
+  runId: string;
+  analysis?: RunAnalysisView;
   coloring?: WorkspaceColoring;
   reference?: ReferenceModelView;
   comparison?: ReferenceComparisonView | null;
@@ -185,19 +186,19 @@ export function RunMolecule({ analysis, reference, comparison, ...props }: Displ
   referenceColoring?: ReferenceColoring;
   referenceSelectionMode?: WorkspaceSelectionMode;
 }) {
-  const source: WorkspaceModel = {
+  const source: WorkspaceModel | undefined = analysis && {
     sequence: analysis.sequence, representation: analysis.representation, format: analysis.format,
     structureText: analysis.pdb, residues: analysis.residues, atomicBonds: analysis.atomic_bonds,
     hydrogenBonds: analysis.hydrogen_bonds,
   };
-  const modelLabel = analysis.representation === "heavy_atom" ?
+  const modelLabel = analysis?.representation === "heavy_atom" ?
     `${analysis.model_stage === "refined" ? "refined" : "reconstructed"} heavy atoms` :
-    analysis.model_stage === "initial" ? "initial backbone" : analysis.model_stage === "ga" ? "GA backbone" :
-    analysis.model_stage === "remc" ? "REMC backbone" : "best-scored backbone";
-  const stage = analysis.model_stage ?? "backbone";
-  const stageModel = analysis.hybrid?.models.find((item) => item.stage === stage);
+    analysis?.model_stage === "initial" ? "initial backbone" : analysis?.model_stage === "ga" ? "GA backbone" :
+    analysis?.model_stage === "remc" ? "REMC backbone" : "best-scored backbone";
+  const stage = analysis?.model_stage ?? "backbone";
+  const stageModel = analysis?.hybrid?.models.find((item) => item.stage === stage);
   const comparisonArtifact = stageModel?.mmcif ?? stageModel?.pdb;
-  const sameStage = comparison?.stage === stage &&
+  const sameStage = analysis && comparison?.stage === stage &&
     comparison.model_structure_sha256 === (comparisonArtifact?.sha256 ?? analysis.source.analysis_sha256) &&
     comparison.model_coordinate_format === (comparisonArtifact?.format ?? analysis.source.analysis_coordinate_format);
   const superposition = sameStage ? comparison?.superposition : undefined;
@@ -207,7 +208,7 @@ export function RunMolecule({ analysis, reference, comparison, ...props }: Displ
     atomicBonds: reference.atomic_bonds, confidence: reference.ca_plddt, superposition,
   };
   return <WorkspaceMolecule {...props} source={source} referenceSource={referenceSource} analysis={analysis} modelLabel={modelLabel}
-    modelKey={analysis.run_id} artifactId={analysis.source.structure_artifact_id}
+    modelKey={runId} artifactId={analysis?.source.structure_artifact_id}
     referenceArtifactId={reference ? `${reference.structure_sha256}/${superposition ? comparison?.model_structure_sha256 : "original"}` : undefined} />;
 }
 
@@ -215,10 +216,10 @@ function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel,
   coloring = "element", selectionMode = "residue", showHydrogenBonds = false, showDisulfideBonds = false,
   referenceSource, referenceArtifactId, referenceRepresentation = "ball-and-stick", referenceColoring = "element",
   referenceSelectionMode = "residue", layers = ["proteinlab"], ref }: DisplayProps & {
-  source: WorkspaceModel;
-  analysis: RunAnalysisView;
+  source?: WorkspaceModel;
+  analysis?: RunAnalysisView;
   modelKey: string;
-  artifactId: string;
+  artifactId?: string;
   modelLabel: string;
   coloring?: WorkspaceColoring;
   referenceSource?: WorkspaceModel;
@@ -236,12 +237,12 @@ function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel,
   const cached = savedViews.get(modelKey);
   const [storedSelection, setSelection] = useState<Selection | null>(() => cached?.selection ?? null);
   const showReference = !!referenceSource && layers.includes("reference");
-  const showProteinLab = layers.includes("proteinlab") || !showReference;
+  const showProteinLab = !!source && (layers.includes("proteinlab") || !showReference);
   const selection = storedSelection && (storedSelection.layer === "reference" ? showReference : showProteinLab) ? storedSelection : null;
   const selectedLayer = selection?.layer ?? (showProteinLab ? "proteinlab" : "reference");
   const reference = selectedLayer === "reference";
   const selectedSource = reference && referenceSource ? referenceSource : source;
-  const heavy = selectedSource.representation === "heavy_atom";
+  const heavy = selectedSource?.representation === "heavy_atom";
   const atomLabel = reference ? "reference atoms" : heavy ? "heavy atoms" : "backbone atoms";
   const both = showReference && showProteinLab;
   const canvasLabel = both ? "ProteinLab and AI reference" : showReference ? "AI reference" : modelLabel;
@@ -249,7 +250,8 @@ function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel,
   const [selectedAtomCount, setSelectedAtomCount] = useState(0);
   const [selectedDetail, setDetail] = useState<DetailAnchor & { artifactId: string }>();
   const detail = selectedDetail?.artifactId === scene ? selectedDetail : undefined;
-  const [loaded, setLoaded] = useState<{ artifactId: string; scene: string; ready: boolean;
+  const cameraArtifactId = artifactId ?? referenceArtifactId;
+  const [loaded, setLoaded] = useState<{ artifactId?: string; scene: string; ready: boolean;
     facts?: Partial<Record<WorkspaceLayer, WorkspaceDisplayFacts>> }>();
   const [displayFailed, setDisplayFailed] = useState(false);
   const { host, element, viewer, unavailable } = useWorkspaceViewer(
@@ -260,7 +262,7 @@ function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel,
     (instance) => {
       const camera = loaded?.scene === scene && loaded.ready ? instance.camera() : undefined;
       savedViews.delete(modelKey);
-      savedViews.set(modelKey, { artifactId, selection, camera });
+      savedViews.set(modelKey, { artifactId: cameraArtifactId, selection, camera });
       if (savedViews.size > viewCacheLimit) {
         const oldest = savedViews.keys().next().value;
         if (oldest) savedViews.delete(oldest);
@@ -297,23 +299,23 @@ function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel,
 
   const load = useEffectEvent((instance: WorkspaceViewer, signal: AbortSignal) =>
     instance.loadScene([
-      ...(showProteinLab ? [{ layer: "proteinlab" as const, model: source,
+      ...(showProteinLab && source ? [{ layer: "proteinlab" as const, model: source,
         visual: { representation, coloring, showHydrogenBonds, showDisulfideBonds } }] : []),
       ...(showReference && referenceSource ? [{ layer: "reference" as const, model: referenceSource,
         visual: { representation: referenceRepresentation, coloring: referenceColoring } }] : []),
-    ], signal, { camera: loaded?.artifactId === artifactId ? instance.camera() :
-      cached?.artifactId === artifactId ? cached.camera : undefined }));
+    ], signal, { camera: loaded && loaded.artifactId === cameraArtifactId ? instance.camera() :
+      cached && cached.artifactId === cameraArtifactId ? cached.camera : undefined }));
   useEffect(() => {
     if (!viewer) return;
     const controller = new AbortController();
     setDetail(undefined);
     void load(viewer, controller.signal).then(
-      () => { if (!controller.signal.aborted) setLoaded({ artifactId, scene, ready: true,
+      () => { if (!controller.signal.aborted) setLoaded({ artifactId: cameraArtifactId, scene, ready: true,
         facts: { proteinlab: viewer.facts("proteinlab"), reference: viewer.facts("reference") } }); },
-      () => { if (!controller.signal.aborted) setLoaded({ artifactId, scene, ready: false }); },
+      () => { if (!controller.signal.aborted) setLoaded({ artifactId: cameraArtifactId, scene, ready: false }); },
     );
     return () => controller.abort();
-  }, [artifactId, scene, viewer]);
+  }, [cameraArtifactId, scene, viewer]);
 
   useEffect(() => {
     if (!ready || !viewer) return;
@@ -394,6 +396,7 @@ function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel,
   }, [detail, ready]);
 
   function chooseByKey(event: KeyboardEvent<HTMLButtonElement>, current: number) {
+    if (!selectedSource) return;
     const last = selectedSource.residues.length - 1;
     let index: number;
     switch (event.key) {
@@ -412,8 +415,8 @@ function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel,
 
   const low = selection ? Math.min(selection.start, selection.end) : -1;
   const high = selection ? Math.max(selection.start, selection.end) : -1;
-  const first = selectedSource.residues[low];
-  const last = selectedSource.residues[high];
+  const first = selectedSource?.residues[low];
+  const last = selectedSource?.residues[high];
   const single = first && low === high;
   const localDssp = showProteinLab && (representation === "cartoon" || representation === "cartoon-and-atoms" || coloring === "secondary-structure");
   const referenceDssp = showReference && (referenceRepresentation === "cartoon" || referenceRepresentation === "cartoon-and-atoms" ||
@@ -442,7 +445,7 @@ function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel,
         referenceTint={both && referenceColoring === "element"} />}
       <section className="run-molecule-sequence glass" aria-label={reference ? "Reference sequence" : "Run sequence"}>
         <div className="run-sequence-residues" ref={strip} role="group" aria-label={reference ? "Reference residues" : "Saved backbone residues"}>
-          {selectedSource.residues.map((residue) => (
+          {selectedSource?.residues.map((residue) => (
             <button className="text-action run-sequence-residue" type="button" key={residue.index}
               aria-label={`${residueName(residue)} · chain ${residue.chain_id}`}
               aria-pressed={residue.index >= low && residue.index <= high}
@@ -457,7 +460,7 @@ function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel,
           {ready && selectedSummary && selectedAtomCount > 0 && ` · ${selectedAtomCount} atoms selected`}</p>
       </section>
       <div className="run-residue-region" ref={detailRegion}>
-        {ready && detail && first && last && (
+        {ready && detail && selectedSource && first && last && (
           <section className="run-residue-detail glass" ref={panel} role="dialog" aria-labelledby={label}>
             <header>
               <h2 id={label}>{single ? residueName(first) : `${residueName(first)}–${residueName(last)}`}</h2>
@@ -473,7 +476,7 @@ function WorkspaceMolecule({ source, analysis, modelKey, artifactId, modelLabel,
                 <p className="muted">{reference ? `${first.atoms.length} reference atoms` : heavy ?
                   `${first.atoms.length} heavy atoms · Hydrogens implicit` : `Bonded backbone · ${first.atoms.length} atoms`}</p>
                 <BondedResidue source={selectedSource} residue={first} artifactId={`${scene}/${selectedLayer}`} atomLabel={atomLabel} />
-                {!reference && <BackboneFacts analysis={analysis} residue={analysis.residues[first.index]}
+                {!reference && analysis && <BackboneFacts analysis={analysis} residue={analysis.residues[first.index]}
                   secondary={localDssp ? localFacts?.secondary[first.index] : undefined} />}
                 {reference && <dl className="run-residue-facts">
                   {referenceDssp && <div><dt>Secondary structure</dt><dd>{referenceFacts?.secondary[first.index]}</dd></div>}

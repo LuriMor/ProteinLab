@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { ChartNoAxesCombined, FlaskConical, GitCompareArrows } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
-import type { AnnealingTracePointView, GeneticTracePointView, HybridAnalysisView, RunAnalysisView, RunView } from "../api.generated";
+import type { AnnealingTracePointView, GeneticTracePointView, HybridAnalysisView, Objective, RunAnalysisView, RunView } from "../api.generated";
 import { object } from "../parameters";
 import { HeavyAtomChemistry, HybridOptimizer } from "./HybridResults";
 import { Help } from "./primitives";
 import { ReplicaExchangeResults } from "./ReplicaExchangeResults";
 import { number, TracePlot } from "./workspace-plots";
 import type { Series } from "./workspace-plots";
+import { MetricGrid, Reduction, ScoreComparison, StageBars, useInitialObjective } from "./results-presentation";
+import { EnergyResults } from "./EnergyResults";
+import { nativeEngineName } from "./native-folding";
 
 const resultTabs = [
   { key: "optimizer", label: "Optimizer", Icon: ChartNoAxesCombined },
@@ -16,14 +19,6 @@ const resultTabs = [
 ] as const;
 type ResultTab = typeof resultTabs[number]["key"];
 
-const componentNames: Record<string, string> = {
-  steric: "Steric",
-  mj: "Miyazawa–Jernigan",
-  electrostatic: "Electrostatic",
-  torsion: "Torsion",
-  hbond: "Hydrogen bond",
-  solvation: "Solvation",
-};
 
 function humanize(value: string) {
   return value.replaceAll("_", " ").replaceAll("-", " ");
@@ -32,6 +27,29 @@ function humanize(value: string) {
 function countMetric(run: RunView, name: string) {
   const value = object(run.result?.metrics?.[name]).value;
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function NativeOptimizer({ run, engine }: { run: RunView; engine: string }) {
+  const score = run.result?.objective;
+  const elapsed = run.elapsed_ms ?? run.progress?.elapsed_ms;
+  const decoys = countMetric(run, "decoy_count");
+  const templates = countMetric(run, "template_count");
+  const independentRuns = countMetric(run, "independent_runs");
+  return <>
+    <div className="science-status"><span className="run-status" role="status">{run.status}</span>
+      {run.cancel_requested && <span>Cancellation requested</span>}</div>
+    <MetricGrid items={[
+      { label: "Execution time", value: elapsed == null ? "Unavailable" : <>{number(elapsed / 1000)} <small>s</small></> },
+      ...(decoys == null ? [] : [{ label: "Completed decoys", value: number(decoys) }]),
+      ...(templates == null ? [] : [{ label: "Templates used", value: number(templates) }]),
+      ...(independentRuns == null ? [] : [{ label: "Independent runs", value: number(independentRuns) }]),
+      ...(score == null ? [] : [{ label: `${engine} score`, value: <>{number(score.total)} <small>{score.units}</small></> }]),
+    ]} />
+    {run.progress?.stage && <p className="muted">{humanize(run.progress.stage)}</p>}
+    {run.failure_code && <p className="muted">{run.failure_code === "no_template_match"
+      ? "HHsearch found no suitable homolog in the installed template library."
+      : humanize(run.failure_code)}</p>}
+  </>;
 }
 
 const scoreSeries: Series<AnnealingTracePointView>[] = [
@@ -43,14 +61,14 @@ const temperatureSeries: Series<AnnealingTracePointView>[] = [
 ];
 const geneticScoreSeries: Series<GeneticTracePointView>[] = [
   { name: "Best", color: "#f1ce8e", read: (point) => point.best_objective },
-  { name: "Mean", color: "#9ec9e5", read: (point) => point.mean_objective },
-  { name: "Worst", color: "#9fa5b4", read: (point) => point.worst_objective },
+  { name: "Mean", color: "#9fa5b4", read: (point) => point.mean_objective },
+  { name: "Worst", color: "#9ec9e5", read: (point) => point.worst_objective },
 ];
 const geneticDiversitySeries: Series<GeneticTracePointView>[] = [
   { name: "Mean pairwise wrapped RMS", color: "#acd4ad", read: (point) => point.diversity_deg },
 ];
 
-function Optimizer({ run, analysis }: { run: RunView; analysis?: RunAnalysisView }) {
+function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAnalysisView; initial?: Objective }) {
   const genetic = run.snapshot.algorithm_id === "ga";
   const replicaExchange = run.snapshot.algorithm_id === "remc";
   const annealing = !genetic && !replicaExchange;
@@ -76,70 +94,77 @@ function Optimizer({ run, analysis }: { run: RunView; analysis?: RunAnalysisView
   const sweeps = replicaExchange ? replicas?.sweeps ?? progress?.step : undefined;
   return (
     <>
-      <dl className="run-metrics">
-        <dt>Status</dt><dd className="run-status" role="status">{run.status}</dd>
-        {run.cancel_requested && <><dt>Cancellation</dt><dd>Requested</dd></>}
-        {progress && <><dt>Stage</dt><dd>{humanize(progress.stage)}</dd></>}
-        {evaluations != null && <><dt>Evaluations</dt><dd>{number(evaluations)}</dd></>}
-        {elapsed != null && <><dt>Elapsed</dt><dd>{number(elapsed / 1000)} s</dd></>}
-        {run.termination && <><dt>Termination</dt><dd>{humanize(run.termination)}</dd></>}
-        {run.failure_code && <><dt>Failure</dt><dd>{humanize(run.failure_code)}</dd></>}
-        {(score?.total ?? progress?.best_objective) != null &&
-          <><dt>Best score</dt><dd>{number(score?.total ?? progress?.best_objective)} reduced</dd></>}
-        {liveScore != null && <><dt>{liveScoreLabel}</dt><dd>{number(liveScore)} reduced</dd></>}
-        {generation != null && <><dt>Generation</dt><dd>{number(generation)}</dd></>}
-        {sweeps != null && <><dt>Completed sweeps</dt><dd>{number(sweeps)}</dd></>}
-        {replicas && <><dt>Invalid evaluations</dt><dd>{number(replicas.invalid)}</dd></>}
-        {population && (
-          <>
-            <dt>Population size</dt><dd>{number(population.population_size)}</dd>
-            <dt>Worst population score</dt><dd>{number(population.worst_objective)} reduced</dd>
-            <dt>Population score variance</dt>
-            <dd>{number(population.objective_variance)}{population.objective_variance != null ? " reduced²" : ""}</dd>
-            <dt>Wrapped RMS torsion diversity</dt><dd>{number(population.diversity_deg)}°</dd>
-            <dt>Offspring evaluated</dt><dd>{number(population.offspring)}</dd>
-            <dt>Exact genotype repeats</dt><dd>{number(population.duplicate_genotypes)}</dd>
-            <dt>Invalid evaluations</dt><dd>{number(population.invalid)}</dd>
-          </>
-        )}
-        {annealing && temperature != null && <><dt>Final measured T</dt><dd>{number(temperature)} reduced</dd></>}
-        {annealing && accepted != null && proposals != null && <><dt>Accepted / proposals</dt><dd>{accepted} / {proposals}</dd></>}
-        {annealing && fraction != null && <><dt>Acceptance</dt><dd>{number(fraction * 100)}%</dd></>}
-        {annealing && invalid != null && <><dt>Invalid evaluations</dt><dd>{invalid}</dd></>}
-      </dl>
+      <div className="science-status"><span className="run-status" role="status">{run.status}</span>
+        {run.cancel_requested && <span>Cancellation requested</span>}</div>
+      <MetricGrid items={[
+        { label: "Execution time", value: elapsed == null ? "Unavailable" : <>{number(elapsed / 1000)} <small>s</small></> },
+        { label: "Total evaluations", value: number(evaluations) },
+        { label: "Best backbone", value: number(score?.total ?? progress?.best_objective), hint: "Lower reduced score is better for this objective; it is not structural accuracy." },
+        { label: "Score reduction", value: <Reduction initial={initial?.total} best={score?.total} />,
+          hint: "100 × (initial − best) / |initial|. Unavailable for a zero initial score; negative means the objective increased. Not an accuracy percentage." },
+      ]} />
+      <ScoreComparison initial={initial?.total} best={score?.total ?? progress?.best_objective} />
+      <StageBars stages={[{ label: genetic ? "Genetic algorithm" : replicaExchange ? "Replica exchange" : "Simulated annealing", elapsed, evaluations }]} />
       {!!trace?.length && (
         <>
           <TracePlot trace={trace} label="Objective" unit="reduced units" series={scoreSeries} />
-          <TracePlot trace={trace} label="Annealing temperature" unit="reduced units" series={temperatureSeries} />
+          <details className="workspace-details"><summary>Temperature history</summary>
+            <TracePlot trace={trace} label="Annealing temperature" unit="reduced units" series={temperatureSeries} />
+          </details>
         </>
       )}
       {!!geneticTrace?.length && (
         <>
           <TracePlot trace={geneticTrace} label="Population objective" unit="reduced units" series={geneticScoreSeries} />
-          <TracePlot trace={geneticTrace} label="Wrapped torsion diversity" unit="degrees" series={geneticDiversitySeries} />
+          <details className="workspace-details"><summary>Population diversity</summary>
+            <TracePlot trace={geneticTrace} label="Wrapped torsion diversity" unit="degrees" series={geneticDiversitySeries} />
+          </details>
         </>
       )}
-      {replicaExchange && analysis && <ReplicaExchangeResults analysis={analysis} />}
+      {replicaExchange && analysis && <>
+        {!!analysis.replica_exchange_trace?.length && <TracePlot trace={analysis.replica_exchange_trace} label="Replica exchange objective" unit="reduced units" series={[
+          { name: "Cold slot", color: "#9fa5b4", read: (point) => point.slot_objectives[0] ?? null },
+          { name: "Best", color: "#f1ce8e", read: (point) => point.best_objective },
+        ]} />}
+        <details className="workspace-details"><summary>Replica exchange diagnostics</summary><ReplicaExchangeResults analysis={analysis} /></details>
+      </>}
       {analysis && !replicaExchange && !(genetic ? geneticTrace?.length : trace?.length) &&
         <p className="muted">Saved optimizer trace unavailable.</p>}
-      {score && (
-        <details className="workspace-details">
-          <summary>Score components</summary>
-          <table className="score-table">
-            <caption>Reduced score components</caption>
-            <thead><tr><th scope="col">Term</th><th scope="col">Raw</th><th scope="col">Weighted</th></tr></thead>
-            <tbody>
-              {Object.entries(score.weighted_components).map(([name, value]) => (
-                <tr key={name}>
-                  <th scope="row">{componentNames[name] ?? humanize(name)}</th>
-                  <td>{number(score.raw_components[name])}</td><td>{number(value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="muted">Score version {run.snapshot.science.score}</p>
-        </details>
-      )}
+      <details className="workspace-details science-technical"><summary>Execution details</summary>
+        <dl className="run-metrics">
+          <dt>Status</dt><dd className="run-status" role="status">{run.status}</dd>
+          {run.cancel_requested && <><dt>Cancellation</dt><dd>Requested</dd></>}
+          {progress && <><dt>Stage</dt><dd>{humanize(progress.stage)}</dd></>}
+          {evaluations != null && <><dt>Evaluations</dt><dd>{number(evaluations)}</dd></>}
+          {elapsed != null && <><dt>Elapsed</dt><dd>{number(elapsed / 1000)} s</dd></>}
+          {run.termination && <><dt>Termination</dt><dd>{humanize(run.termination)}</dd></>}
+          {run.failure_code && <><dt>Failure</dt><dd>{humanize(run.failure_code)}</dd></>}
+          {(score?.total ?? progress?.best_objective) != null &&
+            <><dt>Best score</dt><dd>{number(score?.total ?? progress?.best_objective)} reduced</dd></>}
+          {liveScore != null && <><dt>{liveScoreLabel}</dt><dd>{number(liveScore)} reduced</dd></>}
+          {generation != null && <><dt>Generation</dt><dd>{number(generation)}</dd></>}
+          {sweeps != null && <><dt>Completed sweeps</dt><dd>{number(sweeps)}</dd></>}
+          {replicas && <><dt>Invalid evaluations</dt><dd>{number(replicas.invalid)}</dd></>}
+          {population && (
+            <>
+              <dt>Population size</dt><dd>{number(population.population_size)}</dd>
+              <dt>Worst population score</dt><dd>{number(population.worst_objective)} reduced</dd>
+              <dt>Population score variance</dt>
+              <dd>{number(population.objective_variance)}{population.objective_variance != null ? " reduced²" : ""}</dd>
+              <dt>Wrapped RMS torsion diversity</dt><dd>{number(population.diversity_deg)}°</dd>
+              <dt>Offspring evaluated</dt><dd>{number(population.offspring)}</dd>
+              <dt>Exact genotype repeats</dt><dd>{number(population.duplicate_genotypes)}</dd>
+              <dt>Invalid evaluations</dt><dd>{number(population.invalid)}</dd>
+            </>
+          )}
+          {annealing && temperature != null && <><dt>Final measured T</dt><dd>{number(temperature)} reduced</dd></>}
+          {annealing && accepted != null && proposals != null && <><dt>Accepted / proposals</dt><dd>{accepted} / {proposals}</dd></>}
+          {annealing && fraction != null && <><dt>Acceptance</dt><dd>{number(fraction * 100)}%</dd></>}
+          {annealing && invalid != null && <><dt>Invalid evaluations</dt><dd>{invalid}</dd></>}
+        </dl>
+        <dl className="run-metrics"><dt>Evaluation cap</dt><dd>{number(run.snapshot.budget.max_evaluations)}</dd>
+          <dt>Time cap</dt><dd>{number(run.snapshot.budget.max_wall_ms / 1000)} s</dd></dl>
+      </details>
     </>
   );
 }
@@ -267,6 +292,8 @@ export function WorkspaceResults({ run, analysis, hybrid, comparisonContent, ref
   run: RunView; analysis?: RunAnalysisView; hybrid?: HybridAnalysisView | null; comparisonContent: ReactNode; referenceSelected: boolean;
 }) {
   const isHybrid = run.snapshot.algorithm_id === "hybrid";
+  const nativeEngine = nativeEngineName(run.snapshot.algorithm_id);
+  const initial = useInitialObjective(run);
   const [tab, setTab] = useState<ResultTab>(referenceSelected ? "comparison" : "optimizer");
   useEffect(() => { if (referenceSelected) setTab("comparison"); }, [referenceSelected]);
   const tablist = useRef<HTMLDivElement>(null);
@@ -304,14 +331,17 @@ export function WorkspaceResults({ run, analysis, hybrid, comparisonContent, ref
           {tab === item.key && (
             <>
               <div className="result-panel-title">
-                <h2>{item.label}</h2>
-                {tab === "optimizer" && <Help label="About the reduced score">{isHybrid
+                <h2>{tab === "chemistry" ? "Energy" : item.label}</h2>
+                {tab === "optimizer" && !nativeEngine && <Help label="About the reduced score">{isHybrid
                   ? "The six-term backbone objective and three-term packing objective have separate scales."
                   : "The weighted objective uses reduced units for this backbone model."}</Help>}
               </div>
               {tab === "optimizer" && (isHybrid ? <HybridOptimizer run={run} ledger={hybrid} />
-                : <Optimizer run={run} analysis={analysis} />)}
-              {tab === "chemistry" && <Chemistry analysis={analysis} />}
+                : nativeEngine ? <NativeOptimizer run={run} engine={nativeEngine} />
+                  : <Optimizer run={run} analysis={analysis} initial={initial} />)}
+              {tab === "chemistry" && <EnergyResults run={run} ledger={hybrid} initial={initial}>
+                <Chemistry analysis={analysis} />
+              </EnergyResults>}
               {tab === "comparison" && comparisonContent}
             </>
           )}

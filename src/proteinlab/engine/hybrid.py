@@ -11,7 +11,12 @@ from numpy import uint64
 from numpy.random import SeedSequence
 from pydantic import TypeAdapter
 
-from proteinlab.engine.annealing import AnnealingConfig, ScoreEvaluation, anneal_backbone
+from proteinlab.engine.annealing import (
+    AnnealingConfig,
+    BackboneBuilder,
+    ScoreEvaluation,
+    anneal_backbone,
+)
 from proteinlab.engine.atomic import RotamerLibrary, validate_atomic_model
 from proteinlab.engine.atomic_packing import (
     PACKING_VERSION,
@@ -32,6 +37,7 @@ from proteinlab.engine.contracts import (
 )
 from proteinlab.engine.energy import SCORE_UNITS
 from proteinlab.engine.energy_data import SCORE_VERSION
+from proteinlab.engine.fragment_library import FragmentLibrary
 from proteinlab.engine.genetic import GeneticConfig, genetic_backbone
 from proteinlab.engine.geometry import BackboneModel
 from proteinlab.engine.replica_exchange import ReplicaExchangeConfig, replica_exchange_backbone
@@ -128,6 +134,14 @@ def hybrid_backbone(
     budget: ExecutionBudget,
     seed: int,
     context: ExecutionContext | None = None,
+    segment_probability: float = 0.0,
+    include_turns: bool = False,
+    include_hairpins: bool = False,
+    fragment_library: FragmentLibrary | None = None,
+    fragment_probability: float = 0.0,
+    broad_pivot_probability: float = 0.0,
+    packing_residue_order: Literal["sequence", "clash_priority"] = "sequence",
+    build: BackboneBuilder | None = None,
 ) -> HybridResult:
     """Run the full four-stage hybrid with its registered allocation policy."""
     return run_pipeline(
@@ -139,6 +153,14 @@ def hybrid_backbone(
         seed=seed,
         allocation=evaluation_allocation(budget.max_evaluations),
         context=context,
+        segment_probability=segment_probability,
+        include_turns=include_turns,
+        include_hairpins=include_hairpins,
+        fragment_library=fragment_library,
+        fragment_probability=fragment_probability,
+        broad_pivot_probability=broad_pivot_probability,
+        packing_residue_order=packing_residue_order,
+        build=build,
     )
 
 
@@ -152,6 +174,14 @@ def run_pipeline(
     seed: int,
     allocation: tuple[int, ...],
     context: ExecutionContext | None = None,
+    segment_probability: float = 0.0,
+    include_turns: bool = False,
+    include_hairpins: bool = False,
+    fragment_library: FragmentLibrary | None = None,
+    fragment_probability: float = 0.0,
+    broad_pivot_probability: float = 0.0,
+    packing_residue_order: Literal["sequence", "clash_priority"] = "sequence",
+    build: BackboneBuilder | None = None,
 ) -> HybridResult:
     """Share the same handoff ledger with benchmark policies that omit coarse stages."""
     if (
@@ -250,6 +280,21 @@ def run_pipeline(
         int(child.generate_state(1, dtype=uint64)[0]) & MAX_SEED
         for child in SeedSequence(seed).spawn(3)
     ]
+    coarse_options = (
+        {
+            "segment_probability": segment_probability,
+            "include_turns": include_turns,
+            "include_hairpins": include_hairpins,
+            "fragment_library": fragment_library,
+            "fragment_probability": fragment_probability,
+        }
+        if segment_probability or fragment_probability
+        else {}
+    )
+    if build is not None:
+        coarse_options["build"] = build
+    if broad_pivot_probability:
+        coarse_options["broad_pivot_probability"] = broad_pivot_probability
     for index, (stage, limit) in enumerate(zip(STAGES, allocation, strict=True)):
         if limit == 0:
             continue
@@ -272,8 +317,15 @@ def run_pipeline(
         output_sha = None
         if stage == "atomic_packing":
             assert model is not None
+            packing_options = (
+                {"residue_order": packing_residue_order}
+                if packing_residue_order != "sequence"
+                else {}
+            )
             try:
-                atomic = pack_atomic(model, library, budget=stage_budget, context=stage_context)
+                atomic = pack_atomic(
+                    model, library, budget=stage_budget, context=stage_context, **packing_options
+                )
             except InitialAtomicPackingUnavailable as error:
                 stage_evaluations = error.evaluations
                 initial_objective = best_objective = None
@@ -336,6 +388,7 @@ def run_pipeline(
                     budget=stage_budget,
                     seed=stage_seed,
                     context=stage_context,
+                    **coarse_options,
                 )
             elif stage == "remc":
                 result = replica_exchange_backbone(
@@ -345,6 +398,7 @@ def run_pipeline(
                     budget=stage_budget,
                     seed=stage_seed,
                     context=stage_context,
+                    **coarse_options,
                     initial_model=model,
                 )
             else:
@@ -355,6 +409,7 @@ def run_pipeline(
                     budget=stage_budget,
                     seed=stage_seed,
                     context=stage_context,
+                    **coarse_options,
                     initial_model=model,
                 )
             stage_evaluations = result.evaluations

@@ -1,0 +1,58 @@
+{
+  "specification": {
+    "default_budget": {
+      "max_evaluations": 1,
+      "max_wall_ms": 86400000
+    },
+    "default_policy_version": "quark-qe-2021-primary-model-v1",
+    "default_representation": "backbone",
+    "max_budget": {
+      "max_evaluations": 1,
+      "max_wall_ms": 604800000
+    },
+    "max_sequence_length": 50,
+    "min_sequence_length": 20,
+    "parameter_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "independent_runs": {
+          "default": 5,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Independent runs",
+          "type": "integer"
+        },
+        "remc_cycles": {
+          "default": 500,
+          "maximum": 500,
+          "minimum": 1,
+          "title": "REMC cycles",
+          "type": "integer"
+        }
+      },
+      "title": "QuarkParameters",
+      "type": "object"
+    },
+    "parameter_schema_version": "quark-qe-v1",
+    "representations": [
+      "backbone"
+    ],
+    "required_artifacts": [
+      "structure"
+    ],
+    "science": {
+      "chemistry": "quark-2021-original-reduced",
+      "datasets": {
+        "fragment_features": "sha256:77b6c6bec5d8f16380fb32ae25f29bb467706c31b8ba782d12ec7674974f465f",
+        "fragment_list": "sha256:dd213849c9f820ae7e4ed83ee6f4708416d905ff2a8582659c3547d03fe72290",
+        "fragment_profiles": "sha256:a58ea3e5bcd722936fb4d2cf1506cb838f9c3fbf85a18431e833cf3fca26eafa",
+        "nr": "sha256:29d9f82c5c12a48aa1626ef2c16f305bd47c75a3973954dbcc2b45407d9fe56d",
+        "nr_alias": "nr-2013-02-28-sha256:3a81988c4baff7ace29c5849d851c5fe758dc1631d9c1587f1bbc01e2c083f4d",
+        "quark_suite": "sha256:4a1245c7bdbd1854475f3908d697e9ab54e76dc7c147fc5c3e0dcde8407711ac"
+      },
+      "geometry": "quark-2021-native-qe-modrefiner",
+      "score": "quark-2021-native-mode1"
+    }
+  },
+  "version": "quark-qe-2021-v1"
+}

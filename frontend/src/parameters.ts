@@ -1,4 +1,4 @@
-import type { AlgorithmVersionView } from "./api.generated";
+import type { AlgorithmVersionView, ExecutionBudget } from "./api.generated";
 import type { ParameterValue, ParameterValues } from "./draft";
 
 type Schema = Record<string, unknown>;
@@ -16,6 +16,37 @@ export function object(value: unknown): Schema {
 
 export function numeric(value: unknown) {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+export function executionBudgetFields(version?: AlgorithmVersionView) {
+  const specification = version?.specification;
+  const defaults = object(specification?.default_budget);
+  const maximums = object(specification?.max_budget);
+  const keys = ["max_evaluations", "max_wall_ms"] as const;
+  return keys.flatMap((key) => {
+    const fallback = numeric(defaults[key]);
+    return fallback === undefined ? [] : [{
+      key,
+      fallback,
+      min: key === "max_evaluations" ? numeric(specification?.min_evaluations) ?? 1 : 1,
+      max: numeric(maximums[key]),
+    }];
+  });
+}
+
+export function resolveExecutionBudget(
+  version?: AlgorithmVersionView, overrides?: Partial<ExecutionBudget>,
+): ExecutionBudget | null | undefined {
+  if (overrides?.max_evaluations === undefined && overrides?.max_wall_ms === undefined) return;
+  const fields = executionBudgetFields(version);
+  if (fields.length !== 2) return;
+  const budget = { max_evaluations: 0, max_wall_ms: 0 };
+  for (const { key, fallback, min, max } of fields) {
+    const value = overrides?.[key] ?? fallback;
+    if (!Number.isSafeInteger(value) || value < min || (max !== undefined && value > max)) return null;
+    budget[key] = value;
+  }
+  return budget;
 }
 
 export function parameterProperties(version?: AlgorithmVersionView) {

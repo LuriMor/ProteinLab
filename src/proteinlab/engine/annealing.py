@@ -20,6 +20,7 @@ from proteinlab.engine.contracts import (
     Seed,
     normalize_sequence,
 )
+from proteinlab.engine.fragment_library import FragmentLibrary
 from proteinlab.engine.geometry import BackboneModel, Torsions, build_backbone
 from proteinlab.engine.moves import TorsionMoves, seed_trans_proline
 from proteinlab.engine.structure import validate_geometry, validate_model_integrity
@@ -29,6 +30,7 @@ MAX_INITIALIZATION_EVALUATIONS = 8
 MAX_CALIBRATION_EVALUATIONS = 32
 TRACE_INTERVALS = 64
 SEED_ADAPTER = TypeAdapter(Seed)
+BackboneBuilder = Callable[[str, Torsions | None], BackboneModel]
 
 
 class AnnealingConfig(Contract):
@@ -178,6 +180,13 @@ def anneal_backbone(
     seed: int,
     context: ExecutionContext | None = None,
     initial_model: BackboneModel | None = None,
+    segment_probability: float = 0.0,
+    include_turns: bool = False,
+    include_hairpins: bool = False,
+    fragment_library: FragmentLibrary | None = None,
+    fragment_probability: float = 0.0,
+    broad_pivot_probability: float = 0.0,
+    build: BackboneBuilder = build_backbone,
 ) -> AnnealingResult:
     """Search a frozen sequence and return the best valid state within the requested budget."""
     started = monotonic()
@@ -210,7 +219,7 @@ def anneal_backbone(
         nonlocal longest_evaluation, evaluations, invalid, score_units
         checkpoint()
         before = monotonic()
-        model = model if model is not None else build_backbone(sequence, angles)
+        model = model if model is not None else build(sequence, angles)
         result = evaluate(model)
         evaluations += 1
         longest_evaluation = max(longest_evaluation, monotonic() - before)
@@ -255,12 +264,21 @@ def anneal_backbone(
     sequence = normalize_sequence(sequence)
     seed = SEED_ADAPTER.validate_python(seed)
     rng = Generator(PCG64(seed))
-    moves = TorsionMoves.for_sequence(sequence, config.torsion_step_deg)
+    moves = TorsionMoves.for_sequence(
+        sequence,
+        config.torsion_step_deg,
+        segment_probability=segment_probability,
+        broad_pivot_probability=broad_pivot_probability,
+        include_turns=include_turns,
+        include_hairpins=include_hairpins,
+        fragment_library=fragment_library,
+        fragment_probability=fragment_probability,
+    )
     if initial_model is None:
-        base = build_backbone(sequence)
+        base = build(sequence, None)
         start_angles = seed_trans_proline(sequence, base.torsions)
         if start_angles != base.torsions:
-            base = build_backbone(sequence, start_angles)
+            base = build(sequence, start_angles)
     else:
         if initial_model.sequence != sequence:
             raise ValueError("Starting backbone sequence does not match the requested sequence")

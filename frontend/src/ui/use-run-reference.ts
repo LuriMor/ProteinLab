@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { loadResource, resourcePath } from "../api";
 import { apiRoutes } from "../api.generated";
 import type { RunReferenceView } from "../api.generated";
 
 type ReferenceState =
-  | { status: "waiting" | "loading" | "error" }
+  | { status: "loading" | "error" }
   | { status: "loaded"; data: RunReferenceView; paused?: boolean };
 
 const pollInterval = 1500;
@@ -13,9 +13,10 @@ const maxPolls = 120;
 export function useRunReference(runId: string, completed: boolean) {
   const [state, setState] = useState<ReferenceState>({ status: "loading" });
   const [attempt, setAttempt] = useState({ count: 0, retryProvider: false });
+  const handledRetry = useRef(0);
 
+  // Re-read the cached reference on completion to pick up the newly available agreement.
   useEffect(() => {
-    if (!completed) return;
     const controller = new AbortController();
     const path = resourcePath(apiRoutes.getRunReference.path, "run_id", runId);
     const request = apiRoutes.requestRunReference;
@@ -26,7 +27,8 @@ export function useRunReference(runId: string, completed: boolean) {
       let result = await loadResource<RunReferenceView>(path, controller);
       if (!current) return;
       if (result.status === "ready" && initial) {
-        const retry = attempt.retryProvider && result.data.status === "unavailable" && result.data.retryable;
+        const retry = attempt.retryProvider && attempt.count !== handledRetry.current &&
+          result.data.status === "unavailable" && result.data.retryable;
         const requestPath = resourcePath(request.path, "run_id", runId);
         if (result.data.status === "not_requested" || retry) {
           result = await loadResource<RunReferenceView>(
@@ -36,6 +38,7 @@ export function useRunReference(runId: string, completed: boolean) {
           );
           if (!current) return;
         }
+        handledRetry.current = attempt.count;
       }
       if (result.status !== "ready") {
         setState({ status: "error" });
@@ -63,5 +66,5 @@ export function useRunReference(runId: string, completed: boolean) {
     setAttempt((previous) => ({ count: previous.count + 1, retryProvider }));
   }
 
-  return { state: completed ? state : { status: "waiting" as const }, retry };
+  return { state, retry };
 }

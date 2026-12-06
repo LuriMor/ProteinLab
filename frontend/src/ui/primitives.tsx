@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Info } from "lucide-react";
 import type { ComponentPropsWithoutRef, MouseEvent, ReactNode } from "react";
 
@@ -28,6 +28,50 @@ export function Help({ label, children }: { label: string; children: ReactNode }
   const [open, setOpen] = useState(false);
   const region = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const tooltip = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const tip = tooltip.current;
+    const trigger = button.current;
+    if (!open || !tip || !trigger) return;
+
+    tip.showPopover();
+    function position() {
+      if (!tip || !trigger) return;
+      const viewport = window.visualViewport;
+      const leftEdge = (viewport?.offsetLeft ?? 0) + 8;
+      const topEdge = (viewport?.offsetTop ?? 0) + 8;
+      const rightEdge = leftEdge + (viewport?.width ?? innerWidth) - 16;
+      const bottomEdge = topEdge + (viewport?.height ?? innerHeight) - 16;
+      const anchor = trigger.getBoundingClientRect();
+      const above = Math.max(0, anchor.top - topEdge - 6);
+      const below = Math.max(0, bottomEdge - anchor.bottom - 6);
+      tip.style.maxWidth = `${Math.min(224, rightEdge - leftEdge)}px`;
+      tip.style.maxHeight = `${bottomEdge - topEdge}px`;
+      const useAbove = tip.offsetHeight <= above || above > below;
+      tip.style.maxHeight = `${Math.max(0, useAbove ? above : below)}px`;
+      const left = Math.max(leftEdge, Math.min(anchor.right - tip.offsetWidth, rightEdge - tip.offsetWidth));
+      const top = useAbove ? anchor.top - tip.offsetHeight - 6 : anchor.bottom + 6;
+      tip.style.left = `${left}px`;
+      tip.style.top = `${Math.max(topEdge, Math.min(top, bottomEdge - tip.offsetHeight))}px`;
+    }
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(trigger);
+    observer.observe(tip);
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    window.visualViewport?.addEventListener("resize", position);
+    window.visualViewport?.addEventListener("scroll", position);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+      window.visualViewport?.removeEventListener("resize", position);
+      window.visualViewport?.removeEventListener("scroll", position);
+      tip.hidePopover();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -67,9 +111,17 @@ export function Help({ label, children }: { label: string; children: ReactNode }
         onBlur={() => setOpen(false)}
         onClick={() => setOpen((previous) => !previous)}
       ><Info size={15} aria-hidden="true" /></button>
-      <span id={id} className="tooltip" role="tooltip" hidden={!open}>{children}</span>
+      <span ref={tooltip} id={id} className="tooltip" role="tooltip" popover="manual">{children}</span>
     </span>
   );
+}
+
+export function dismissModalOnBackdrop(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return;
+  const dialog = event.currentTarget;
+  const bounds = dialog.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
 }
 
 export function ModalAction({ title, description, children }: {
@@ -96,11 +148,14 @@ export function ModalAction({ title, description, children }: {
         aria-labelledby={id + "-title"}
         aria-describedby={description ? id + "-description" : undefined}
         onClose={() => trigger.current?.focus()}
+        onClick={dismissModalOnBackdrop}
       >
         <h2 id={id + "-title"}>{title}</h2>
-        {description && <p id={id + "-description"} className="muted">{description}</p>}
-        {children}
-        <form method="dialog">
+        <div className="modal-body">
+          {description && <p id={id + "-description"} className="muted">{description}</p>}
+          {children}
+        </div>
+        <form method="dialog" className="modal-footer">
           <button type="submit" autoFocus className="text-action">Close</button>
         </form>
       </dialog>

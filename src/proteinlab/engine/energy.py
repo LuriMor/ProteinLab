@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 from functools import cache
-from math import fsum, log, pi, sqrt
-from typing import Annotated
+from math import cos, fsum, isfinite, log, pi, radians, sqrt
+from typing import Annotated, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -13,10 +13,11 @@ from proteinlab.engine.contracts import Contract, Objective, normalize_sequence
 from proteinlab.engine.energy_data import ScoreData, score_data, score_parameters
 from proteinlab.engine.geometry import BACKBONE_ELEMENTS, BackboneModel, _frame
 from proteinlab.engine.ramachandran import Category, category_for
-from proteinlab.engine.structure import validate_geometry, validate_model_integrity
+from proteinlab.engine.structure import _geometry_is_valid, validate_model_integrity
 
 FloatArray = NDArray[np.float64]
 Weight = Annotated[float, Field(gt=0)]
+HydrogenBondModel = Literal["dssp", "directional-dssp-v1"]
 TERMS = ("steric", "mj", "electrostatic", "torsion", "hbond", "solvation")
 KCAL_TERMS = frozenset({"electrostatic", "hbond", "solvation"})
 SCORE_UNITS = "reduced_score"
@@ -97,6 +98,14 @@ def wca_repulsion(distance: FloatArray, minimum: FloatArray) -> FloatArray:
     return np.maximum((minimum / distance) ** 6 - 1.0, 0.0) ** 2
 
 
+def tapered_contact_strength(distance: FloatArray, cutoff: float, half_width: float) -> FloatArray:
+    """Cubic switch across a shell centered on the existing MJ contact cutoff."""
+    if not isfinite(cutoff) or not isfinite(half_width) or not 0 < half_width < cutoff:
+        raise ValueError("A contact taper requires a positive half-width smaller than the cutoff")
+    fraction = np.clip((cutoff + half_width - distance) / (2 * half_width), 0.0, 1.0)
+    return fraction * fraction * (3.0 - 2.0 * fraction)
+
+
 def screened_coulomb(
     charge_product: FloatArray, distance: FloatArray, constants: ElectrostaticConstants
 ) -> FloatArray:
@@ -137,13 +146,41 @@ def dssp_candidate_pairs(sequence: str) -> tuple[NDArray[np.intp], NDArray[np.in
     return donor[allowed], acceptor[allowed]
 
 
+def _directional_hbond_mask(
+    nitrogen: FloatArray,
+    hydrogen: FloatArray,
+    oxygen: FloatArray,
+    carbon: FloatArray,
+    oxygen_nitrogen: FloatArray,
+    oxygen_hydrogen: FloatArray,
+) -> NDArray[np.bool_]:
+    # HBPLUS distance and acceptor-side angle criteria, applied to peptide atoms.
+    # Kortemme et al. 2003 report very few H–O distances below 1.6 Å.
+    # The donor angle uses the IUPAC 2011 preference for angles above 110°.
+    h_to_n = nitrogen - hydrogen
+    h_to_o = oxygen - hydrogen
+    o_to_c = carbon - oxygen
+    donor_dot = np.sum(h_to_n * h_to_o, axis=1)
+    donor_limit = cos(radians(110)) * np.linalg.norm(h_to_n, axis=1) * oxygen_hydrogen
+    return (
+        (oxygen_nitrogen < 3.9)
+        & (oxygen_hydrogen >= 1.6)
+        & (oxygen_hydrogen < 2.5)
+        & (donor_dot < donor_limit)
+        & (np.sum((nitrogen - oxygen) * o_to_c, axis=1) < 0)
+        & (np.sum(-h_to_o * o_to_c, axis=1) < 0)
+    )
+
+
 def dssp_backbone_geometry(
     coordinates: FloatArray,
     donor_candidates: NDArray[np.intp],
     acceptor_candidates: NDArray[np.intp],
     data: ScoreData | None = None,
+    *,
+    directional: bool = False,
 ) -> HydrogenBondGeometry:
-    """Distances and capped DSSP pair energies with the scorer's local screening policy."""
+    """Distances and capped DSSP pair energies, optionally filtered by geometry."""
     p = data.parameters if data is not None else score_parameters()[0]
     eligible = (
         np.linalg.norm(
@@ -171,7 +208,19 @@ def dssp_backbone_geometry(
     if any(np.any(distance <= 0) for distance in distances):
         raise ValueError("Singular backbone hydrogen-bond geometry")
     scores = np.maximum(dssp_hbond_kcal(*distances, data=data), p["hbond_floor_kcal_per_mole"])
-    return HydrogenBondGeometry(donors, acceptors, distances[0], distances[2], scores)
+    oxygen_nitrogen, _, oxygen_hydrogen, _ = distances
+    if directional:
+        selected = _directional_hbond_mask(
+            nitrogen, hydrogen, oxygen, carbon, oxygen_nitrogen, oxygen_hydrogen
+        )
+        return HydrogenBondGeometry(
+            donors[selected],
+            acceptors[selected],
+            oxygen_nitrogen[selected],
+            oxygen_hydrogen[selected],
+            scores[selected],
+        )
+    return HydrogenBondGeometry(donors, acceptors, oxygen_nitrogen, oxygen_hydrogen, scores)
 
 
 def rama_probability(
@@ -180,9 +229,13 @@ def rama_probability(
     """Periodic bilinear interpolation of normalized angle-bin masses in radians."""
     table = (data or score_data()).rama_probabilities[category.value]
     size = len(table)
-    x, y = np.remainder(
-        [(phi + pi) * size / (2 * pi) - 0.5, (psi + pi) * size / (2 * pi) - 0.5], size
-    )
+    x = (phi + pi) * size / (2 * pi) - 0.5
+    y = (psi + pi) * size / (2 * pi) - 0.5
+    if type(phi) is float and type(psi) is float and isfinite(x) and isfinite(y):
+        x, y = x % size, y % size
+    else:
+        # Preserve NumPy promotion and error handling for other input types and nonfinite values.
+        x, y = np.remainder([x, y], size)
     i, j = int(x) % size, int(y) % size
     dx, dy = x % 1, y % 1
     return float(
@@ -202,23 +255,32 @@ def _sphere_points(count: int) -> FloatArray:
     return np.column_stack((radial * np.cos(azimuth), radial * np.sin(azimuth), z))
 
 
+def _squared_distances(first: FloatArray, second: FloatArray) -> FloatArray:
+    """Reduce Cartesian offsets in axis order without allocating an (..., 3) tensor."""
+    squared = np.square(first[..., 0] - second[..., 0])
+    squared += np.square(first[..., 1] - second[..., 1])
+    squared += np.square(first[..., 2] - second[..., 2])
+    return squared
+
+
 def solvent_accessible_areas(
     coordinates: FloatArray, radii: FloatArray, frame: FloatArray, *, probe: float, points: int
 ) -> FloatArray:
     """Shrake–Rupley areas in Å², using a molecule-attached spherical sampling frame."""
     expanded = radii + probe
     samples = _sphere_points(points) @ frame.T
-    distances_squared = np.sum((coordinates[:, None] - coordinates[None, :]) ** 2, axis=-1)
+    distances_squared = _squared_distances(coordinates[:, None], coordinates[None, :])
     contacts = distances_squared < (expanded[:, None] + expanded[None, :]) ** 2
     np.fill_diagonal(contacts, False)
-    areas = 4 * pi * expanded**2
+    expanded_squared = expanded**2
+    areas = 4 * pi * expanded_squared
     for i, candidate in enumerate(contacts):
         neighbors = coordinates[candidate]
         if not len(neighbors):
             continue
         sample_positions = coordinates[i] + expanded[i] * samples
-        offsets = sample_positions[:, None] - neighbors[None, :]
-        buried = np.any(np.sum(offsets * offsets, axis=-1) < expanded[candidate] ** 2, axis=1)
+        sample_distances_squared = _squared_distances(sample_positions[:, None], neighbors[None, :])
+        buried = np.any(sample_distances_squared < expanded_squared[candidate], axis=1)
         areas[i] *= 1 - np.count_nonzero(buried) / points
     return areas
 
@@ -226,15 +288,28 @@ def solvent_accessible_areas(
 class MolecularEvaluator:
     """Compile sequence-specific topology once and score interchangeable conformations."""
 
-    def __init__(self, sequence: str, config: EnergyConfig | None = None) -> None:
+    def __init__(
+        self,
+        sequence: str,
+        config: EnergyConfig | None = None,
+        *,
+        hbond_model: HydrogenBondModel = "dssp",
+        mj_taper_angstrom: float = 0.0,
+    ) -> None:
         self.sequence = normalize_sequence(sequence)
         if len(self.sequence) > MAX_SCORE_RESIDUES:
             raise ValueError(
                 f"The molecular evaluator supports at most {MAX_SCORE_RESIDUES} residues"
             )
         self.config = config or EnergyConfig()
+        if hbond_model not in ("dssp", "directional-dssp-v1"):
+            raise ValueError("Unknown backbone hydrogen-bond model")
+        self._directional_hbonds = hbond_model == "directional-dssp-v1"
         self.data = score_data()
         p = self.data.parameters
+        if not isfinite(mj_taper_angstrom) or not 0 <= mj_taper_angstrom < p["mj_cutoff_angstrom"]:
+            raise ValueError("The MJ taper must be finite and smaller than the contact cutoff")
+        self._mj_taper_angstrom = mj_taper_angstrom
         self.electrostatics = electrostatic_constants(self.data)
         self._weights = {name: getattr(self.config, name) for name in TERMS}
         count = len(self.sequence)
@@ -310,13 +385,20 @@ class MolecularEvaluator:
             raise ValueError("The contact model sequence differs from the evaluator")
         validate_model_integrity(model)
         distance, accepted = self._contacts(self._centers(model))
+        energy = self._contact_rt
+        if self._mj_taper_angstrom:
+            strength = tapered_contact_strength(
+                distance, self.data.parameters["mj_cutoff_angstrom"], self._mj_taper_angstrom
+            )
+            accepted = strength > 0
+            energy = energy * strength
         return tuple(
             Contact(int(i), int(j), float(r), float(energy))
             for i, j, r, energy in zip(
                 self._contact_i[accepted],
                 self._contact_j[accepted],
                 distance[accepted],
-                self._contact_rt[accepted],
+                energy[accepted],
                 strict=True,
             )
         )
@@ -343,7 +425,13 @@ class MolecularEvaluator:
 
     def _hbond(self, model: BackboneModel) -> float:
         p = self.data.parameters
-        pairs = dssp_backbone_geometry(model.coordinates, self._donors, self._acceptors, self.data)
+        pairs = dssp_backbone_geometry(
+            model.coordinates,
+            self._donors,
+            self._acceptors,
+            self.data,
+            directional=self._directional_hbonds,
+        )
         if not len(pairs.donors):
             return 0.0
         scoring = np.zeros((len(self.sequence), len(self.sequence)), dtype=np.float64)
@@ -353,12 +441,48 @@ class MolecularEvaluator:
         limit = min(p["hbond_acceptors_per_donor"], len(self.sequence))
         return float(np.partition(scoring, limit - 1, axis=1)[:, :limit].sum())
 
+    def steric_torsion_gradient(self, model: BackboneModel) -> tuple[FloatArray, FloatArray]:
+        """Return fixed-geometry WCA derivatives per radian, with zero held axes.
+
+        Below the hard overlap cutoff, continue each pair's radial potential
+        linearly. An exactly coincident pair has no radial direction. This
+        derivative guides proposals and does not relax the score's hard gate.
+        """
+        if model.sequence != self.sequence or model.geometry_library is not None:
+            raise ValueError("Steric torsion gradients require the matching fixed-geometry chain")
+        xyz = model.coordinates.reshape(-1, 3)
+        separation = xyz[self._steric_i] - xyz[self._steric_j]
+        distance = np.linalg.norm(separation, axis=1)
+        active = (distance < self._steric_min) & (distance > 0)
+        radial_distance = np.maximum(distance[active], self._hard_min[active])
+        ratio = (self._steric_min[active] / radial_distance) ** 6
+        slope = 12 * ratio * (1 - ratio) / radial_distance
+        pair_gradient = (slope / distance[active])[:, None] * separation[active]
+        cartesian = np.zeros_like(xyz)
+        np.add.at(cartesian, self._steric_i[active], pair_gradient)
+        np.add.at(cartesian, self._steric_j[active], -pair_gradient)
+
+        # The changing C/O or O atom and the subsequent residues form a
+        # rigidly rotating suffix for each defined phi or psi.
+        force = np.cumsum(cartesian[::-1], axis=0)[::-1]
+        torque = np.cumsum(np.cross(xyz, cartesian)[::-1], axis=0)[::-1]
+        xyz_by_residue = model.coordinates
+        n, ca, c = (xyz_by_residue[:, index] for index in range(3))
+        phi_axis, psi_axis = ca - n, c - ca
+        phi_torque = torque[2::4] - np.cross(ca, force[2::4])
+        psi_torque = torque[3::4] - np.cross(c, force[3::4])
+        phi = np.einsum("ij,ij->i", phi_axis, phi_torque) / np.linalg.norm(phi_axis, axis=1)
+        psi = np.einsum("ij,ij->i", psi_axis, psi_torque) / np.linalg.norm(psi_axis, axis=1)
+        phi[[index for index, code in enumerate(self.sequence) if not index or code == "P"]] = 0
+        psi[-1] = 0
+        return phi, psi
+
     def evaluate(self, model: BackboneModel) -> ScoreEvaluation:
         if model.sequence != self.sequence:
             return ScoreEvaluation(None, "sequence_mismatch")
         try:
             validate_model_integrity(model)
-            if not validate_geometry(model).valid:
+            if not _geometry_is_valid(model):
                 return ScoreEvaluation(None, "invalid_backbone_geometry")
             coordinates = model.coordinates.reshape(-1, 3)
             distance = np.linalg.norm(
@@ -379,9 +503,16 @@ class MolecularEvaluator:
                 probe=p["sasa_probe_angstrom"],
                 points=p["sasa_sphere_points"],
             )
+            if self._mj_taper_angstrom:
+                strength = tapered_contact_strength(
+                    contact_distance, p["mj_cutoff_angstrom"], self._mj_taper_angstrom
+                )
+                mj = float(np.dot(self._contact_rt, strength))
+            else:
+                mj = float(self._contact_rt[contact].sum())
             raw = {
                 "steric": float(wca_repulsion(distance, self._steric_min).sum()),
-                "mj": float(self._contact_rt[contact].sum()),
+                "mj": mj,
                 "electrostatic": self._electrostatic(model, centers),
                 "torsion": self._torsion(model),
                 "hbond": self._hbond(model),

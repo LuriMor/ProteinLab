@@ -1,6 +1,6 @@
-import type { AlgorithmVersionView } from "../api.generated";
+import type { AlgorithmVersionView, ExecutionBudget } from "../api.generated";
 import type { ParameterValues } from "../draft";
-import { numeric, object, parameterGroups, parameterProperties, parameterProperty } from "../parameters";
+import { executionBudgetFields, numeric, object, parameterGroups, parameterProperties, parameterProperty } from "../parameters";
 import { ModalAction } from "./primitives";
 
 type Scalar = string | number | boolean;
@@ -78,26 +78,43 @@ function ParameterFields({ version, schema, parameters, onChange, nested = false
   });
 }
 
-export function AdvancedParameters({ version, parameters, onChange }: {
+export function AdvancedParameters({ version, parameters, onChange, budget, onBudgetChange }: {
   version?: AlgorithmVersionView;
   parameters: ParameterValues;
-  onChange: (parameters: ParameterValues) => void;
+  onChange: (parameters: ParameterValues, resetBudget?: boolean) => void;
+  budget?: Partial<ExecutionBudget>;
+  onBudgetChange?: (budget: Partial<ExecutionBudget>) => void;
 }) {
   const specification = version?.specification;
   const schema = object(specification?.parameter_schema);
-  const hasFields = Object.keys(parameterProperties(version)).length > 0;
+  const limits = onBudgetChange ? executionBudgetFields(version).filter(({ min, max }) => min !== max) : [];
+  const hasFields = Object.keys(parameterProperties(version)).length > 0 || limits.length > 0;
 
   return (
     <ModalAction title="Advanced" description={hasFields ? undefined : "No parameters available."}>
       {hasFields && (
         <>
           <div className="parameter-fields">
+            {limits.length > 0 && <fieldset className="parameter-group">
+              <legend>Sampling limits</legend>
+              {limits.map(({ key, min, max, fallback }) => (
+                <label className="parameter-field" key={key}>
+                  <span>{key === "max_evaluations" ? "Scoring evaluations" : "Time limit (ms)"}</span>
+                  <input className="line-input" type="number" step={1} min={min} max={max}
+                    placeholder={String(fallback)} value={budget?.[key] ?? ""}
+                    onChange={(event) => onBudgetChange?.({
+                      ...budget,
+                      [key]: event.target.value === "" ? undefined : event.target.valueAsNumber,
+                    })} />
+                </label>
+              ))}
+            </fieldset>}
             <ParameterFields version={version} schema={schema} parameters={parameters} onChange={onChange} />
           </div>
           <div className="parameter-footer">
             {typeof specification?.default_policy_version === "string" &&
               <small className="muted">Defaults {specification.default_policy_version}</small>}
-            <button className="text-action" type="button" onClick={() => onChange({})}>Reset defaults</button>
+            <button className="text-action" type="button" onClick={() => onChange({}, true)}>Reset defaults</button>
           </div>
         </>
       )}

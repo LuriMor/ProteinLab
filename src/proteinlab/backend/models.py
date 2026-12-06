@@ -41,6 +41,7 @@ class AlgorithmFamily(StrEnum):
     GA = "ga"
     REMC = "remc"
     HYBRID = "hybrid"
+    THREADING = "threading"
 
 
 def domain_values(enum: type[StrEnum], name: str) -> Enum:

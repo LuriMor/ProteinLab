@@ -3,7 +3,7 @@ import type { Structure } from "molstar/lib/mol-model/structure.js";
 import type { Canvas3D } from "molstar/lib/mol-canvas3d/canvas3d.js";
 import { Column } from "molstar/lib/mol-data/db.js";
 import { OrderedSet } from "molstar/lib/mol-data/int.js";
-import { Mat4 } from "molstar/lib/mol-math/linear-algebra.js";
+import { Mat4, Vec3 } from "molstar/lib/mol-math/linear-algebra.js";
 import { IndexPairBonds } from "molstar/lib/mol-model-formats/structure/property/bonds/index-pair.js";
 import { SecondaryStructureProvider } from "molstar/lib/mol-model-props/computed/secondary-structure.js";
 import { DefaultDSSPComputationProps } from "molstar/lib/mol-model-props/computed/secondary-structure/dssp.js";
@@ -251,8 +251,24 @@ export async function createWorkspaceViewer(
   onContextLoss: (lost: boolean) => void,
   signal: AbortSignal,
   onPick?: (pick: WorkspacePick | null) => void,
+  presentation = false,
 ) {
   const { plugin, canvas, disconnect } = await initializePreviewContext(host, element, onContextLoss, signal);
+  let presentationFrame = 0;
+  let presentationResize: ResizeObserver | undefined;
+  if (presentation) {
+    // Passive landing scenes use the real workspace renderer with bounded GPU work.
+    plugin.animationLoop.stop();
+    const resize = () => {
+      plugin.canvas3dContext?.setProps({ resolutionMode: "scaled", pixelScale: Math.min(1, 960 / Math.max(host.clientWidth, host.clientHeight, 1)), pickScale: .1 });
+      plugin.handleResize();
+    };
+    presentationResize = new ResizeObserver(resize);
+    presentationResize.observe(host);
+    resize();
+    canvas.setProps({ transparentBackground: true, multiSample: { mode: "off" },
+      postprocessing: { occlusion: { name: "off", params: {} } } });
+  }
   // Updating its representation should retain the user's camera.
   canvas.setProps({ camera: { manualReset: true } });
   const builder = plugin.builders.structure;
@@ -312,7 +328,7 @@ export async function createWorkspaceViewer(
     const { component } = active;
     const color = coloring === "sequence" ? "sequence-id" : coloring === "secondary-structure" ? "secondary-structure" :
       coloring === "plddt" && confidence.size ? "provider-plddt" : blend ? "uniform" : "element-symbol";
-    const colorParams = color === "uniform" ? { value: Color(0x60b5ed) } :
+    const colorParams = presentation && color === "sequence-id" ? { list: { kind: "interpolate", colors: [Color(0x458af2), Color(0x50cee4), Color(0x49d8a1)] } } : color === "uniform" ? { value: Color(0x60b5ed) } :
       color === "element-symbol" ? { carbonColor: { name: "uniform", params: { value: Color(0xbebebe) } } } :
       coloring !== "secondary-structure" ? {} : { saturation: 0, colors: { name: "custom", params: {
         ...SecondaryStructureColors,
@@ -327,7 +343,7 @@ export async function createWorkspaceViewer(
     const theme = plugin.representation.structure.themes.colorThemeRegistry.get(color);
     const alpha = blend ? 0.58 : 1;
     active.primary = cartoon ? builder.representation.buildRepresentation(update, component, {
-      type: registry.get("cartoon"), typeParams: { visuals: ["polymer-trace"], tubularHelices: false, arrowFactor: 1.5, alpha: combined ? alpha * 0.66 : alpha },
+      type: registry.get("cartoon"), typeParams: { ...(presentation ? { quality: "high", linearSegments: 16, radialSegments: 24 } : {}), visuals: ["polymer-trace"], tubularHelices: false, arrowFactor: 1.5, alpha: combined ? alpha * 0.66 : alpha },
       color: theme, colorParams,
     }, { tag: "saved-model" }) : builder.representation.buildRepresentation(update, component, {
       type: registry.get(representation), typeParams: representation === "ball-and-stick" ? { sizeFactor: 0.31, multipleBonds: "off", alpha } : { alpha },
@@ -515,6 +531,22 @@ export async function createWorkspaceViewer(
       const key = layer ?? activeLayers.keys().next().value;
       return key ? activeLayers.get(key)?.facts : undefined;
     },
+    setPresentationSpin(enabled: boolean) {
+      if (!presentation || disposed) return;
+      cancelAnimationFrame(presentationFrame);
+      plugin.animationLoop.stop();
+      canvas.setProps({ trackball: { animate: enabled ? { name: "spin", params: { speed: .012, axis: Vec3.create(0, 1, 0) } } : { name: "off", params: {} } } });
+      let previous = 0;
+      const draw = (time: number) => {
+        if (disposed) return;
+        if (time - previous >= 40) {
+          canvas.tick(now(), { isSynchronous: true });
+          previous = time;
+        }
+        if (enabled) presentationFrame = requestAnimationFrame(draw);
+      };
+      draw(performance.now());
+    },
     capturePNG(width: number, height: number) {
       const task = queue.then(async () => {
         if (!activeLayers.size || disposed || canvas.webgl.isContextLost) throw new Error("Molecular image unavailable");
@@ -545,6 +577,8 @@ export async function createWorkspaceViewer(
     dispose() {
       if (disposed) return;
       disposed = true;
+      cancelAnimationFrame(presentationFrame);
+      presentationResize?.disconnect();
       clicks?.unsubscribe();
       disconnect();
       void queue.then(() => {

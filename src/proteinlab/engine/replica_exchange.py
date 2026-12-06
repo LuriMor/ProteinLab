@@ -13,7 +13,12 @@ from time import monotonic
 from numpy.random import PCG64, Generator, SeedSequence
 from pydantic import Field, TypeAdapter, model_validator
 
-from proteinlab.engine.annealing import InitialStateUnavailable, ScoreEvaluation, accept_metropolis
+from proteinlab.engine.annealing import (
+    BackboneBuilder,
+    InitialStateUnavailable,
+    ScoreEvaluation,
+    accept_metropolis,
+)
 from proteinlab.engine.contracts import (
     Contract,
     ExecutionBudget,
@@ -24,6 +29,7 @@ from proteinlab.engine.contracts import (
     Seed,
     normalize_sequence,
 )
+from proteinlab.engine.fragment_library import FragmentLibrary
 from proteinlab.engine.geometry import BackboneModel, Torsions, build_backbone
 from proteinlab.engine.moves import TorsionMoves, seed_trans_proline
 from proteinlab.engine.structure import validate_geometry, validate_model_integrity
@@ -194,8 +200,20 @@ def replica_exchange_backbone(
     seed: int,
     context: ExecutionContext | None = None,
     initial_model: BackboneModel | None = None,
+    segment_probability: float = 0.0,
+    include_turns: bool = False,
+    include_hairpins: bool = False,
+    fragment_library: FragmentLibrary | None = None,
+    fragment_probability: float = 0.0,
+    broad_pivot_probability: float = 0.0,
+    build: BackboneBuilder = build_backbone,
+    fixed_temperatures: tuple[float, ...] | None = None,
 ) -> ReplicaExchangeResult:
-    """Optimize a fixed sequence using independent MC updates and neighboring replica swaps."""
+    """Optimize a fixed sequence using independent MC updates and neighboring replica swaps.
+
+    A supplied research ladder defines replica count and temperature slots;
+    the config still controls the local sweep interval and proposal policy.
+    """
     started = monotonic()
     wall_seconds = budget.max_wall_ms / 1000
     deadline = started + wall_seconds
@@ -207,7 +225,16 @@ def replica_exchange_backbone(
     best: _Replica | None = None
     trace: list[ReplicaExchangePoint] = []
     replicas: list[_Replica] = []
-    count = config.replica_count
+    temperatures = (
+        config.temperature_ladder() if fixed_temperatures is None else tuple(fixed_temperatures)
+    )
+    if (
+        len(temperatures) < 2
+        or any(not isfinite(t) or t <= 0 for t in temperatures)
+        or any(a >= b for a, b in pairwise(temperatures))
+    ):
+        raise ValueError("Replica temperatures must be finite, positive and strictly increasing")
+    count = len(temperatures)
     local_attempts, local_accepted, local_invalid = ([0] * count for _ in range(3))
     exchange_attempts, exchange_accepted = ([0] * (count - 1) for _ in range(2))
 
@@ -229,7 +256,7 @@ def replica_exchange_backbone(
         nonlocal evaluations, invalid, longest_evaluation, score_units, best
         checkpoint()
         before = monotonic()
-        model = build_backbone(sequence, angles) if model is None else model
+        model = build(sequence, angles) if model is None else model
         objective = evaluate(model).objective
         evaluations += 1
         longest_evaluation = max(longest_evaluation, monotonic() - before)
@@ -279,13 +306,21 @@ def replica_exchange_backbone(
     checkpoint()
     sequence = normalize_sequence(sequence)
     seed = SEED_ADAPTER.validate_python(seed)
-    temperatures = config.temperature_ladder()
     beta = tuple(1 / temperature for temperature in temperatures)
     streams = [Generator(PCG64(child)) for child in SeedSequence(seed).spawn(count + 1)]
     exchange_rng = streams.pop()
-    moves = TorsionMoves.for_sequence(sequence, config.torsion_step_deg)
+    moves = TorsionMoves.for_sequence(
+        sequence,
+        config.torsion_step_deg,
+        segment_probability=segment_probability,
+        broad_pivot_probability=broad_pivot_probability,
+        include_turns=include_turns,
+        include_hairpins=include_hairpins,
+        fragment_library=fragment_library,
+        fragment_probability=fragment_probability,
+    )
     if initial_model is None:
-        base = build_backbone(sequence)
+        base = build(sequence, None)
         seed_angles = seed_trans_proline(sequence, base.torsions)
     else:
         if initial_model.sequence != sequence:

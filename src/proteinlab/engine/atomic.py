@@ -25,7 +25,11 @@ from proteinlab.engine.geometry import (
     dihedral,
     place_atom,
 )
-from proteinlab.engine.structure import validate_model_integrity
+from proteinlab.engine.structure import (
+    validate_experimental_omega_export,
+    validate_geometry,
+    validate_model_integrity,
+)
 
 ATOMIC_VERSION = "ccd-heavy-chi-fixed-backbone-v1"
 ATOMIC_AUDIT_VERSION = "heavy-ccd-geometry-v2"
@@ -284,16 +288,32 @@ def atomic_nonbonded_pairs(sequence: str) -> tuple[NDArray[np.intp], NDArray[np.
     return first[included], second[included]
 
 
-def audit_atomic_sterics(sequence: str, coordinates: FloatArray) -> AtomicStericAudit:
-    """Detect eligible distances strictly shorter than summed Cordero covalent radii."""
+def audit_atomic_sterics(
+    sequence: str,
+    coordinates: FloatArray,
+    *,
+    observed: NDArray[np.bool_] | None = None,
+) -> AtomicStericAudit:
+    """Audit Cordero-radius intersections using the complete bond graph.
+
+    An observed mask limits the assay to pairs with both coordinates present.
+    The caller must report which sites were omitted from that assay.
+    """
     sequence = normalize_sequence(sequence)
     sites = _layout(sequence).atoms
-    if coordinates.shape != (len(sites), 3) or not np.isfinite(coordinates).all():
+    if observed is not None and (observed.shape != (len(sites),) or observed.dtype != np.bool_):
+        raise ValueError("Observed atom mask must match the canonical heavy-atom order")
+    if coordinates.shape != (len(sites), 3) or not np.isfinite(
+        coordinates if observed is None else coordinates[observed]
+    ).all():
         raise ValueError("Hard sterics require finite coordinates in canonical heavy-atom order")
     params, _ = score_parameters()
     radii = {**params["covalent_radii_angstrom"], "S": COVALENT_SULFUR_ANGSTROM}
     per_atom = np.array([radii[site.element] for site in sites])
     first, second = atomic_nonbonded_pairs(sequence)
+    if observed is not None:
+        pairs_observed = observed[first] & observed[second]
+        first, second = first[pairs_observed], second[pairs_observed]
     limits = per_atom[first] + per_atom[second]
     distances = np.linalg.norm(coordinates[first] - coordinates[second], axis=1)
     intersections = np.flatnonzero(distances < limits)
@@ -472,6 +492,8 @@ def reconstruct_atomic(
 ) -> AtomicModel:
     """Place all modeled heavy atoms, preserving backbone coordinates exactly."""
     validate_model_integrity(backbone)
+    if not validate_geometry(backbone).valid:
+        raise ValueError("Atomic reconstruction requires valid backbone geometry")
     choices = {} if rotamers is None else rotamers
     if any(index < 0 or index >= len(backbone.sequence) for index in choices):
         raise ValueError("Rotamer overrides require a valid residue index")
@@ -504,6 +526,8 @@ def reconstruct_atomic(
 
 def _validate_atomic_identity(model: AtomicModel, library: RotamerLibrary) -> _Layout:
     validate_model_integrity(model.backbone)
+    if not validate_geometry(model.backbone).valid:
+        raise ValueError("Atomic validation requires valid backbone geometry")
     sequence = model.backbone.sequence
     layout = _layout(sequence)
     if (
@@ -698,6 +722,7 @@ def audit_atomic_geometry(model: AtomicModel, library: RotamerLibrary) -> Atomic
 
 def export_atomic_pdb(model: AtomicModel, *, refined: bool = False) -> str:
     """Serialize modeled heavy atoms using standard PDB atom and residue names."""
+    validate_experimental_omega_export(model.backbone)
     if len(model.atoms) >= 99999 or len(model.backbone.sequence) > 9999:
         raise ValueError("Atomic model exceeds PDB field limits")
     stage = "PACKED" if refined else "TEMPLATE-RECONSTRUCTED"
@@ -724,6 +749,7 @@ def export_atomic_pdb(model: AtomicModel, *, refined: bool = False) -> str:
 
 def export_atomic_mmcif(model: AtomicModel, *, refined: bool = False) -> str:
     """Serialize heavy atoms with explicit author and label identity in mmCIF."""
+    validate_experimental_omega_export(model.backbone)
     stage = "Packed" if refined else "Template-reconstructed"
     rows = [
         "data_proteinlab_heavy",

@@ -5,9 +5,10 @@ import logging
 import os
 import signal
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
-from threading import Event
+from threading import Event, Lock
 from time import monotonic
 from uuid import UUID, uuid4
 
@@ -20,7 +21,6 @@ from proteinlab.backend.database import make_engine
 from proteinlab.backend.models import AlgorithmVersion, Run, RunResult, RunStatus
 from proteinlab.backend.reference_provider import ReferenceProvider, ReferenceProviderError
 from proteinlab.backend.reference_store import (
-    enqueue_reference,
     fail_reference,
     next_reference,
     reference_artifacts,
@@ -37,6 +37,7 @@ from proteinlab.engine.contracts import (
     SolverResult,
 )
 from proteinlab.engine.registry import INSTALLED_SOLVERS, run_solver
+from proteinlab.engine.rosetta_cm import NoTemplateMatch
 
 log = logging.getLogger(__name__)
 POLL_INTERVAL = 0.25
@@ -123,8 +124,6 @@ class Worker:
                 },
                 artifacts=artifacts,
             )
-            if run.snapshot["algorithm_id"] in ("sa", "ga", "remc", "hybrid"):
-                enqueue_reference(session, run.snapshot["sequence"])
 
     def retrieve_reference(
         self,
@@ -180,6 +179,7 @@ class Worker:
     ) -> None:
         started = monotonic()
         last_check = last_write = started - POLL_INTERVAL
+        last_stage = None
         evaluations = 0
 
         def elapsed() -> int:
@@ -197,11 +197,11 @@ class Worker:
                 last_check = monotonic()
 
         def publish(progress: RunProgress) -> None:
-            nonlocal evaluations, last_write
+            nonlocal evaluations, last_write, last_stage
             if progress.evaluations < evaluations:
                 raise ValueError("Solver progress evaluations cannot decrease")
             evaluations = progress.evaluations
-            if monotonic() - last_write < POLL_INTERVAL:
+            if progress.stage == last_stage and monotonic() - last_write < POLL_INTERVAL:
                 return
             record = progress.model_copy(update={"elapsed_ms": elapsed()})
             with self.runs.sessions.begin() as session:
@@ -210,6 +210,7 @@ class Worker:
                     raise ExecutionCancelled
                 run.progress = record.model_dump(mode="json")
             last_write = monotonic()
+            last_stage = progress.stage
 
         try:
             result = run_solver(
@@ -224,12 +225,24 @@ class Worker:
             self.terminate(run_id, "interrupted", "worker_interrupted", elapsed())
         except ExecutionDeadlineExceeded:
             self.terminate(run_id, "budget_exhausted", "wall_budget_exceeded", elapsed())
+        except NoTemplateMatch:
+            self.terminate(run_id, "failed", "no_template_match", elapsed())
         except Exception:
             log.exception("Execution failed for run %s", run_id)
             self.terminate(run_id, "failed", "execution_failed", elapsed())
 
-    def run(self, stopping: Event, ready: Callable[[], None] = lambda: None) -> None:
+    def run_references(self, stopping: Event, verify_lock: Callable[[], None]) -> None:
         provider = ReferenceProvider()
+        while not stopping.is_set():
+            verify_lock()
+            with self.runs.sessions() as session:
+                pending = next_reference(session)
+            if pending is None:
+                stopping.wait(POLL_INTERVAL)
+            else:
+                self.retrieve_reference(*pending, provider, stopping, verify_lock)
+
+    def run(self, stopping: Event, ready: Callable[[], None] = lambda: None) -> None:
         # Keep the owning PostgreSQL session checked out for the worker's lifetime.
         with self.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as lock:
             if not lock.scalar(
@@ -239,26 +252,33 @@ class Worker:
             ):
                 raise RuntimeError("The local worker is already running for this database schema")
 
+            lock_access = Lock()
+
             def verify_lock() -> None:
-                if lock.invalidated:
-                    raise RuntimeError("The worker lost its queue lock")
-                lock.execute(text("SELECT 1"))
+                # The two queues use separate sessions. Only ownership checks share a connection.
+                with lock_access:
+                    if lock.invalidated:
+                        raise RuntimeError("The worker lost its queue lock")
+                    lock.execute(text("SELECT 1"))
 
             try:
                 self.reconcile()
-                ready()
-                while not stopping.is_set():
-                    verify_lock()
-                    job = self.claim()
-                    if job is not None:
-                        self.execute(*job, stopping, verify_lock)
-                        continue
-                    with self.runs.sessions() as session:
-                        pending = next_reference(session)
-                    if pending is not None:
-                        self.retrieve_reference(*pending, provider, stopping, verify_lock)
-                    else:
-                        stopping.wait(POLL_INTERVAL)
+                with ThreadPoolExecutor(max_workers=1, thread_name_prefix="reference") as executor:
+                    references = executor.submit(self.run_references, stopping, verify_lock)
+                    try:
+                        ready()
+                        while not stopping.is_set():
+                            if references.done():
+                                references.result()
+                                break
+                            verify_lock()
+                            job = self.claim()
+                            if job is None:
+                                stopping.wait(POLL_INTERVAL)
+                            else:
+                                self.execute(*job, stopping, verify_lock)
+                    finally:
+                        stopping.set()
             finally:
                 if not lock.invalidated:
                     lock.execute(

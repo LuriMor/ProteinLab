@@ -59,8 +59,6 @@ export function MolecularPreview({ sequence, selectedIndex, onSelectIndex }: {
       </p>}
       <div className="preview-toolbar" hidden={!ready}>
         <div>
-          <h2>Initial model</h2>
-          <p className="muted">{heavy ? "Reconstructed heavy atoms · Hydrogens implicit" : "Backbone"}</p>
           {preview?.heavy_unavailable === "proline_ring_closure" && <p className="muted">Heavy preview unavailable for this proline ring geometry.</p>}
         </div>
         <p className="muted preview-selection" role="status">

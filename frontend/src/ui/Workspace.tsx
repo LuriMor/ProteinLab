@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowLeft, Check, ChevronDown, Download, FileBox, FileCode, FileText, Focus, Pencil, Scan } from "lucide-react";
 import { resourcePath, sendJson, useResource } from "../api";
@@ -13,6 +13,7 @@ import {
 } from "../parameters";
 import { AdvancedParameters } from "./AdvancedParameters";
 import { isModelStage, modelStages } from "./hybrid-stages";
+import { nativeEngineName } from "./native-folding";
 import { ReferenceModelStatus, ReferenceResults } from "./ReferenceResults";
 import { RunMolecule } from "./RunMolecule";
 import type {
@@ -47,7 +48,7 @@ type Panel = "controls" | "results";
 
 function Back({ navigate }: { navigate: Navigate }) {
   return (
-    <AppLink href="/" navigate={navigate} className="text-action back-link">
+    <AppLink href="/workspace" navigate={navigate} className="text-action back-link">
       <ArrowLeft size={16} aria-hidden="true" /> Back
     </AppLink>
   );
@@ -90,7 +91,7 @@ function UsedInputs({ run, version }: { run: RunView; version?: AlgorithmVersion
         <dt>Defaults</dt><dd>{snapshot.default_policy_version}</dd>
         <dt>Seed</dt><dd>{String(snapshot.seed)}</dd>
         <dt>Representation</dt><dd>{snapshot.representation}</dd>
-        <dt>Evaluation cap</dt><dd>{number(snapshot.budget.max_evaluations)}</dd>
+        {!nativeEngineName(snapshot.algorithm_id) && <><dt>Evaluation cap</dt><dd>{number(snapshot.budget.max_evaluations)}</dd></>}
         <dt>Time cap</dt><dd>{number(snapshot.budget.max_wall_ms / 1000)} s</dd>
         {Object.entries(snapshot.parameters).flatMap(([name, value]) => value && typeof value === "object"
           ? Object.entries(object(value)).map(([field, child]) =>
@@ -178,13 +179,54 @@ function StructureDownloads({ run, stageModel, reportStage, showProteinLab, refe
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
+  const options = useRef<HTMLDivElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useLayoutEffect(() => {
+    const list = options.current;
+    const trigger = menu.current?.querySelector("summary");
+    if (!menuOpen || !list || !trigger) return;
+    list.showPopover();
+    function position() {
+      if (!list || !trigger) return;
+      const bounds = trigger.getBoundingClientRect();
+      const gap = 8;
+      list.style.width = `${Math.min(bounds.width, innerWidth - 2 * gap)}px`;
+      list.style.maxHeight = `${Math.max(0, innerHeight - 2 * gap)}px`;
+      const above = Math.max(0, bounds.top - 2 * gap);
+      const below = Math.max(0, innerHeight - bounds.bottom - 2 * gap);
+      const placeBelow = list.offsetHeight <= below || below >= above;
+      list.style.maxHeight = `${Math.min(224, placeBelow ? below : above)}px`;
+      list.style.left = `${Math.max(gap, Math.min(bounds.left, innerWidth - list.offsetWidth - gap))}px`;
+      const top = placeBelow ? bounds.bottom + gap : bounds.top - list.offsetHeight - gap;
+      list.style.top = `${Math.max(gap, Math.min(top, innerHeight - list.offsetHeight - gap))}px`;
+    }
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) setMenuOpen(false);
+    }
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(list);
+    observer.observe(trigger);
+    window.addEventListener("scroll", position, true);
+    window.addEventListener("resize", position);
+    window.addEventListener("pointerdown", outside);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", position, true);
+      window.removeEventListener("resize", position);
+      window.removeEventListener("pointerdown", outside);
+      list.hidePopover();
+    };
+  }, [menuOpen]);
+
   const structures = !showProteinLab ? [] : stageModel ? [stageModel.pdb, ...(stageModel.mmcif ? [stageModel.mmcif] : [])]
     : run.snapshot.algorithm_id === "hybrid" ? []
       : run.result?.artifacts.filter((artifact) => artifact.kind === "structure") ?? [];
 
   function closeMenu() {
     if (!menu.current?.open) return;
-    menu.current.open = false;
+    setMenuOpen(false);
     menu.current.querySelector("summary")?.focus({ preventScroll: true });
   }
 
@@ -207,23 +249,28 @@ function StructureDownloads({ run, stageModel, reportStage, showProteinLab, refe
 
   return (
     <div className="workspace-downloads">
-      <details ref={menu} className="workspace-download-menu" onKeyDown={(event) => {
+      <details ref={menu} open={menuOpen} className="workspace-download-menu" onKeyDown={(event) => {
         if (event.key === "Escape" && menu.current?.open) {
           event.preventDefault();
           closeMenu();
         }
       }}>
-        <summary className="text-action"><Download size={16} aria-hidden="true" /> Download
+        <summary className="text-action" aria-expanded={menuOpen} onClick={(event) => {
+          event.preventDefault();
+          setMenuOpen((previous) => !previous);
+        }}><Download size={16} aria-hidden="true" /> Download
           <ChevronDown size={14} aria-hidden="true" /></summary>
-        <div className="workspace-download-options">
+        <div ref={options} className="workspace-download-options" popover="manual">
           {structures.map((artifact) => {
             const Icon = artifact.format === "mmcif" ? FileCode : FileBox;
             const path = resourcePath(resourcePath(apiRoutes.downloadArtifact.path, "run_id", run.id), "artifact_id", artifact.id);
-            const filename = `proteinlab-${run.id}${stageModel ? "-" + stageModel.stage : ""}.${artifact.format}`;
+            const native = artifact.schema_version === "native-engine-pdb-v1";
+            const suffix = native ? "-native" : stageModel ? "-" + stageModel.stage : "";
+            const filename = `proteinlab-${run.id}${suffix}.${artifact.format}`;
             return (
               <button key={artifact.id} type="button" className="text-action" disabled={busy}
                 onClick={() => void download(path, filename)}> <Icon size={16} aria-hidden="true" />
-                {formatLabel(artifact.format)}
+                {native ? "Original engine PDB" : formatLabel(artifact.format)}
               </button>
             );
           })}
@@ -526,6 +573,7 @@ function WorkspaceView({
     : stageReference.status === "ready" ? (stageReference.data.comparison ?? null)
     : stageReference.status === "error" ? null : undefined;
   const referenceResults = reference ? <ReferenceResults reference={reference} comparison={comparison}
+    foldPending={run.status === "queued" || run.status === "running"}
     retryComparison={stage !== "backbone" && stageReference.status === "error" ? retryStageReference : undefined} />
     : <ReferenceModelStatus {...referenceState} />;
   const [views, setViews] = useState(() => savedDisplay.get(run.id) ?? { proteinlab: defaultDisplay, reference: defaultDisplay });
@@ -534,7 +582,8 @@ function WorkspaceView({
   const backRequest = useRef<HTMLAnchorElement>(null);
   const molecule = useRef<RunMoleculeHandle>(null);
   const showReference = !!reference && view !== "proteinlab";
-  const showProteinLab = !showReference || view !== "reference";
+  const showProteinLab = !showReference || (!!model && view === "both");
+  const modelVisible = showReference || !!model;
   const referenceView = showReference && !showProteinLab;
   const activeDisplay = referenceView ? "reference" : "proteinlab";
   const layers: WorkspaceLayer[] = showProteinLab ? (showReference ? ["proteinlab", "reference"] : ["proteinlab"]) : ["reference"];
@@ -563,7 +612,7 @@ function WorkspaceView({
       }
     }}>
       <div className="workspace-mobile glass" ref={mobileButtons}>
-        <a href="/" className="text-action" onClick={(event) => {
+        <a href="/workspace" className="text-action" onClick={(event) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           if (backRequest.current) {
             event.preventDefault();
@@ -584,7 +633,7 @@ function WorkspaceView({
         {entry.status === "ready" ? (
           <RunControls run={run} entry={entry.data} navigate={navigate} onTitleSaved={onTitleSaved}
             refreshRun={retryRun} display={views[activeDisplay]} setDisplay={changeDisplay}
-            hasModel={!!model} molecule={molecule} stages={stages} stageModel={stageModel}
+            hasModel={modelVisible} molecule={molecule} stages={stages} stageModel={stageModel}
             reportStage={model ? model.model_stage ?? "backbone" : undefined}
             showProteinLab={showProteinLab} referenceView={referenceView} reference={showReference ? reference : undefined}
             selectStage={(nextStage) => navigate(workspaceModelPath(run.id, view, nextStage))} />
@@ -597,9 +646,9 @@ function WorkspaceView({
         )}
       </aside>
       <main className="workspace-model" aria-label="Model">
-        {retainedModel && (
-          <div className="workspace-active-model" aria-hidden={!model} inert={!model}>
-            <RunMolecule key={retainedModel.run_id} analysis={retainedModel} ref={molecule}
+        {(retainedModel || showReference) && (
+          <div className="workspace-active-model" aria-hidden={!modelVisible} inert={!modelVisible}>
+            <RunMolecule runId={run.id} analysis={retainedModel} ref={molecule}
               reference={reference} comparison={comparison} layers={layers}
               referenceRepresentation={views.reference.representation} referenceColoring={views.reference.coloring}
               referenceSelectionMode={views.reference.selectionMode}
@@ -609,7 +658,7 @@ function WorkspaceView({
               showHydrogenBonds={views.proteinlab.showHydrogenBonds} showDisulfideBonds={views.proteinlab.showDisulfideBonds} />
           </div>
         )}
-        {!model && (
+        {!modelVisible && (
           <>
             <div className="workspace-sequence glass" tabIndex={0} aria-label="Run sequence" role="region">
               {run.snapshot.sequence}
@@ -643,7 +692,7 @@ function WorkspaceView({
         </div>
         <div className="workspace-model-toggle" role="group" aria-label="Structure layers">
           <button type="button" className="text-action" aria-pressed={showProteinLab} disabled={showProteinLab && !showReference}
-            onClick={() => navigate(workspaceModelPath(run.id, showProteinLab ? "reference" : "both", selectedStage))}>
+            onClick={() => navigate(workspaceModelPath(run.id, !model ? "proteinlab" : showProteinLab ? "reference" : "both", selectedStage))}>
             {showProteinLab && <Check size={14} aria-hidden="true" />} ProteinLab
           </button>
           <button type="button" className="text-action" aria-label="AI Reference" aria-pressed={showReference}

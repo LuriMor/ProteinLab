@@ -20,6 +20,7 @@ from proteinlab.backend.models import (
     RunResult,
     RunStatus,
 )
+from proteinlab.backend.reference_store import enqueue_reference
 from proteinlab.backend.schemas import (
     AlgorithmVersionView,
     AlgorithmView,
@@ -263,6 +264,7 @@ class Runs:
                     .with_for_update(of=Run)
                 )
             )
+            enqueue_reference(session, snapshot.sequence)
             for run in matches:
                 if run.status in ACTIVE:
                     return SubmissionView(run=RunView.model_validate(run), disposition="shared")

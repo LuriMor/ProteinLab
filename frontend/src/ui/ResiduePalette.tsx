@@ -20,6 +20,7 @@ export function ResiduePalette({
   const [active, setActive] = useState<number>();
   const [tabStop, setTabStop] = useState(0);
   const [offset, setOffset] = useState(0);
+  const [rowTop, setRowTop] = useState(0);
   const pinned = useRef(false);
   const hoverTimer = useRef<number | undefined>(undefined);
   const suppressFocus = useRef(false);
@@ -30,6 +31,7 @@ export function ResiduePalette({
     const section = wrapper.current;
     if (!button || !section) return;
     const bounds = section.getBoundingClientRect();
+    setRowTop(button.getBoundingClientRect().top - bounds.top);
     setOffset(Math.max(0, Math.min(bounds.width - Math.min(bounds.width, 272),
       button.getBoundingClientRect().left - bounds.left)));
   }
@@ -57,8 +59,11 @@ export function ResiduePalette({
   }
 
   function key(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const columns = rail.current ? getComputedStyle(rail.current).gridTemplateColumns.split(" ").length : 1;
     let next: number;
     switch (event.key) {
+      case "ArrowUp": next = Math.max(0, index - columns); break;
+      case "ArrowDown": next = Math.min(residues.length - 1, index + columns); break;
       case "ArrowLeft": next = Math.max(0, index - 1); break;
       case "ArrowRight": next = Math.min(residues.length - 1, index + 1); break;
       case "Home": next = 0; break;
@@ -161,7 +166,7 @@ export function ResiduePalette({
           className="palette-detail glass"
           role="region"
           aria-label={displayName(residue.name) + " details"}
-          style={{ "--palette-offset": offset + "px" } as CSSProperties}
+          style={{ "--palette-offset": offset + "px", "--palette-row-top": rowTop + "px" } as CSSProperties}
           ref={details}
         >
           <div className="palette-detail-header">

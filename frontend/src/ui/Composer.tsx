@@ -1,3 +1,4 @@
+import { AppLink } from "./primitives";
 import { useEffect, useRef, useState } from "react";
 import { PanelLeft } from "lucide-react";
 import { loadResource, resourcePath, sendJson, useResource } from "../api";
@@ -6,7 +7,7 @@ import type {
   AlgorithmView, ChemistryCatalogueView, EntrySource, EntryView, RunView, SubmissionView, SubmitRun,
 } from "../api.generated";
 import type { useComposerDraft } from "../draft";
-import { retainCompatibleParameters } from "../parameters";
+import { numeric, resolveExecutionBudget, retainCompatibleParameters } from "../parameters";
 import { draftSequenceLimit, plainSequence } from "../sequence";
 import { AdvancedParameters } from "./AdvancedParameters";
 import { Library } from "./Library";
@@ -34,8 +35,11 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
     algorithm.available && algorithm.versions.some((version) => version.available && version.enabled));
   const selected = available.find((algorithm) => algorithm.id === draft.algorithm);
   const version = selected?.versions.find((candidate) => candidate.available && candidate.enabled);
+  const budget = resolveExecutionBudget(version, draft.budget);
   const sequence = plainSequence(draft.sequence);
   const submissionLimit = selected?.max_submission_sequence_length;
+  const minimumLength = numeric(version?.specification.min_sequence_length);
+  const belowMinimum = sequence != null && minimumLength != null && sequence.length < minimumLength;
   const exceedsLimit = submissionLimit != null && (sequence?.length ?? 0) > submissionLimit;
   const activeRequest = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -56,14 +60,15 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
     window.requestAnimationFrame(() => projectTrigger.current?.focus({ preventScroll: true }));
   }
 
-  async function openProject(entry: EntryView) {
+  async function openProject(entry: EntryView, editorOnly = false) {
     if (activeRequest.current) return;
     routeRequest.current?.abort();
     const controller = new AbortController();
     routeRequest.current = controller;
     setSubmissionError("");
     const path = resourcePath(apiRoutes.listEntryRuns.path, "entry_id", entry.id);
-    const history = await loadResource<RunView[]>(path + "?limit=1", controller);
+    const history = editorOnly ? { status: "ready" as const, data: [] as RunView[] }
+      : await loadResource<RunView[]>(path + "?limit=1", controller);
     if (routeRequest.current !== controller) return;
     if (history.status !== "ready") {
       setSubmissionError("Project could not be opened. Try again.");
@@ -110,7 +115,11 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
   }
 
   async function submit() {
-    if (!selected || !version || activeRequest.current || !sequence || exceedsLimit) return;
+    if (!selected || !version || activeRequest.current || !sequence || belowMinimum || exceedsLimit) return;
+    if (budget === null) {
+      setSubmissionError("Check the Advanced sampling limits.");
+      return;
+    }
     routeRequest.current?.abort();
     routeRequest.current = undefined;
     activeRequest.current = true;
@@ -126,6 +135,7 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
         algorithm_id: selected.id,
         implementation_version: version.version,
         parameters: draft.parameters,
+        ...(budget ? { budget } : {}),
       };
       const route = apiRoutes.submitRun;
       const result = await sendJson<SubmissionView>(route.path, route.method, request);
@@ -139,14 +149,15 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
     }
   }
 
-  const cannotFold = !selected || !sequence || exceedsLimit || draft.sequence.length > draftSequenceLimit ||
+  const cannotFold = !selected || !sequence || belowMinimum || exceedsLimit || draft.sequence.length > draftSequenceLimit ||
     status === "restoring" || submitting;
 
   return (
     <div className="composer-shell composer-shell--projects">
       <div className="composer-layout">
-        <Library source={library} setSource={setLibrary} selectedId={id()}
+        <Library navigate={navigate} source={library} setSource={setLibrary} selectedId={id()}
           expanded={drawer} onClose={closeProjects} onNew={() => void newProject()} onOpen={(entry) => void openProject(entry)}
+          onEdit={(entry) => void openProject(entry, true)}
           onAction={(next) => {
             if (!activeRequest.current) {
               routeRequest.current?.abort();
@@ -156,7 +167,7 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
           }} savedRevision={saved} refreshRevision={refreshRevision} />
         <main className="composer">
           <header className="composer-mobile-header">
-            <h1 tabIndex={-1}>ProteinLab</h1>
+            <h1 tabIndex={-1}><AppLink href="/" navigate={navigate} className="project-home">ProteinLab</AppLink></h1>
             <button ref={projectTrigger} type="button" className="text-action project-drawer-trigger"
               aria-controls="projects" aria-expanded={drawer} onClick={() => { if (drawer) closeProjects(); else setDrawer(true); }}>
               <PanelLeft size={16} aria-hidden="true" /> Projects
@@ -182,7 +193,7 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
                     const next = available.find((item) => item.id === algorithm)?.versions.find((item) => item.available && item.enabled);
                     const { retained, removed } = retainCompatibleParameters(draft.parameters, version, next);
                     setParameterNotice(removed ? "Incompatible settings reset." : "");
-                    edit({ ...draft, algorithm, parameters: retained });
+                    edit({ ...draft, algorithm, parameters: retained, budget: undefined });
                   }}>
                   <option value="" disabled>Select an algorithm</option>
                   {algorithms.map((algorithm) => {
@@ -194,8 +205,14 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
                 </select>
               </div>
               <div className="composer-actions">
-                <AdvancedParameters version={version} parameters={draft.parameters}
-                  onChange={(parameters) => edit({ ...draft, parameters })} />
+                <AdvancedParameters version={version} parameters={draft.parameters} budget={draft.budget}
+                  onBudgetChange={(budget) => {
+                    setSubmissionError("");
+                    edit({ ...draft, budget });
+                  }}
+                  onChange={(parameters, resetBudget) => edit({
+                    ...draft, parameters, budget: resetBudget ? undefined : draft.budget,
+                  })} />
                 <button type="button" className="text-action fold-action" disabled={cannotFold}
                   aria-describedby="algorithm-status" onClick={() => void submit()}>
                   {submitting ? "Starting…" : "Fold it"}
@@ -207,6 +224,7 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
                 {catalogue.status === "loading" && "Loading algorithms…"}
                 {catalogue.status === "error" && "Algorithm catalogue unavailable."}
                 {catalogue.status === "ready" && available.length === 0 && "No folding algorithms available."}
+                {belowMinimum && `This algorithm needs at least ${minimumLength} residues.`}
                 {exceedsLimit && `New folds support up to ${submissionLimit} residues.`}
               </p>
               {catalogue.status === "error" && <button type="button" className="text-action" onClick={retry}>Retry</button>}

@@ -3,10 +3,12 @@
 from dataclasses import dataclass, replace
 from math import ceil, fsum, log
 from time import monotonic
+from typing import Literal
 
 import numpy as np
 
 from proteinlab.engine.atomic import (
+    COVALENT_SULFUR_ANGSTROM,
     AtomicModel,
     ProlineClosureError,
     Rotamer,
@@ -31,6 +33,7 @@ from proteinlab.engine.geometry import BackboneModel
 
 PACKING_VERSION = "heavy-wca-rotamer-counts-v1"
 TRACE_INTERVALS = 64
+PairTerms = tuple[np.ndarray, np.ndarray]
 # Bondi (1964), DOI 10.1021/j100785a001. The shared score already sources C/N/O.
 SULFUR_RADIUS_ANGSTROM = 1.80
 RAW_UNITS = {"steric": "WCA/epsilon", "rotamer_prior": "-ln(p/p_max)", "rotamer_strain": "reduced"}
@@ -76,7 +79,9 @@ class InitialAtomicPackingUnavailable(ValueError):
 
 
 class _PackingEnergy:
-    def __init__(self, backbone: BackboneModel, library: RotamerLibrary) -> None:
+    def __init__(
+        self, backbone: BackboneModel, library: RotamerLibrary, *, cache_pair_terms: bool = False
+    ) -> None:
         if len(backbone.sequence) > MAX_SCORE_RESIDUES:
             raise ValueError(f"Atomic packing supports at most {MAX_SCORE_RESIDUES} residues")
         layout = _layout(backbone.sequence)
@@ -85,6 +90,22 @@ class _PackingEnergy:
         radii = {**parameters["bondi_radii_angstrom"], "S": SULFUR_RADIUS_ANGSTROM}
         atom_radii = np.array([radii[site.element] for site in layout.atoms])
         self._diameters = atom_radii[self._first] + atom_radii[self._second]
+        covalent = {**parameters["covalent_radii_angstrom"], "S": COVALENT_SULFUR_ANGSTROM}
+        covalent_radii = np.array([covalent[site.element] for site in layout.atoms])
+        self._hard_limits = covalent_radii[self._first] + covalent_radii[self._second]
+        self._incident_pairs: tuple[np.ndarray, ...] = ()
+        if cache_pair_terms:
+            residues = np.array([site.residue_index for site in layout.atoms])
+            left, right = residues[self._first], residues[self._second]
+            self._incident_pairs = tuple(
+                np.flatnonzero((left == i) | (right == i)) for i in range(len(backbone.sequence))
+            )
+        self._movable_residues = np.array(
+            [
+                site.residue_index if site.name not in ("N", "CA", "C", "O", "OXT", "CB") else -1
+                for site in layout.atoms
+            ]
+        )
         self._rotamers = []
         self._peak = []
         for index, code in enumerate(backbone.sequence):
@@ -92,14 +113,56 @@ class _PackingEnergy:
             self._rotamers.append({candidate.name: candidate for candidate in candidates})
             self._peak.append(max((candidate.probability for candidate in candidates), default=1.0))
 
-    def evaluate(self, model: AtomicModel) -> AtomicPackingScore:
-        distance = np.linalg.norm(
+    def clash_priority(self, model: AtomicModel) -> tuple[int, ...]:
+        """Visit movable clash contributors by hard penetration, then soft repulsion."""
+        distances = np.linalg.norm(
             model.coordinates[self._first] - model.coordinates[self._second], axis=1
         )
+        hard = np.maximum(self._hard_limits - distances, 0.0)
+        soft = wca_repulsion(distances, self._diameters)
+        count = len(model.backbone.sequence)
+        worst = np.zeros(count)
+        totals = np.zeros(count)
+        for atoms in (self._first, self._second):
+            indices = self._movable_residues[atoms]
+            active = indices >= 0
+            np.maximum.at(worst, indices[active], hard[active])
+            np.add.at(totals, indices[active], soft[active])
+        return tuple(sorted(range(count), key=lambda i: (-worst[i], -totals[i], i)))
+
+    @staticmethod
+    def _repulsion(distance: np.ndarray, diameters: np.ndarray) -> np.ndarray:
         if np.any(distance <= 0):
             raise ValueError("Packing energy is singular for coincident nonbonded atoms")
         with np.errstate(over="raise", invalid="raise"):
-            steric = float(wca_repulsion(distance, self._diameters).sum())
+            return wca_repulsion(distance, diameters)
+
+    def pair_terms(self, model: AtomicModel) -> PairTerms:
+        distance = np.linalg.norm(
+            model.coordinates[self._first] - model.coordinates[self._second], axis=1
+        )
+        return distance, self._repulsion(distance, self._diameters)
+
+    def replace_residue_terms(
+        self, model: AtomicModel, incumbent: PairTerms, index: int
+    ) -> PairTerms:
+        pairs = self._incident_pairs[index]
+        distance = np.linalg.norm(
+            model.coordinates[self._first[pairs]] - model.coordinates[self._second[pairs]], axis=1
+        )
+        repulsion = self._repulsion(distance, self._diameters[pairs])
+        distances, repulsions = (terms.copy() for terms in incumbent)
+        distances[pairs], repulsions[pairs] = distance, repulsion
+        return distances, repulsions
+
+    def evaluate(self, model: AtomicModel) -> AtomicPackingScore:
+        return self.evaluate_pair_terms(model, self.pair_terms(model))
+
+    def evaluate_pair_terms(self, model: AtomicModel, pair_terms: PairTerms) -> AtomicPackingScore:
+        distance, repulsion = pair_terms
+        # Keep the original pair order so floating-point ties have the same acceptance behavior.
+        with np.errstate(over="raise", invalid="raise"):
+            steric = float(repulsion.sum())
         priors, strains = [], []
         for index, pose in enumerate(model.rotamers):
             if pose is None:
@@ -133,8 +196,12 @@ def pack_atomic(
     *,
     budget: ExecutionBudget,
     context: ExecutionContext | None = None,
+    residue_order: Literal["sequence", "clash_priority"] = "sequence",
+    cache_pair_terms: bool = False,
 ) -> AtomicPackingResult:
     """Repack residue-wise and refine at empirical χ means ± one source deviation."""
+    if residue_order not in ("sequence", "clash_priority"):
+        raise ValueError("Unknown atomic packing residue order")
     started = monotonic()
     seconds = budget.max_wall_ms / 1000
     deadline = started + seconds
@@ -180,7 +247,7 @@ def pack_atomic(
         )
 
     checkpoint()
-    evaluator = _PackingEnergy(backbone, library)
+    evaluator = _PackingEnergy(backbone, library, cache_pair_terms=cache_pair_terms)
     layout = _layout(backbone.sequence)
     try:
         initial = reconstruct_atomic(backbone, library)
@@ -190,7 +257,12 @@ def pack_atomic(
     checkpoint()
     first_started = monotonic()
     try:
-        initial_score = evaluator.evaluate(initial)
+        best_pair_terms = evaluator.pair_terms(initial) if cache_pair_terms else None
+        initial_score = (
+            evaluator.evaluate_pair_terms(initial, best_pair_terms)
+            if best_pair_terms is not None
+            else evaluator.evaluate(initial)
+        )
     except (ValueError, FloatingPointError, OverflowError) as error:
         checkpoint()
         raise InitialAtomicPackingUnavailable("nonfinite_initial_packing_score", 1) from error
@@ -202,7 +274,7 @@ def pack_atomic(
 
     def trial(index: int, rotamer: Rotamer, angles: tuple[float, ...] | None = None) -> bool:
         nonlocal evaluations, invalid, closure_rejections, termination, longest_evaluation
-        nonlocal best, best_score
+        nonlocal best, best_score, best_pair_terms
         checkpoint()
         if evaluations >= budget.max_evaluations:
             termination = "evaluation_budget"
@@ -226,12 +298,22 @@ def pack_atomic(
         )
         evaluations += 1
         try:
-            score = evaluator.evaluate(candidate)
+            pair_terms = (
+                evaluator.replace_residue_terms(candidate, best_pair_terms, index)
+                if best_pair_terms is not None
+                else None
+            )
+            score = (
+                evaluator.evaluate_pair_terms(candidate, pair_terms)
+                if pair_terms is not None
+                else evaluator.evaluate(candidate)
+            )
         except (ValueError, FloatingPointError, OverflowError):
             invalid += 1
         else:
             if score.objective.total < best_score.objective.total:
                 best, best_score = candidate, score
+                best_pair_terms = pair_terms
         longest_evaluation = max(longest_evaluation, monotonic() - before)
         checkpoint()
         if evaluations % stride == 0:
@@ -246,7 +328,13 @@ def pack_atomic(
     # share one limit. A completed sweep without improvement ends the search.
     while True:
         baseline = best_score.objective.total
-        for index, candidates in enumerate(groups):
+        order = (
+            evaluator.clash_priority(best)
+            if residue_order == "clash_priority"
+            else range(len(groups))
+        )
+        for index in order:
+            candidates = groups[index]
             if not candidates:
                 continue
             pose = best.rotamers[index]

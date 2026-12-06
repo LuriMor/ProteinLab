@@ -33,6 +33,7 @@ class InstalledSolver:
     max_sequence_length: int | None = None
     max_budget: ExecutionBudget | None = None
     min_evaluations: int | None = None
+    min_sequence_length: int | None = None
 
     @property
     def key(self) -> tuple[str, str]:
@@ -55,11 +56,15 @@ class InstalledSolver:
             specification["max_budget"] = self.max_budget.model_dump(mode="json")
         if self.min_evaluations is not None:
             specification["min_evaluations"] = self.min_evaluations
+        if self.min_sequence_length is not None:
+            specification["min_sequence_length"] = self.min_sequence_length
         return specification
 
     def check_limits(self, sequence: str, budget: ExecutionBudget) -> None:
         if self.min_evaluations is not None and budget.max_evaluations < self.min_evaluations:
             raise ValueError(f"This solver requires at least {self.min_evaluations} evaluations")
+        if self.min_sequence_length is not None and len(sequence) < self.min_sequence_length:
+            raise ValueError(f"This solver requires at least {self.min_sequence_length} residues")
         if self.max_sequence_length is not None and len(sequence) > self.max_sequence_length:
             raise ValueError(f"This solver supports at most {self.max_sequence_length} residues")
         if self.max_budget is not None and (
@@ -142,13 +147,22 @@ def _installed_solvers() -> SolverRegistry:
     from proteinlab.engine.energy_data import ScoreDataUnavailable
     from proteinlab.engine.ga_solver import installed_ga
     from proteinlab.engine.hybrid_solver import installed_hybrid
+    from proteinlab.engine.quark_native import installed_quark
     from proteinlab.engine.remc_solver import installed_remc
+    from proteinlab.engine.rosetta_cm import installed_rosetta_cm
+    from proteinlab.engine.rosetta_native import installed_rosetta, rosetta_solver
     from proteinlab.engine.sa_solver import installed_sa
 
+    rosetta = installed_rosetta()
+    solvers = () if rosetta is None else (rosetta, rosetta_solver(legacy=True))
+    if (rosetta_cm := installed_rosetta_cm()) is not None:
+        solvers += (rosetta_cm,)
+    if (quark := installed_quark()) is not None:
+        solvers += (quark,)
     try:
-        solvers = (installed_sa(), installed_ga(), installed_remc())
+        solvers += (installed_sa(), installed_ga(), installed_remc())
     except ScoreDataUnavailable:
-        return SolverRegistry()
+        return SolverRegistry(solvers)
     try:
         solvers += (installed_hybrid(),)
     except ScoreDataUnavailable:

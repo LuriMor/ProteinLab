@@ -4,11 +4,12 @@ import type { EntryView } from "../api.generated";
 
 const projectDate = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
-export function ProjectCard({ entry, thumbnail, selected, onOpen, onRename, onDelete }: {
+export function ProjectCard({ entry, thumbnail, selected, onOpen, onEdit, onRename, onDelete }: {
   entry: EntryView;
   thumbnail?: ReactNode;
   selected: boolean;
   onOpen: () => void;
+  onEdit: () => void;
   onRename?: () => void;
   onDelete?: () => void;
 }) {
@@ -21,16 +22,18 @@ export function ProjectCard({ entry, thumbnail, selected, onOpen, onRename, onDe
           <span className="project-card-title">{entry.title}</span>
           <time dateTime={entry.created_at}>{projectDate.format(new Date(entry.created_at))}</time>
         </span>
-        <ArrowRight className="project-open-arrow" size={17} aria-hidden="true" />
       </button>
-      {(onRename || onDelete) && <div className="project-card-actions">
-        {onRename && <button className="text-action" type="button" aria-label={"Rename " + entry.title} onClick={onRename}>
-          <Pencil size={16} aria-hidden="true" />
-        </button>}
-        {onDelete && <button className="text-action" type="button" aria-label={"Delete " + entry.title} onClick={onDelete}>
+      <div className="project-card-actions">
+        {onDelete && <button className="text-action" type="button" aria-label={"Delete " + entry.title} title="Delete project" onClick={onDelete}>
           <Trash2 size={16} aria-hidden="true" />
         </button>}
-      </div>}
+        {onRename && <button className="text-action" type="button" aria-label={"Rename " + entry.title} title="Rename project" onClick={onRename}>
+          <Pencil size={16} aria-hidden="true" />
+        </button>}
+        <button className="text-action" type="button" aria-label={"Open in editor " + entry.title} title="Open in editor" onClick={onEdit}>
+          <ArrowRight size={16} aria-hidden="true" />
+        </button>
+      </div>
     </article>
   );
 }

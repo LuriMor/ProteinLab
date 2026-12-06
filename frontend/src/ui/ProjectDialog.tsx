@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { EntryView } from "../api.generated";
+import { dismissModalOnBackdrop } from "./primitives";
 
 export type ProjectAction = {
   kind: "rename" | "delete";
@@ -46,19 +47,22 @@ export function ProjectDialog({ action, apply, close }: {
     <dialog ref={dialog} className="modal glass project-dialog" aria-labelledby="project-dialog-title"
       aria-describedby={rename ? undefined : "project-dialog-warning"}
       onCancel={(event) => { if (committing.current) event.preventDefault(); }}
+      onClick={(event) => { if (!committing.current) dismissModalOnBackdrop(event); }}
       onClose={() => {
         close();
         if (action.trigger?.isConnected) action.trigger.focus({ preventScroll: true });
       }}>
       <h2 id="project-dialog-title">{rename ? "Rename project" : "Delete project"}</h2>
-      <form onSubmit={(event) => void confirm(event)}>
-        {rename ? <label className="project-dialog-name">
-          Name
-          <input className="line-input" value={title} maxLength={200} disabled={busy}
-            onChange={(event) => setTitle(event.target.value)} />
-        </label> : <p id="project-dialog-warning">Delete {action.entry.title} and its run history?</p>}
-        {message && <p role="alert">{message}</p>}
-        <div className="project-dialog-actions">
+      <form className="project-dialog-form" onSubmit={(event) => void confirm(event)}>
+        <div className="modal-body">
+          {rename ? <label className="project-dialog-name">
+            Name
+            <input className="line-input" value={title} maxLength={200} disabled={busy}
+              onChange={(event) => setTitle(event.target.value)} />
+          </label> : <p id="project-dialog-warning">Delete {action.entry.title} and its run history?</p>}
+          {message && <p role="alert">{message}</p>}
+        </div>
+        <div className="project-dialog-actions modal-footer">
           <button className="text-action" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
           <button className="text-action project-confirm" type="submit" disabled={busy || rename && !title.trim()}>
             {rename ? "Rename" : "Delete project"}

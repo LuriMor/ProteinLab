@@ -1,0 +1,67 @@
+/* Scoped to information inside results tabs; navigation and panel layout stay unchanged. */
+.science-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 0.5rem;
+  margin: 0.625rem 0 0.875rem;
+}
+.science-metrics > div { min-width: 0; }
+.science-metrics dt {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+}
+.science-metrics .help-trigger { width: 1.25rem; min-height: 1.25rem; }
+.science-metrics dd {
+  margin: 0.2rem 0 0;
+  font-size: clamp(1rem, 1.3vw, 1.25rem);
+  font-weight: 600;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.science-metrics dd small { color: var(--muted); font-size: 0.6875rem; font-weight: 400; }
+.science-status { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--muted); }
+.science-note { font-size: 0.6875rem; color: var(--muted); margin-block: 0.5rem; }
+.science-score-comparison, .science-stages, .science-energy { margin: 0.875rem 0; font-size: 0.75rem; }
+.science-score-comparison figcaption, .science-stages figcaption, .science-energy figcaption { margin-bottom: 0.5rem; }
+.science-score-comparison > div { display: grid; grid-template-columns: 4rem minmax(0, 1fr) auto; align-items: center; gap: 0.375rem; margin-block: 0.375rem; }
+.science-score-comparison strong { font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.science-score-comparison small { font-size: 0.625rem; }
+.science-score-track, .science-stage-track { display: block; height: 0.25rem; background: #ffffff0b; border-radius: 0.125rem; }
+.science-score-track i, .science-stage-track i { display: block; height: 100%; background: #a4bcc9; border-radius: inherit; }
+.science-score-comparison > div:nth-of-type(2) i { background: #a8c7b0; }
+.science-stage { margin-block: 0.625rem; }
+.science-stage > div:first-child { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.125rem 0.5rem; margin-bottom: 0.25rem; }
+.science-stage small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.science-technical { border-top: 1px solid #ffffff12; padding-top: 0.375rem; }
+.science-technical .run-metrics dd { max-width: 15ch; }
+.science-technical .score-table { table-layout: fixed; }
+.science-technical .score-table :is(th, td) { overflow-wrap: anywhere; }
+.science-technical .score-table th:first-child { width: 44%; }
+.science-energy-row { margin-block: 0.5rem; }
+.science-energy-label { display: flex; justify-content: space-between; align-items: center; gap: 0.25rem; font-size: 0.6875rem; }
+.science-energy-label > span:first-child { display: flex; align-items: center; min-width: 0; }
+.science-energy-label .help-trigger { width: 1.25rem; min-height: 1.25rem; }
+.science-energy-value { font-variant-numeric: tabular-nums; }
+.science-energy-track { position: relative; height: 0.5rem; background: #ffffff06; }
+.science-energy-track::after { content: ""; position: absolute; left: 50%; top: -0.125rem; bottom: -0.125rem; width: 1px; background: #ffffff35; }
+.science-energy-track i { display: block; position: absolute; height: 100%; background: #b7807b; }
+.science-energy-track i[data-negative="true"] { background: #8bb39a; }
+.science-energy-scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.625rem; }
+.science-packing { border-top: 1px solid #ffffff12; margin-top: 1rem; padding-top: 0.75rem; }
+.science-packing h3 { font-size: 0.8125rem; }
+.science-plot-readout { min-height: 1.25rem; color: var(--muted); font-size: 0.6875rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.science-interactive-plot { touch-action: pan-y; }
+.science-interactive-plot:focus-visible { outline-offset: 0; }
+
+
+.science-score-track { position: relative; }
+.science-score-track::after { content: ""; position: absolute; left: 50%; top: -0.125rem; bottom: -0.125rem; width: 1px; background: #ffffff35; }
+.science-score-track i { position: absolute; }
+
+.science-score-comparison figcaption { display: flex; align-items: center; gap: 0.25rem; }
+.science-score-comparison figcaption .help-trigger { min-height: 1.25rem; width: 1.25rem; }

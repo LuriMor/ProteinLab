@@ -3,14 +3,17 @@
 import json
 from dataclasses import dataclass
 from functools import cache
-from itertools import pairwise
 from math import atan2, cos, degrees, isfinite, pi, radians, sin
+from typing import TYPE_CHECKING
 
 import numpy as np
 from numpy.typing import NDArray
 
 from proteinlab.engine.chemistry import asset, dataset_version, residue
 from proteinlab.engine.contracts import normalize_sequence
+
+if TYPE_CHECKING:
+    from proteinlab.engine.backbone_cdl import BackboneCDL
 
 BACKBONE_ATOMS = ("N", "CA", "C", "O")
 BACKBONE_ELEMENTS = ("N", "C", "C", "O")
@@ -49,6 +52,8 @@ class BackboneModel:
     cb_references: tuple[Vector | None, ...]
     chemistry_version: str
     geometry_version: str
+    geometry_library: "BackboneCDL | None" = None
+    trans_omega_limit_degrees: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +98,13 @@ def _unit(vector: Vector) -> Vector:
     return vector / length
 
 
+def _cross(a: Vector, b: Vector) -> Vector:
+    """Cross product of two 3-vectors without NumPy's batch-axis dispatch."""
+    ax, ay, az = a
+    bx, by, bz = b
+    return np.array((ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx))
+
+
 def place_atom(
     a: Vector, b: Vector, c: Vector, length: float, angle: float, dihedral: float
 ) -> Vector:
@@ -100,8 +112,8 @@ def place_atom(
     if not isfinite(length) or length <= 0 or not 0 < angle < pi or not isfinite(dihedral):
         raise ValueError("Invalid bond length, angle or dihedral")
     axis = _unit(c - b)
-    normal = _unit(np.cross(b - a, axis))
-    in_plane = np.cross(normal, axis)
+    normal = _unit(_cross(b - a, axis))
+    in_plane = _cross(normal, axis)
     offset = -cos(angle) * axis + sin(angle) * (cos(dihedral) * in_plane + sin(dihedral) * normal)
     return c + length * offset
 
@@ -112,28 +124,38 @@ def dihedral(a: Vector, b: Vector, c: Vector, d: Vector) -> float:
     previous, following = a - b, d - c
     left = _unit(previous - np.dot(previous, axis) * axis)
     right = _unit(following - np.dot(following, axis) * axis)
-    return atan2(float(np.dot(np.cross(axis, left), right)), float(np.dot(left, right)))
+    return atan2(float(np.dot(_cross(axis, left), right)), float(np.dot(left, right)))
 
 
 def extract_torsions(coordinates: NDArray[np.float64]) -> Torsions:
+    """Measure ψ, incoming ω and φ across consecutive N/Cα/C backbone positions."""
     if coordinates.ndim != 3 or coordinates.shape[1:] != (4, 3) or not len(coordinates):
         raise ValueError("Expected backbone coordinates shaped (residues, 4, 3)")
-    phi: list[float | None] = [None]
-    omega: list[float | None] = [None]
-    psi: list[float | None] = []
-    for previous, following in pairwise(coordinates):
-        n, ca, c, _ = previous
-        nn, nca, nc, _ = following
-        psi.append(dihedral(n, ca, c, nn))
-        omega.append(dihedral(ca, c, nn, nca))
-        phi.append(dihedral(c, nn, nca, nc))
-    psi.append(None)
-    return Torsions(tuple(phi), tuple(psi), tuple(omega))
+    chain = coordinates[:, :3].reshape(-1, 3)
+    a, b, c, d = chain[:-3], chain[1:-2], chain[2:-1], chain[3:]
+
+    def unit_rows(vectors: NDArray[np.float64]) -> NDArray[np.float64]:
+        lengths = np.linalg.norm(vectors, axis=1)
+        if np.any(~np.isfinite(lengths) | (lengths <= 1e-12)):
+            raise ValueError("Geometry anchors must be finite and nondegenerate")
+        return vectors / lengths[:, None]
+
+    axis = unit_rows(c - b)
+    previous, following = a - b, d - c
+    left = unit_rows(previous - np.sum(previous * axis, axis=1)[:, None] * axis)
+    right = unit_rows(following - np.sum(following * axis, axis=1)[:, None] * axis)
+    sine = np.sum(np.cross(axis, left) * right, axis=1)
+    cosine = np.sum(left * right, axis=1)
+    psi, omega, phi = np.arctan2(sine, cosine).reshape(-1, 3).T.tolist()
+    return Torsions((None, *phi), (*psi, None), (None, *omega))
 
 
 def _prepared_torsions(
-    parameters: tuple[BackboneParameters, ...], angles: Torsions | None
+    parameters: tuple[BackboneParameters, ...],
+    angles: Torsions | None,
+    trans_omega_limit_degrees: float | None = None,
 ) -> Torsions:
+    _validate_omega_limit(trans_omega_limit_degrees)
     if angles is None:
         return Torsions(
             (None, *(radians(item.initial_phi_deg) for item in parameters[1:])),
@@ -157,15 +179,41 @@ def _prepared_torsions(
                 values.append(wrap_angle(angle))
         normalized.append(tuple(values))
     phi, psi, omega = normalized
-    if any(value is not None and abs(sin(value)) > 1e-10 for value in omega):
-        raise ValueError("Peptide omega must be planar cis or trans in this geometry model")
+    _validate_omega_policy(omega, trans_omega_limit_degrees)
     return Torsions(phi, psi, omega)
+
+
+def _validate_omega_limit(limit: float | None) -> None:
+    if limit is not None and (
+        isinstance(limit, bool)
+        or not isinstance(limit, (int, float))
+        or not isfinite(limit)
+        or not 0 < limit <= 30
+    ):
+        raise ValueError("Experimental trans omega limit must be finite and in (0, 30] degrees")
+
+
+def _validate_omega_policy(omega: Angles, limit: float | None) -> None:
+    """Validate declared basin/cap, independently of Cartesian integrity checks."""
+    _validate_omega_limit(limit)
+    if not omega:
+        raise ValueError("Backbone omega torsions do not match the sequence length")
+    if (
+        omega[0] is not None
+        or any(value is None or not isfinite(value) for value in omega[1:])
+    ):
+        raise ValueError("Omega must be finite internally and undefined only at the first residue")
+    if limit is None:
+        if any(abs(sin(value)) > 1e-10 for value in omega[1:]):
+            raise ValueError("Peptide omega must be planar cis or trans in this geometry model")
+    elif any(abs(wrap_angle(value - pi)) > radians(limit) + 1e-10 for value in omega[1:]):
+        raise ValueError("Peptide omega is outside the declared experimental trans limit")
 
 
 def _frame(n: Vector, ca: Vector, c: Vector) -> NDArray[np.float64]:
     along = _unit(c - ca)
-    normal = _unit(np.cross(along, n - ca))
-    return np.column_stack((along, np.cross(normal, along), normal))
+    normal = _unit(_cross(along, n - ca))
+    return np.column_stack((along, _cross(normal, along), normal))
 
 
 @cache
@@ -188,11 +236,38 @@ def _place_proxy(local: Vector | None, basis: NDArray[np.float64], origin: Vecto
     return result
 
 
-def build_backbone(sequence: str, torsions: Torsions | None = None) -> BackboneModel:
+def model_geometry_parameters(model: BackboneModel) -> tuple[BackboneParameters, ...]:
+    """Resolve the declared source policy without weakening default validity checks."""
+    _validate_omega_policy(model.torsions.omega, model.trans_omega_limit_degrees)
+    library = model.geometry_library
+    if library is None:
+        if model.geometry_version != dataset_version("geometry"):
+            raise ValueError("Backbone source versions do not match the installed data")
+        return tuple(backbone_parameters(code) for code in model.sequence)
+    from proteinlab.engine.backbone_cdl import CDL_SOURCE_SHA256, BackboneCDL
+
+    if (
+        not isinstance(library, BackboneCDL)
+        or library.source_sha256 != CDL_SOURCE_SHA256
+        or model.geometry_version != library.geometry_version
+    ):
+        raise ValueError("Backbone experimental geometry metadata is inconsistent")
+    return library.parameters(model.sequence, model.torsions)
+
+
+def build_backbone(
+    sequence: str,
+    torsions: Torsions | None = None,
+    *,
+    geometry: "BackboneCDL | None" = None,
+    trans_omega_limit_degrees: float | None = None,
+) -> BackboneModel:
     """Build an initial, unoptimized backbone and separate identity-aware side-chain centers."""
     sequence = normalize_sequence(sequence)
     parameters = tuple(backbone_parameters(code) for code in sequence)
-    angles = _prepared_torsions(parameters, torsions)
+    angles = _prepared_torsions(parameters, torsions, trans_omega_limit_degrees)
+    if geometry is not None:
+        parameters = geometry.parameters(sequence, angles)
     coordinates = np.empty((len(sequence), 4, 3), dtype=np.float64)
     first = parameters[0]
     first_angle = radians(first.n_ca_c_deg)
@@ -239,7 +314,9 @@ def build_backbone(sequence: str, torsions: Torsions | None = None) -> BackboneM
         tuple(centers),
         tuple(references),
         dataset_version("chemistry"),
-        dataset_version("geometry"),
+        dataset_version("geometry") if geometry is None else geometry.geometry_version,
+        geometry,
+        trans_omega_limit_degrees,
     )
 
 

@@ -5,6 +5,7 @@ import { Composer } from "./Composer";
 import { StatusPage } from "./StatusPage";
 import { Workspace } from "./Workspace";
 import { AppLink } from "./primitives";
+import { LandingPage } from "./LandingPage";
 
 const runPath = /^\/workspace\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i;
 
@@ -23,7 +24,7 @@ export function App() {
   useEffect(() => {
     function pop() {
       navigation.current++;
-      if (previousPath.current.split("?", 1)[0] === "/") void draft.flush();
+      if (/^\/workspace\/?$/.test(previousPath.current.split("?", 1)[0])) void draft.flush();
       setPath(pathFromLocation());
     }
 
@@ -46,7 +47,7 @@ export function App() {
   async function navigate(next: string) {
     if (next === path) return;
     const ticket = ++navigation.current;
-    if (pathname === "/") {
+    if (pathname === "/workspace" || pathname === "/workspace/") {
       const saved = await draft.flush();
       if (!saved && draft.status !== "invalid") return;
     }
@@ -56,13 +57,14 @@ export function App() {
     if (next.split("?", 1)[0] !== pathname) window.scrollTo(0, 0);
   }
 
-  if (pathname === "/") {
+  if (pathname === "/") return <LandingPage navigate={(next) => void navigate(next)} />;
+  if (pathname === "/workspace" || pathname === "/workspace/") {
     return <Composer draftState={draft} library={library} setLibrary={setLibrary} navigate={(next) => void navigate(next)} />;
   }
   if (pathname === "/status") return <StatusPage />;
 
   const match = runPath.exec(pathname);
-  if (match || pathname === "/workspace" || pathname === "/workspace/") {
+  if (match) {
     const query = new URLSearchParams(search);
     const view = query.get("view") ?? query.get("section");
     return <Workspace runId={match?.[1]} selectedStage={query.get("stage")}
@@ -72,7 +74,7 @@ export function App() {
   return (
     <main className="setup">
       <h1 tabIndex={-1}>Page not found</h1>
-      <AppLink href="/" navigate={(next) => void navigate(next)} className="text-action">Back to composer</AppLink>
+      <AppLink href="/workspace" navigate={(next) => void navigate(next)} className="text-action">Back to composer</AppLink>
     </main>
   );
 }

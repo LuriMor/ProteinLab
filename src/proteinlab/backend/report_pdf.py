@@ -21,6 +21,7 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 
 from proteinlab.backend.schemas import RunAnalysisView, RunReferenceView, RunView
 from proteinlab.engine.contracts import Objective
+from proteinlab.engine.native_output import NATIVE_ENGINE_IDS, NATIVE_EVALUATIONS
 
 INK = HexColor("#162638")
 MUTED = HexColor("#42556B")
@@ -299,6 +300,17 @@ def contact_figure(report: Report, analysis: RunAnalysisView) -> None:
 def inputs(report: Report, run: RunView) -> None:
     snapshot = run.snapshot
     request = run.requested
+    native = snapshot.algorithm_id in NATIVE_ENGINE_IDS
+    evaluation_metric = run.result.metrics.get(NATIVE_EVALUATIONS) if native else None
+    if native:
+        requested_wall_limit = request.budget.max_wall_ms if request.budget else "Catalogue default"
+        budget_rows = [("Requested wall limit (ms)", requested_wall_limit)]
+    else:
+        requested_budget = request.budget.model_dump() if request.budget else "Catalogue default"
+        budget_rows = [
+            ("Requested budget", requested_budget),
+            ("Resolved maximum evaluations", snapshot.budget.max_evaluations),
+        ]
     report.section("Inputs and execution")
     report.paragraph(f"Sequence  {snapshot.sequence}", style=report.caption)
     report.story.append(Spacer(1, 5))
@@ -312,13 +324,9 @@ def inputs(report: Report, run: RunView) -> None:
             ("Resolved seed", snapshot.seed),
             ("Requested representation", request.representation or "Catalogue default"),
             ("Resolved representation", snapshot.representation.value),
-            (
-                "Requested budget",
-                request.budget.model_dump() if request.budget else "Catalogue default",
-            ),
-            ("Resolved maximum evaluations", snapshot.budget.max_evaluations),
+            *budget_rows,
             ("Resolved wall limit (ms)", snapshot.budget.max_wall_ms),
-            ("Used evaluations", run.evaluations),
+            ("Used evaluations", evaluation_metric.value if evaluation_metric else run.evaluations),
             ("Measured wall time (ms)", run.elapsed_ms),
             ("Termination", run.termination),
             (
@@ -372,7 +380,10 @@ def optimizer(report: Report, run: RunView, analysis: RunAnalysisView) -> None:
     report.section("Optimization results")
     objective = run.result.objective
     if objective is not None:
-        objective_table(report, objective)
+        if run.snapshot.algorithm_id in NATIVE_ENGINE_IDS:
+            report.details([("Native score", f"{text_value(objective.total)} {objective.units}")])
+        if objective.weighted_components:
+            objective_table(report, objective)
     else:
         report.paragraph("The saved result has no objective decomposition.")
     units = objective.units if objective else "Recorded objective"

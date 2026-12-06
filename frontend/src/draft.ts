@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiRoutes } from "./api.generated";
-import type { EntryCreate, EntryView } from "./api.generated";
+import type { EntryCreate, EntryView, ExecutionBudget } from "./api.generated";
 import { resourcePath, sendJson } from "./api";
 import { draftSequenceLimit, plainSequence } from "./sequence";
 
@@ -9,6 +9,7 @@ export type Draft = {
   sequence: string;
   algorithm: string;
   parameters: ParameterValues;
+  budget?: Partial<ExecutionBudget>;
 };
 
 export type ParameterValue = string | number | boolean | ParameterValues;

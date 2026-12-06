@@ -4,12 +4,9 @@ Independent continuous 3D protein-folding project. Phases 0–11 provide the com
 
 ## Local setup
 
-Requires Python 3.12+, PostgreSQL server binaries (`initdb`, `pg_ctl`), and Linux Node 22.12+. Tested on Python 3.12.3, PostgreSQL 16 and Linux Node 24.13.0. In this WSL checkout, select Linux Node explicitly:
+Requires Python 3.12+, PostgreSQL server binaries (`initdb`, `pg_ctl`), and Linux Node 22.12+. Tested on Python 3.12.3, PostgreSQL 16 and Linux Node 24.13.0. From the repository root:
 
 ```bash
-cd /home/tai/code/proteinLab
-source /home/tai/.nvm/nvm.sh
-nvm use 24.13.0
 python3 -m venv .venv
 .venv/bin/python -m pip install uv==0.13.13
 .venv/bin/uv sync --locked
@@ -21,6 +18,8 @@ npx playwright install chromium
 ```
 
 `init` creates this checkout's private PostgreSQL cluster on `127.0.0.1:55432`, isolated database and restricted application login, and a mode-0600 `.env` containing generated credentials. It refuses to overwrite an existing cluster or `.env`. PostgreSQL data/logs and local secrets are ignored. `.env.example` documents external database configuration without usable credentials. The application role owns its development database/schema so it can run migrations; it has no server administration privileges. Existing host PostgreSQL and other services remain untouched.
+
+The repository excludes local databases, credentials, engine installations and downloaded scientific datasets. Follow the engine setup links below and the MJ data instructions to provision them separately. Small attributed scientific reference files needed by the application are included. The project has not yet been assigned a license; bundled third-party material retains its own notices and terms.
 
 Start, inspect or stop all project services from the repository root:
 
@@ -54,13 +53,15 @@ Browser tests require the real backend/database and exercise desktop/narrow layo
 
 ## Frontend foundation
 
-`/` opens the composer with exactly Examples/Saved tabs. Type a plain sequence or paste one validated FASTA record; drag or tap sourced palette cards to insert, then reorder/remove residues with drag or keyboard/touch controls. Long drafts retain their complete text and show the current ordered-control window. The palette highlights present residues and reveals one lazily mounted CCD free-component viewer with source properties; the connected peptide preview remains separate.
+`/` opens the scientific landing page; Launch Workspace opens the existing composer at `/workspace` with exactly Examples/Saved tabs. Type a plain sequence or paste one validated FASTA record; drag or tap sourced palette cards to insert, then reorder/remove residues with drag or keyboard/touch controls. Long drafts retain their complete text and show the current ordered-control window. The palette highlights present residues and reveals one lazily mounted CCD free-component viewer with source properties; the connected peptide preview remains separate.
 
 Title and sequence edits autosave to the database after a 500 ms debounce, under a stable draft UUID. Navigation flushes pending writes, failures expose Retry, and a per-tab journal preserves unsaved edits and browser-only settings through reload. Saved can reopen drafts and actual run histories. New draft preserves the previous entry before clearing the composer. Historical run snapshots remain unchanged.
 
 Examples are exact read-only Chignolin 1UAO, Trp-cage TC5b 1L2Y and Villin headpiece 1VII constructs. [Construct provenance and hashes](codex/logs/phase-04/backend.md). Simulated annealing, genetic search and replica exchange are available after verified MJ data installation; the GA→REMC→SA→heavy-atom hybrid is available. Advanced consumes the published schema/default-policy metadata and retains compatible overrides; no parameters are invented for unavailable solvers.
 
-`/workspace` opens an empty workspace; `/workspace/{run_id}` loads the saved best-scored backbone and measured optimizer/chemistry data. Sequence and physical atom picking support residue/range selection with actual bonded-atom details. Fixed controls offer representation/color, Advanced, used inputs, title autosave, saved history and verified PDB/mmCIF downloads; narrow layouts use collapsible panels. Reload/revisit reads stored outputs. Interrupted jobs remain explicit and Retry creates a separate history. Back/Forward preserves composer edits and the selected library tab. Keyboard, touch, Escape, reduced motion, solid-surface fallback, and long-input behavior are verified on desktop and narrow Chromium layouts. `/status` retains local diagnostics outside product navigation.
+The native catalogue offers Rosetta (Monte Carlo), RosettaCM (Template-Based) and QUARK (Replica Exchange Monte Carlo) when their pinned installations verify. RosettaCM searches a seven-chain experimental template library. The native engines show their predicted backbone in Mol* and expose the original engine PDB in the download menu. Native scratch uses the verified E: scientific volume. [Rosetta setup](backend/engines/rosetta/README.md) · [RosettaCM setup](backend/engines/rosettacm/README.md) · [QUARK setup](backend/engines/quark/README.md)
+
+`/workspace` opens the sequence composer; `/workspace/{run_id}` loads the saved best-scored backbone and measured optimizer/chemistry data. Sequence and physical atom picking support residue/range selection with actual bonded-atom details. Fixed controls offer representation/color, Advanced, used inputs, title autosave, saved history and verified PDB/mmCIF downloads; narrow layouts use collapsible panels. Reload/revisit reads stored outputs. Interrupted jobs remain explicit and Retry creates a separate history. Back/Forward preserves composer edits and the selected library tab. Keyboard, touch, Escape, reduced motion, solid-surface fallback, and long-input behavior are verified on desktop and narrow Chromium layouts. `/status` retains local diagnostics outside product navigation.
 
 Browser tests record only UUIDs allocated by their own test pages and automatically remove unchanged no-run drafts on the managed local instance. Cleanup checks exact content/timestamps and preserves modified entries, entries with runs, and all examples. Results/manifests are retained in ignored test output; other origins skip deletion. `scripts/cleanup_browser_drafts.py <draft-cleanup-input.json>` can replay a recorded managed-local cleanup. It never performs a broad user-entry deletion. [Composer verification](codex/logs/phase-04/frontend.md) · [Independent source/API/save-race checks](codex/logs/phase-04/independent.md)
 
@@ -125,11 +126,13 @@ The local exporter reads FastAPI OpenAPI without a database connection. It gener
 - [UI contract](codex/designs/UI.md) and [reference images](codex/designs/REFERENCES.md)
 - [Phase 0 evidence](codex/logs/phase-00/) and [agent state](context/agent/SESSION.md)
 
-Python package: `src/proteinlab/`. React frontend: `frontend/`. Legacy `/home/tai/code/alphaFold` remains separate.
+Python package: `src/proteinlab/`. React frontend: `frontend/`. The legacy AlphaFold checkout is a separate project.
 
 Phase 9 saves six hybrid stages with separate coarse and atomic score domains. Mol* computes DSSP from saved coordinates and supports cartoon, cartoon + atoms, element/sequence/secondary-structure colors, backbone H-bond proxies and declared disulfides. [Phase 9 evidence](codex/logs/phase-09/integration.md). Phase 10 implements the revised ≤50-residue automatic AI comparison: exact AlphaFold Database matches, then ESMFold v1 REST with explicit producer labels and cached originals.
 
-Automatic AI comparison uses exact AFDB retrieval then official ESMFoldv1 inference, with cached originals and actual model labels. Build the pinned official metric executable with `.venv/bin/python scripts/install_usalign.py` (requires existing g++); its receipt/license stay under ignored `.local/tools`. Reproduce real custom/reference integration using `.venv/bin/python scripts/verify_ai_comparison.py --output .local/my-ai-check`. See [Phase10 records](codex/logs/phase-10/integration.md). The latest [frontend refinement](codex/designs/FRONTEND-REFINEMENT.md) is implemented and browser-verified: static viewport, docked project library, heavy-atom composer, one shared results viewport with either/both models, source-aware picking and internal immutable histories. [Verification](codex/logs/phase-10/frontend-refinement.md).
+Run submission queues the same normalized sequence for folding and independent AI reference retrieval. The reference worker checks for an exact AlphaFold Database match, then uses official ESMFold v1 inference when needed. Saved references are reused across algorithms and can appear before folding finishes. The comparison uses the selected saved model once compatible coordinates are available. Build the pinned metric executable with `.venv/bin/python scripts/install_usalign.py` (requires g++). Verify the integration with `.venv/bin/python scripts/verify_ai_comparison.py --output .local/evidence/my-ai-check`. [Reference integration](codex/logs/phase-10/integration.md) · [CASP benchmark](docs/CASP_BENCHMARK.md)
+
+The workspace uses a static viewport, docked project library, heavy-atom composer and shared results viewport with either or both models, source-aware picking and immutable histories. [Frontend refinement](codex/designs/FRONTEND-REFINEMENT.md) · [Browser verification](codex/logs/phase-10/frontend-refinement.md)
 
 Composer previews use actual source-reconstructed heavy atoms by default, with implicit hydrogens and no optimization claim. API `POST /v1/previews` retains a backward-compatible backbone default and accepts `representation: "heavy_atom"`. SA/GA/REMC stored backbone outputs remain exactly as generated; hybrid saves distinct reconstructed/refined heavy stages. No renderer invents missing atoms.
 

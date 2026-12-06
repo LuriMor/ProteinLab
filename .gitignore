@@ -11,5 +11,8 @@ dist/
 .env.*
 !.env.example
 .local/
+# Local assets can be directories or links to the SSD volume.
+/backend/engines/*/install
+/backend/scientific_data
 *.egg-info/
 build/

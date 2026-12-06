@@ -1,0 +1,57 @@
+{
+  "specification": {
+    "default_budget": {
+      "max_evaluations": 1,
+      "max_wall_ms": 600000
+    },
+    "default_policy_version": "rosetta-cm-small-domain-v1",
+    "default_representation": "backbone",
+    "max_budget": {
+      "max_evaluations": 1,
+      "max_wall_ms": 3600000
+    },
+    "min_sequence_length": 9,
+    "parameter_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "decoy_count": {
+          "default": 3,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Decoys",
+          "type": "integer"
+        },
+        "template_count": {
+          "default": 3,
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Maximum templates",
+          "type": "integer"
+        }
+      },
+      "title": "RosettaCMParameters",
+      "type": "object"
+    },
+    "parameter_schema_version": "rosetta-cm-v1",
+    "representations": [
+      "backbone"
+    ],
+    "required_artifacts": [
+      "structure"
+    ],
+    "science": {
+      "chemistry": "rosetta-3.15-fa_standard",
+      "datasets": {
+        "hhsuite": "3.3.0-avx2-linux",
+        "psipred": "4.1-git:aba0c2a0caf88174c59959ee3fd0466da235eec9",
+        "rosetta_image": "sha256:588a22e88da87790b44f3ef640072b1562b9605faa5f1b8435a7b4584f206064",
+        "template_library": "sha256:ce44d59cf4adc89136b1569b7bfa5f122e5ce06b6aa8b2fdb1e90521928f4e62",
+        "template_library_scope": "rcsb-small-domain-demo-v1",
+        "vall": "2011-07-19-git:c0a8ba9630dce4fd5625817dde76f126b38fe9d1"
+      },
+      "geometry": "rosetta-3.15-partial-thread-hybridize-fastrelax",
+      "score": "rosetta-3.15-score3-score4-smooth-cart-ref2015"
+    }
+  },
+  "version": "rosetta-3.15-cm-hhsuite-3.3-v1"
+}

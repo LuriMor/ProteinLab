@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 1000" fill="none">
+  <defs>
+    <linearGradient id="helix" x1="70" y1="220" x2="210" y2="760" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#58b2dd"/><stop offset="1" stop-color="#45af9b"/>
+    </linearGradient>
+    <linearGradient id="sheet" x1="250" y1="300" x2="440" y2="730" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#409fb1"/><stop offset="1" stop-color="#80bc88"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <!-- Decorative secondary-structure fragments, not a predicted molecular structure. -->
+  <g filter="url(#soft)">
+    <!-- Partial alpha helix: broad ribbon turns with quieter rear connections. -->
+    <path stroke="url(#helix)" stroke-width="13" stroke-linecap="round" opacity=".45"
+      d="M91 260C240 270 235 337 95 350S240 425 95 440S240 515 95 530S240 605 95 620S240 695 95 710S220 780 200 830"/>
+    <path stroke="url(#helix)" stroke-width="29" stroke-linecap="round" opacity=".9"
+      d="M95 260C20 290 35 329 190 350M95 350C20 380 35 419 190 440M95 440C20 470 35 509 190 530M95 530C20 560 35 599 190 620M95 620C20 650 35 689 190 710M95 710C20 740 35 779 190 800"/>
+    <!-- Cropped antiparallel beta-sheet ribbons. -->
+    <g fill="url(#sheet)" opacity=".8">
+      <path d="M270 310L305 310L305 660L324 660L287 720L251 660L270 660Z"/>
+      <path d="M331 720L366 720L366 370L385 370L348 310L312 370L331 370Z"/>
+      <path d="M392 310L427 310L427 660L446 660L409 720L373 660L392 660Z"/>
+    </g>
+    <path stroke="url(#sheet)" stroke-width="10" opacity=".4" d="M190 800C285 900 370 830 348 720M287 720C270 790 333 790 348 720M348 310C340 230 415 230 409 310"/>
+  </g>
+</svg>
