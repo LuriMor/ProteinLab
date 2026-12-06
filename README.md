@@ -102,13 +102,9 @@ Open **[localhost:5174](http://127.0.0.1:5174)**. Use `.venv/bin/python scripts/
 
 ### Native engines and data
 
-The large executables, databases, fragment libraries, credentials and generated results are **not stored in Git**. Install only the engines you need, then restart the API and worker. Availability depends on verified files and local resources.
+Rosetta, RosettaCM and QUARK require external engines and scientific datasets that are too large to include in this repository. A **Google Drive download and installation guide will be published here** when available. Native-engine setup currently requires additional configuration and is not yet a portable, one-step install.
 
-The current native-engine adapters require the project's specific mounted E: scientific volume at `/mnt/proteinlab-ssd`; installing their files alone on another machine is not yet sufficient. See the engine guides for the current paths and setup limitations.
-
-- [Rosetta 3.15 setup](backend/engines/rosetta/README.md) — native executable, database, VALL and PSIPRED.
-- [RosettaCM setup](backend/engines/rosettacm/README.md) — Rosetta, HH-suite and a local template library.
-- [QUARK QE setup](backend/engines/quark/README.md) — native suite, NR and fragment datasets; check its academic-use terms.
+<!-- Add the Google Drive download link here when it is published. -->
 
 Small attributed scientific reference assets are included. Third-party software and data retain their own licenses; a project license has not yet been selected.
 
