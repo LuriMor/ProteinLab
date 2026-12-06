@@ -215,22 +215,36 @@
   line-height: 1.75rem;
 }
 
-.project-card-run {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-width: 0;
-  font-size: 0.75rem;
-}
-
 .project-card-algorithm {
+  min-width: 0;
+  padding-inline-end: 5.25rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+}
+
+.project-card .project-card-run-control {
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  top: calc(50% + 0.75rem);
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 5rem;
+  min-height: 1.75rem;
+  padding: 0.125rem;
+  font-size: 0.75rem;
+}
+
+.project-card-run-control > span {
+  grid-area: 1 / 1;
 }
 
 .project-card-status {
+  visibility: var(--project-tag-visibility, visible);
   padding: 0.125rem 0.375rem;
   border-radius: 0.375rem;
   background: #303846;
@@ -243,15 +257,19 @@
 }
 
 .project-card-cancel {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.375rem;
-  padding: 0 0.5rem 0.5rem;
+  visibility: var(--project-cancel-visibility, hidden);
 }
 
-.project-card-cancel .text-action {
-  min-height: 1.75rem;
+.project-card-run-control:is(:focus-visible, [data-revealed="true"]) {
+  --project-tag-visibility: hidden;
+  --project-cancel-visibility: visible;
+}
+
+@media (hover: hover) {
+  .project-card:hover .project-card-run-control {
+    --project-tag-visibility: hidden;
+    --project-cancel-visibility: visible;
+  }
 }
 
 .project-card-actions {
