@@ -8,6 +8,11 @@ export function isActive(run: RunView) {
   return run.status === "queued" || run.status === "running";
 }
 
+export function requestRunCancellation(runId: string) {
+  const { path, method } = apiRoutes.cancelRun;
+  return sendJson<RunView>(resourcePath(path, "run_id", runId), method, {});
+}
+
 export async function findCompatibleRun(
   entry: Pick<EntryView, "id" | "sequence">,
   algorithm: string,

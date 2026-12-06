@@ -22,6 +22,7 @@ from proteinlab.backend.models import (
 )
 from proteinlab.backend.reference_store import enqueue_reference
 from proteinlab.backend.schemas import (
+    ActiveRunView,
     AlgorithmVersionView,
     AlgorithmView,
     ApiProblem,
@@ -318,6 +319,30 @@ class Runs:
                 .offset(offset)
             )
             return [RunView.model_validate(run) for run in rows]
+
+    def active(self, search: str | None = None) -> list[ActiveRunView]:
+        query = (
+            select(Run.id, Run.status, Run.cancel_requested, Entry, Algorithm.name)
+            .select_from(Run)
+            .join(Entry, Entry.id == Run.entry_id)
+            .join(AlgorithmVersion, AlgorithmVersion.id == Run.algorithm_version_id)
+            .join(Algorithm, Algorithm.id == AlgorithmVersion.algorithm_id)
+            .where(Run.status.in_(ACTIVE))
+            .order_by((Run.status == RunStatus.RUNNING).desc(), Run.created_at.desc(), Run.id)
+        )
+        if search:
+            query = query.where(Entry.title.icontains(search, autoescape=True))
+        with self.sessions() as session:
+            return [
+                ActiveRunView(
+                    id=run_id,
+                    entry=EntryView.model_validate(entry),
+                    algorithm_name=algorithm_name,
+                    status=status,
+                    cancel_requested=cancel_requested,
+                )
+                for run_id, status, cancel_requested, entry, algorithm_name in session.execute(query)
+            ]
 
     def cancel(self, run_id: UUID) -> RunView:
         with self.sessions.begin() as session:

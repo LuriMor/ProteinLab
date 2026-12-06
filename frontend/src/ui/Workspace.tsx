@@ -25,7 +25,7 @@ import { useRunReference } from "./use-run-reference";
 import { number } from "./workspace-plots";
 import { workspaceModelPath } from "./workspace-models";
 import type { WorkspaceViewMode } from "./workspace-models";
-import { findCompatibleRun, isActive, useRunStatus, useWorkspaceTitle } from "./workspace-state";
+import { findCompatibleRun, isActive, requestRunCancellation, useRunStatus, useWorkspaceTitle } from "./workspace-state";
 import { AppLink, ModalAction } from "./primitives";
 import type { Navigate } from "./primitives";
 import "./workspace.css";
@@ -362,8 +362,7 @@ function RunControls({
     request.current = true;
     setBusy(true);
     setNotice("");
-    const { path, method } = apiRoutes.cancelRun;
-    const response = await sendJson<RunView>(resourcePath(path, "run_id", run.id), method, {});
+    const response = await requestRunCancellation(run.id);
     request.current = false;
     setBusy(false);
     if (!response.ok && response.status !== 409) setNotice("Cancellation could not be requested.");

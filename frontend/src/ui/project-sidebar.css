@@ -215,6 +215,45 @@
   line-height: 1.75rem;
 }
 
+.project-card-run {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: 0.75rem;
+}
+
+.project-card-algorithm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.project-card-status {
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.375rem;
+  background: #303846;
+  color: #e2e8f1;
+}
+
+.project-card-status[data-status="running"] {
+  background: #1b472f;
+  color: #cbf4d6;
+}
+
+.project-card-cancel {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  padding: 0 0.5rem 0.5rem;
+}
+
+.project-card-cancel .text-action {
+  min-height: 1.75rem;
+}
+
 .project-card-actions {
   position: absolute;
   inset-inline-end: 0.375rem;

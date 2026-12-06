@@ -60,24 +60,27 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
     window.requestAnimationFrame(() => projectTrigger.current?.focus({ preventScroll: true }));
   }
 
-  async function openProject(entry: EntryView, editorOnly = false) {
+  async function openProject(entry: EntryView, options: { editorOnly?: boolean; runId?: string } = {}) {
     if (activeRequest.current) return;
     routeRequest.current?.abort();
     const controller = new AbortController();
     routeRequest.current = controller;
     setSubmissionError("");
     const path = resourcePath(apiRoutes.listEntryRuns.path, "entry_id", entry.id);
-    const history = editorOnly ? { status: "ready" as const, data: [] as RunView[] }
-      : await loadResource<RunView[]>(path + "?limit=1", controller);
-    if (routeRequest.current !== controller) return;
-    if (history.status !== "ready") {
-      setSubmissionError("Project could not be opened. Try again.");
-      return;
+    let runId = options.runId;
+    if (!runId && !options.editorOnly) {
+      const history = await loadResource<RunView[]>(path + "?limit=1", controller);
+      if (routeRequest.current !== controller) return;
+      if (history.status !== "ready") {
+        setSubmissionError("Project could not be opened. Try again.");
+        return;
+      }
+      runId = history.data[0]?.id;
     }
     if (!await open(entry, controller.signal) || routeRequest.current !== controller) return;
     setParameterNotice("");
     closeProjects();
-    if (history.data[0]) navigate("/workspace/" + history.data[0].id);
+    if (runId) navigate("/workspace/" + runId);
   }
 
   async function newProject() {
@@ -156,8 +159,9 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
     <div className="composer-shell composer-shell--projects">
       <div className="composer-layout">
         <Library navigate={navigate} source={library} setSource={setLibrary} selectedId={id()}
-          expanded={drawer} onClose={closeProjects} onNew={() => void newProject()} onOpen={(entry) => void openProject(entry)}
-          onEdit={(entry) => void openProject(entry, true)}
+          expanded={drawer} onClose={closeProjects} onNew={() => void newProject()}
+          onOpen={(entry, runId) => void openProject(entry, { runId })}
+          onEdit={(entry) => void openProject(entry, { editorOnly: true })}
           onAction={(next) => {
             if (!activeRequest.current) {
               routeRequest.current?.abort();
