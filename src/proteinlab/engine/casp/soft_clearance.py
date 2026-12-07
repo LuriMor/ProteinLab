@@ -9,8 +9,6 @@ import numpy as np
 from proteinlab.engine.casp.anchor_fit import CoordinateAnchors, _AnchorFit, _velocities
 from proteinlab.engine.casp.energy import BatchEnergy
 from proteinlab.engine.casp.pair_geometry import PairGeometryGuide
-from proteinlab.engine.casp.steric import StericTopology
-from proteinlab.engine.energy_data import score_data
 from proteinlab.engine.structure import validate_geometry
 
 MAX_EVALUATIONS = 60
@@ -40,40 +38,33 @@ class _Point:
     loss: float
 
 
-def _linearize(fitter, shift, pairs, scorer, compiled):
-    _, rmsd, hard_clear, angles, jacobian, residual = fitter.evaluate(shift)
-    if not hard_clear or rmsd > MAX_SOURCE_RMSD:
+def _linearize(fitter, shift, scorer, compiled):
+    angles, geometry = fitter.geometry(shift)
+    if geometry is None or not geometry.hard_clear or geometry.rmsd > MAX_SOURCE_RMSD:
         return None
-    xyz, centers = fitter.builder.coordinates(angles[None])
-    cols = scorer.evaluate(xyz, centers, angles[None])[0]
-    learned = float(compiled(xyz)[0])
+    cols = scorer.evaluate(geometry.coordinates, geometry.centers, angles[None])[0]
+    learned = float(compiled(geometry.coordinates)[0])
     total = float(cols.sum() + learned)
     if not np.isfinite(total):
         return None
 
-    flat = xyz.reshape(-1, 3)
-    i, j, vdw, _ = pairs
-    delta = flat[j] - flat[i]
-    dist = np.linalg.norm(delta, axis=-1)
+    flat = geometry.coordinates[0].reshape(-1, 3)
+    delta, dist, vdw = geometry.separation, geometry.distance, fitter.vdw
     overlap = dist < vdw
-    first, second = i[overlap], j[overlap]
-    axis_points = flat[fitter.cuts - 1]
-    axis = axis_points - flat[fitter.cuts - 2]
-    axis /= np.linalg.norm(axis, axis=-1, keepdims=True)
-    motion_i = _velocities(flat, axis_points, axis, fitter.cuts, first)
-    motion_j = _velocities(flat, axis_points, axis, fitter.cuts, second)
+    first, second = fitter.first[overlap], fitter.second[overlap]
+    motion_i = _velocities(flat, geometry.axis_points, geometry.axes, fitter.cuts, first)
+    motion_j = _velocities(flat, geometry.axis_points, geometry.axes, fitter.cuts, second)
     direction = delta[overlap] / dist[overlap, None]
     dist_gradient = np.einsum("pc,pkc->pk", direction, motion_j - motion_i)
     ratio = (vdw[overlap] / dist[overlap]) ** 6
     wca_residual = WCA_RESIDUAL_SCALE * (ratio - 1)
     wca_jacobian = (-6 * WCA_RESIDUAL_SCALE * ratio / dist[overlap])[:, None] * dist_gradient
-    source_rows = 3 * len(fitter.sites)
-    jacobian = np.vstack((jacobian[:source_rows], wca_jacobian))
-    residual = np.concatenate((residual[:source_rows], wca_residual))
+    jacobian = np.vstack((geometry.source_jacobian, wca_jacobian))
+    residual = np.concatenate((geometry.source_residual, wca_residual))
     return _Point(
         shift,
         angles,
-        float(rmsd),
+        geometry.rmsd,
         total,
         float(cols[0]),
         learned,
@@ -123,7 +114,6 @@ def repair_soft_clearance(
     sequence = guide.sequence
     scorer = BatchEnergy(sequence, "cpu", steric="dense")
     compiled = guide.compile()
-    pairs = StericTopology.from_parameters(score_data().parameters, len(sequence)).dense_arrays()
     anchors = CoordinateAnchors(tuple(range(len(sequence))), inferred_ca)
     fitter = _AnchorFit(sequence, seed_angles, anchors)
     shift = np.zeros(len(fitter.residues))
@@ -133,7 +123,7 @@ def repair_soft_clearance(
         return result("wall_budget", 0)
     if checkpoint is not None:
         checkpoint()
-    start = _linearize(fitter, shift, pairs, scorer, compiled)
+    start = _linearize(fitter, shift, scorer, compiled)
     if start is None:
         return result("ineligible_seed", 1)
     best = incumbent = start
@@ -149,7 +139,7 @@ def repair_soft_clearance(
         move = np.linalg.solve(jacobian.T @ jacobian + damping * diagonal, -jacobian.T @ residual)
         limit = min(1.0, MAX_STEP / max(float(np.abs(move).max()), 1e-12))
         proposed = np.clip(incumbent.shift + move * limit, -MAX_SHIFT, MAX_SHIFT)
-        candidate = _linearize(fitter, proposed, pairs, scorer, compiled)
+        candidate = _linearize(fitter, proposed, scorer, compiled)
         evaluations += 1
         if candidate is not None and candidate.total < best.total:
             best = candidate

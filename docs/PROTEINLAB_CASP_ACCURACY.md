@@ -92,6 +92,20 @@ A sequence-only comparison replaced the three 3-mer and three 9-mer proposals at
 
 All selected and retained models passed independent backbone geometry and hard-steric checks. The hold-out mean of each seed's best retained candidate rose from 23.87 to 24.16, while selected accuracy fell 0.24 points. The precomputed native fragment picker required 281–593 wall seconds per target. The study measures conditional folding from cached data, with differing input preparation costs. [Independent assessment and reproduction](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-native-fragment-folds-v1/independent-assessment/REPORT.md)
 
+An independent source pilot estimated long-range distance profiles from fragments placed on the same screened nonhomologous VALL donor. It allowed one vote per donor PDB and query pair. With 25 fragments per position, all three targets had zero eligible inferred contacts. Expanding to 200 nominal fragments per position produced 80, 452 and 978 query pairs with any donor support, but only one met the fixed support requirement of four donor PDBs and two short-distance votes. Its experimental Cα distance was 31.60 Å, above the 8 Å contact cutoff. The pilot stopped before folding. Published QUARK profiles use their own fragment producer and selection, so this result is specific to the cached Rosetta selection and the frozen filters. [QUARK distance profiles](https://pmc.ncbi.nlm.nih.gov/articles/PMC3370074/) · [Sealed pilot and mask checks](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-v7-transfer-assessment-v1/FRAGMENT_CONTACTS.md)
+
+## Hard-clash screening during compact pivot nomination
+
+An E-only Classical prototype ranked the same 16 Ramachandran-supported pivots by compactness and tested each candidate for new cross-pivot nonlocal backbone overlaps. It rotated only the moving suffix and used a sparse sweep for the hard cutoff. The selected nominee still went through the unchanged full scorer. Three matched CPU seeds per target and arm used 512 full evaluations and the same secondary guidance.
+
+| Target | Mean invalid evaluations, baseline → screened | Selected GDT-TS, baseline → screened |
+| --- | ---: | ---: |
+| T1152-D1 | 90.7 → 37.7 | 29.89 → 30.25 |
+| T1006-D1 | 89.0 → 50.7 | 27.70 → 27.38 |
+| T0815-D1 | 76.0 → 52.7 | 16.91 → 16.75 |
+
+All 18 selected models passed independent backbone and hard-steric checks. They recovered zero native contacts within 8 Å at sequence separation at least 24. Wall times varied under host load. This screen reduced wasted full evaluations, with little effect on structural accuracy, so it remains a prototype. [Matched assessment](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-clash-aware-pivots-v1/selected-assessment.json)
+
 ## Other verification
 
 The managed API and CUDA worker completed an opt-in Hybrid v3 run for T1152-D1, fitted 46 ESMFold anchors in 78 evaluations and returned a valid backbone within the 512-evaluation total. The receipt records the PDB, mmCIF and JSON artifact hashes. The temporary test run was removed afterward.

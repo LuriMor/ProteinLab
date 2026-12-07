@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 
 from proteinlab.engine.casp import pair_geometry_cache
+from proteinlab.engine.casp.anchor_fit import CoordinateAnchors, _AnchorFit
+from proteinlab.engine.casp.energy import BatchEnergy
 from proteinlab.engine.casp.inputs import PreparedInput
 from proteinlab.engine.casp.pair_embedding import trans_bridge_shape
 from proteinlab.engine.casp.pair_geometry import (
@@ -17,6 +19,7 @@ from proteinlab.engine.casp.pair_relax import TorsionRelax
 from proteinlab.engine.casp.pair_seed import PAIR_SEED_CAP
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.casp.search import CaspConfig, fold
+from proteinlab.engine.casp.soft_clearance import _linearize
 from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
 from proteinlab.engine.structure import validate_geometry
 
@@ -117,6 +120,33 @@ def test_cleanup_torsion_torques_match_directional_finite_differences():
         forward = relaxer.evaluate(angles + perturbation).loss
         backward = relaxer.evaluate(angles - perturbation).loss
         np.testing.assert_allclose(analytic @ direction, (forward - backward) / 2e-6, rtol=2e-5)
+
+
+def test_soft_clearance_reuses_the_geometry_validated_by_anchor_fit(monkeypatch):
+    guide = read_pair_geometry(SEQUENCE, _packet())
+    builder = ParallelBackbone(SEQUENCE)
+    angles = builder.extended
+    coordinates, centers = builder.coordinates(angles[None])
+    fitter = _AnchorFit(
+        SEQUENCE, angles, CoordinateAnchors(tuple(range(len(SEQUENCE))), coordinates[0, :, 1])
+    )
+    scorer = BatchEnergy(SEQUENCE, "cpu", steric="dense")
+    compiled = guide.compile()
+    calls = 0
+    construct = fitter.builder.coordinates
+
+    def count_geometry(batch):
+        nonlocal calls
+        calls += 1
+        return construct(batch)
+
+    monkeypatch.setattr(fitter.builder, "coordinates", count_geometry)
+    point = _linearize(fitter, np.zeros(len(fitter.residues)), scorer, compiled)
+    assert point is not None and point.rmsd < 1e-12
+    expected = scorer.evaluate(coordinates, centers, angles[None])[0]
+    assert point.wca == expected[0]
+    assert point.total == expected.sum() + compiled(coordinates)[0]
+    assert calls == 1
 
 
 def test_pair_cache_rejects_coordinate_payloads_wrong_queries_and_changed_packets(

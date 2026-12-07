@@ -97,6 +97,20 @@ def _velocities(
     return velocity * (indices[:, None, None] >= cuts[None, :, None])
 
 
+@dataclass(slots=True)
+class _AnchorGeometry:
+    coordinates: np.ndarray
+    centers: np.ndarray
+    separation: np.ndarray
+    distance: np.ndarray
+    axis_points: np.ndarray
+    axes: np.ndarray
+    source_jacobian: np.ndarray
+    source_residual: np.ndarray
+    rmsd: float
+    hard_clear: bool
+
+
 class _AnchorFit:
     def __init__(self, sequence: str, seed: np.ndarray, anchors: CoordinateAnchors) -> None:
         self.builder = ParallelBackbone(sequence)
@@ -134,16 +148,17 @@ class _AnchorFit:
         ).T
         self.cuts = 4 * self.residues + 2 + self.axes
         topology = StericTopology.from_parameters(score_data().parameters, n)
-        self.first, self.second, _, self.hard = topology.dense_arrays()
+        self.first, self.second, self.vdw, self.hard = topology.dense_arrays()
 
-    def evaluate(self, shift: np.ndarray):
+    def geometry(self, shift: np.ndarray) -> tuple[np.ndarray, _AnchorGeometry | None]:
         angles = self.seed.copy()
         angles[self.residues, self.axes] += shift
-        xyz = self.builder.coordinates(angles[None])[0][0].reshape(-1, 3)
+        coordinates, centers = self.builder.coordinates(angles[None])
+        xyz = coordinates[0].reshape(-1, 3)
         sites = xyz[self.alpha_atoms]
         aligned = kabsch_ca(sites, self.targets)
         if aligned is None:
-            return float("inf"), float("inf"), False, angles, None, None
+            return angles, None
 
         residual = (aligned.apply(sites) - self.targets) @ aligned.rotation.T
         origin = xyz[self.cuts - 1]
@@ -160,24 +175,50 @@ class _AnchorFit:
 
         separation = xyz[self.second] - xyz[self.first]
         distance = np.linalg.norm(separation, axis=1)
+        return angles, _AnchorGeometry(
+            coordinates,
+            centers,
+            separation,
+            distance,
+            origin,
+            axis,
+            jacobian,
+            residual.ravel(),
+            aligned.rmsd_angstrom,
+            bool(np.all(distance >= self.hard)),
+        )
+
+    def evaluate(self, shift: np.ndarray):
+        angles, geometry = self.geometry(shift)
+        if geometry is None:
+            return float("inf"), float("inf"), False, angles, None, None
+
+        distance = geometry.distance
+        jacobian = geometry.source_jacobian
         active = distance < self.hard + CLEARANCE_MARGIN_ANGSTROM
         correction = distance[active] - self.hard[active] - CLEARANCE_MARGIN_ANGSTROM
         if np.any(active):
-            first = _velocities(xyz, origin, axis, self.cuts, self.first[active])
-            second = _velocities(xyz, origin, axis, self.cuts, self.second[active])
+            xyz = geometry.coordinates[0].reshape(-1, 3)
+            first = _velocities(
+                xyz, geometry.axis_points, geometry.axes, self.cuts, self.first[active]
+            )
+            second = _velocities(
+                xyz, geometry.axis_points, geometry.axes, self.cuts, self.second[active]
+            )
+            separation = geometry.separation[active]
             direction = np.divide(
-                separation[active],
+                separation,
                 distance[active, None],
-                out=np.zeros_like(separation[active]),
+                out=np.zeros_like(separation),
                 where=distance[active, None] > 0,
             )
             gradients = np.einsum("ic,ikc->ik", direction, second - first)
             jacobian = np.vstack((jacobian, gradients))
-        residual = np.concatenate((residual.ravel(), correction))
+        residual = np.concatenate((geometry.source_residual, correction))
         return (
             float(residual @ residual),
-            aligned.rmsd_angstrom,
-            bool(np.all(distance >= self.hard)),
+            geometry.rmsd,
+            geometry.hard_clear,
             angles,
             jacobian,
             residual,
