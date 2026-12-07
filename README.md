@@ -81,6 +81,8 @@ For native methods, **m** is fragment length, **Fₘ** donor windows, **K** reta
 
 ## Benchmark
 
+![Median GDT-TS across the shared SUMO1 and acylphosphatase targets for each measured algorithm, with missing benchmarks labeled](docs/assets/benchmark-medians.png)
+
 ![ProteinLab algorithm benchmark overview with exact-target GDT-TS results, missing measurements and published AlphaFold references](docs/assets/benchmark-overview.png)
 
 The image includes every selectable method. Dashes mark missing comparable measurements. AlphaFold 1 and 2 use published CASP reference results on different cohorts.

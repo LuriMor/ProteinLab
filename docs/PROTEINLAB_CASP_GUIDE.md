@@ -70,3 +70,17 @@ The Classical donor row uses decamers for ubiquitin and villin and 20-mers for S
 AlphaFold 1 appears as the published CASP13 first-place A7D entry. AlphaFold 2 appears with its published CASP14 median domain GDT-TS of 92.4. These references use different target cohorts and selection protocols from the local experiments. No AlphaFold local run or relative improvement over AlphaFold is inferred from the figure. [DeepMind CASP13 and CASP14 account](https://deepmind.google/blog/alphafold-a-solution-to-a-50-year-old-grand-challenge-in-biology/) · [AlphaFold CASP14 paper](https://doi.org/10.1002/prot.26257)
 
 Regenerate the PNG using Python with Matplotlib and NumPy installed, then run `python scripts/render_benchmark_overview.py`. The script contains the plotted data and points readers to the source tables. The optional chart packages are separate from application runtime dependencies.
+
+## Median comparison graph
+
+The second README image uses the same two targets for every numeric entry, SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. It takes the median of the two selected target scores after averaging each ProteinLab target over its three seeds. With two targets, this median equals their arithmetic mean. Diamond markers show the median and open circles show the target scores. The vertical spans describe the target range.
+
+| Method | Median GDT-TS | Targets |
+| --- | ---: | ---: |
+| CASP Classical with profiles | 19.60 | 2 |
+| Rosetta Abinitio | 27.92 | 2 |
+| QUARK QE | 58.55 | 2 |
+| CASP Hybrid direct v8 | 66.15 | 2 |
+| CASP Hybrid fusion research input | 65.44 | 2 |
+
+Every selectable method appears along the horizontal axis. SA, GA, REMC, the staged hybrid and RosettaCM lack comparable endpoints on this two-target panel and receive an explicit missing-benchmark label. The horizontal axis identifies methods rather than calendar years or measured development stages. AlphaFold reference cohorts appear in the overview image. Their published statistics are outside this shared local target panel. Regenerate with `python scripts/render_benchmark_medians.py` using Matplotlib and NumPy.
