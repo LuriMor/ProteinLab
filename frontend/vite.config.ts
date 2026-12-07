@@ -1,5 +1,10 @@
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, searchForWorkspaceRoot } from "vite";
+
+const benchmarkData = fileURLToPath(
+  new URL("../docs/benchmarks/shared-target-results-v1.json", import.meta.url),
+);
 
 export default defineConfig({
   plugins: [react()],
@@ -9,6 +14,7 @@ export default defineConfig({
     include: ["molstar/lib/mol-model/structure/model/types.js"],
   },
   server: {
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), benchmarkData] },
     host: "127.0.0.1",
     port: 5174,
     strictPort: true,

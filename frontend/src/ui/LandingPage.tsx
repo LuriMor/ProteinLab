@@ -1,33 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, Dna } from "lucide-react";
-import { useResource } from "../api";
-import { apiRoutes } from "../api.generated";
-import type { AlgorithmView } from "../api.generated";
 import { AppLink } from "./primitives";
 import type { Navigate } from "./primitives";
+import { LandingBenchmarks } from "./LandingBenchmarks";
 import { LandingProtein, useLandingStructure } from "./LandingProtein";
 import "./landing.css";
 
 const asset = (name: string) => `/landing/${name}.webp`;
 const features = [
   { name: "Sequence", title: "Every structure begins with a sequence.", description: "Build with amino acids. Explore the chain that connects them.", image: "sequence", alt: "ProteinLab’s Villin sequence editor, molecular preview and amino acid palette", caption: "The sequence builder · Villin headpiece", kind: "sequence" },
-  { name: "Classical folding", title: "Explore the algorithms behind the fold.", description: "From computational search to structural optimization.", image: "extended", alt: "The actual extended Villin heavy-atom chain before optimization", caption: "Extended chain → conformational search → structure", kind: "algorithms" },
+  { name: "Classical folding", title: "Explore the algorithms behind the fold.", kind: "algorithms" },
   { name: "AI references", title: "A different approach. A new perspective.", description: "Compare classical methods with independently generated AI structures.", image: "overlay", alt: "Superposition of the saved Villin prediction and its ESMFold reference", caption: "AI references are predictions, not experimental ground truth.", kind: "references" },
   { name: "Molecular visualization", title: "See proteins in three dimensions.", description: "Rotate. Inspect residues. Explore the bonds behind the structure.", image: "visualization", alt: "The real Mol* workspace showing the Villin prediction and AI reference", caption: "Mol* · Cartoon & atoms · Residue selection · Structural overlays", kind: "visualization" },
   { name: "Scientific evaluation", title: "Measure the structure. Understand the results.", description: "Look beyond the fold with structural comparisons and recorded optimization.", image: "evaluation", alt: "Actual Villin results with RMSD, TM-score, Cα lDDT and contact agreement", caption: "A recorded example · Agreement with an ESMFold prediction, not measured accuracy", kind: "evaluation" },
   { name: "Your workspace", title: "From amino acids to insight.", description: "One connected space for the questions that come next.", image: "sequence", alt: "The existing ProteinLab workspace for building a sequence and selecting a folding method", caption: "Build a sequence. Choose a method. Generate. Explore.", kind: "workflow" },
 ] as const;
-
-function Algorithms() {
-  const { resource } = useResource<AlgorithmView[]>(apiRoutes.listAlgorithms.path);
-  if (resource.status !== "ready") return <p className="landing-note">{resource.status === "error" ? "Open the workspace for current method availability." : "Checking available methods…"}</p>;
-  return <div className="landing-methods">
-    <p>{resource.data.filter((method) => method.available && method.versions.some((v) => v.enabled && v.available))
-      .map((method) => method.id === "hybrid" ? "ProteinLab Hybrid" : method.name.replace(/ \(.+\)$/, "")).join(" · ")}</p>
-    {resource.data.some((method) => method.id === "quark" && !method.available) && <small>QUARK · Provisioning, currently unavailable</small>}
-    <small>Experimental computational methods. Native-fold accuracy is not established.</small>
-  </div>;
-}
 
 export function LandingPage({ navigate }: { navigate: Navigate }) {
   const { source, failed } = useLandingStructure();
@@ -131,8 +118,11 @@ export function LandingPage({ navigate }: { navigate: Navigate }) {
             }}>
             {features.map((feature, index) => <article key={feature.name} className={`landing-card landing-card--${feature.kind}`}
               aria-labelledby={`landing-feature-${index}`} tabIndex={0}
-              onFocus={(event) => { if (event.currentTarget === event.target) goTo(index); }}
+              onFocus={(event) => {
+                if (event.currentTarget === event.target || (feature.kind === "algorithms" && active !== index)) goTo(index);
+              }}
               onKeyDown={(event) => {
+                if (event.currentTarget !== event.target) return;
                 const next = event.key === "ArrowRight" ? index + 1 : event.key === "ArrowLeft" ? index - 1 : event.key === "Home" ? 0 : event.key === "End" ? features.length - 1 : null;
                 if (next === null) return;
                 event.preventDefault();
@@ -140,18 +130,20 @@ export function LandingPage({ navigate }: { navigate: Navigate }) {
                 (track.current?.children[target] as HTMLElement)?.focus({ preventScroll: true });
               }}>
               <div className="landing-card-copy">
-                <span className="landing-card-label">{String(index + 1).padStart(2, "0")} / {feature.name}</span>
+                {feature.kind !== "algorithms" && <span className="landing-card-label">{String(index + 1).padStart(2, "0")} / {feature.name}</span>}
                 <h2 id={`landing-feature-${index}`}>{feature.title}</h2>
-                <p>{feature.description}</p>
-                {feature.kind === "algorithms" && <Algorithms />}
+                {feature.kind === "algorithms" ? (
+                  <p>Compare structural accuracy on matched experimental targets.</p>
+                ) : <p>{feature.description}</p>}
                 {feature.kind === "references" && <dl className="landing-sources"><div><dt>AlphaFold Database</dt><dd>Retrieve precomputed predictions.</dd></div><div><dt>ESMFold</dt><dd>Generate predictions through the integration.</dd></div></dl>}
                 {feature.kind === "workflow" && <ol className="landing-steps"><li>Build a sequence</li><li>Choose a method</li><li>Generate a structure</li><li>Visualize & evaluate</li></ol>}
               </div>
-              <figure className="landing-card-visual">
-                {feature.kind === "algorithms" ? <div className="landing-folding-stages"><img src={asset("extended")} alt={feature.alt} width="1024" height="512" loading="lazy" /><ArrowRight aria-hidden="true" /><img src={asset("protein")} alt="Folded Villin ESMFold reference, shown as a destination for comparison, not a classical solver result" width="1024" height="1024" loading="lazy" /></div>
-                  : <img src={asset(feature.image)} alt={feature.alt} width={feature.kind === "references" ? 1024 : 1440} height={feature.kind === "references" ? 1024 : 960} loading="lazy" decoding="async" />}
-                <figcaption>{feature.caption}{feature.kind === "algorithms" && " · Folded structure: AI reference"}</figcaption>
-              </figure>
+              {feature.kind === "algorithms" ? <LandingBenchmarks /> : (
+                <figure className="landing-card-visual">
+                  <img src={asset(feature.image)} alt={feature.alt} width={feature.kind === "references" ? 1024 : 1440} height={feature.kind === "references" ? 1024 : 960} loading="lazy" decoding="async" />
+                  <figcaption>{feature.caption}</figcaption>
+                </figure>
+              )}
             </article>)}
           </div>
           <div className="landing-pagination" aria-label="Showcase navigation">

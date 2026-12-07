@@ -143,7 +143,8 @@
       "scores": [
         14.206666666666667,
         12.16
-      ]
+      ],
+      "median_gdt_ts": 13.18
     },
     {
       "id": "ga",
@@ -218,7 +219,8 @@
       "scores": [
         13.993333333333334,
         11.903333333333334
-      ]
+      ],
+      "median_gdt_ts": 12.95
     },
     {
       "id": "remc",
@@ -293,7 +295,8 @@
       "scores": [
         13.886666666666667,
         12.496666666666666
-      ]
+      ],
+      "median_gdt_ts": 13.19
     },
     {
       "id": "hybrid",
@@ -368,7 +371,8 @@
       "scores": [
         13.78,
         12.07
-      ]
+      ],
+      "median_gdt_ts": 12.93
     },
     {
       "id": "rosetta",
@@ -377,7 +381,8 @@
       "scores": [
         29.81,
         26.02
-      ]
+      ],
+      "median_gdt_ts": 27.92
     },
     {
       "id": "rosetta-cm",
@@ -406,7 +411,8 @@
       "scores": [
         null,
         null
-      ]
+      ],
+      "median_gdt_ts": null
     },
     {
       "id": "quark",
@@ -415,7 +421,8 @@
       "scores": [
         63.78,
         53.32
-      ]
+      ],
+      "median_gdt_ts": 58.55
     },
     {
       "id": "casp-classical",
@@ -424,7 +431,8 @@
       "scores": [
         22.01,
         17.18
-      ]
+      ],
+      "median_gdt_ts": 19.6
     },
     {
       "id": "casp-hybrid",
@@ -433,7 +441,8 @@
       "scores": [
         64.1,
         68.2
-      ]
+      ],
+      "median_gdt_ts": 66.15
     },
     {
       "id": "casp-hybrid-fusion",
@@ -442,39 +451,57 @@
       "scores": [
         65.06,
         65.82
-      ]
+      ],
+      "median_gdt_ts": 65.44
     }
   ],
   "grouped_comparison": [
     {
+      "target": "1UBQ",
       "title": "Ubiquitin · Classical",
       "proteinlab": 61.18,
       "quark": null,
       "rosetta": 34.54
     },
     {
+      "target": "1VII",
       "title": "Villin · Classical",
       "proteinlab": 53.57,
       "quark": 72.86,
       "rosetta": 45.71
     },
     {
+      "target": "1A5R",
       "title": "SUMO1 · Hybrid",
       "proteinlab": 65.06,
       "quark": 63.78,
       "rosetta": 29.81
     },
     {
+      "target": "1APS",
       "title": "Acylphosphatase · Hybrid",
       "proteinlab": 65.82,
       "quark": 53.32,
       "rosetta": 26.02
     },
     {
+      "target": "T1152-D1",
       "title": "T1152-D1 · CASP15, Classical v4",
       "proteinlab": 29.89,
       "quark": 62.5,
       "rosetta": 33.7
+    }
+  ],
+  "published_references": [
+    {
+      "method": "AlphaFold 1",
+      "event": "CASP13",
+      "result": "First place"
+    },
+    {
+      "method": "AlphaFold 2",
+      "event": "CASP14",
+      "result": "92.4 median GDT-TS"
     }
   ]
 }

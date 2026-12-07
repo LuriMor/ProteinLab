@@ -1,7 +1,7 @@
 """Render the README's shared-target medians and per-target native-engine comparisons."""
 
 import json
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from pathlib import Path
 
 import matplotlib
@@ -72,12 +72,10 @@ def render_medians(methods):
             fontsize=12,
         )
         progress_bar(ax, y, 100, TRACK)
-        scores = method["scores"]
-        if any(score is None for score in scores):
+        midpoint = method["median_gdt_ts"]
+        if midpoint is None:
             ax.text(1.6, y, "No model", va="center", fontsize=10, color=MUTED)
             continue
-        assert len(scores) == 2 and all(0 <= score <= 100 for score in scores)
-        midpoint = (sum(scores, Decimal(0)) / 2).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         progress_bar(ax, y, float(midpoint), COLORS[method["group"]])
         ax.text(
             float(midpoint) + 1.6,
