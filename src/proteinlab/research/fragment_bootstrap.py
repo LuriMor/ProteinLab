@@ -1,23 +1,29 @@
 """Build a physically screened seed from an experimental fragment Cα metric."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
+from time import monotonic
 
 import numpy as np
 
 from proteinlab.engine.backbone_cdl import BackboneCDL
-from proteinlab.engine.casp.anchor_fit import CoordinateAnchors, fit_coordinate_anchors
+from proteinlab.engine.casp.anchor_fit import (
+    AnchorFitResult,
+    CoordinateAnchors,
+    fit_coordinate_anchors,
+)
 from proteinlab.engine.casp.energy import BatchEnergy
 from proteinlab.engine.casp.pair_embedding import torsions_from_local_shape
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.casp.soft_clearance import MAX_EVALUATIONS as REPAIR_CALLS
-from proteinlab.engine.casp.soft_clearance import repair_soft_clearance
+from proteinlab.engine.casp.soft_clearance import MAX_SOURCE_RMSD, repair_soft_clearance
 from proteinlab.engine.casp.steric import StericTopology
 from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
 from proteinlab.engine.energy_data import score_data
 from proteinlab.engine.geometry import BackboneModel
 from proteinlab.engine.structure import validate_geometry
 from proteinlab.research.ca_initializer import CAInitializerConfig, initialize_ca_target
+from proteinlab.research.continuous_plane_roll import ROLL_VERSION, roll_peptide_planes
 from proteinlab.research.fragment_metric import (
     ROUNDS,
     embed_fragment_distances,
@@ -27,13 +33,16 @@ from proteinlab.research.fragment_metric_packet import PreparedFragmentMetric
 from proteinlab.research.peptide_plane_initializer import (
     MAX_SPAN_BUILDS,
     PeptidePlaneProjectionError,
+    PeptidePlaneProposal,
     count_hard_overlaps,
     place_trans_peptide_planes,
 )
 
 REGULARIZATION_CALLS = 64
 FIT_CALLS = 60
+FIT_WALL_MS = 15_000
 PHASE_OFFSETS = (0.0, 0.5)
+MAX_PLANE_ROLL_RETRY_EVALUATIONS = len(PHASE_OFFSETS) * FIT_CALLS
 MAX_PLANE_BOOTSTRAP_EVALUATIONS = (
     ROUNDS
     + 1
@@ -169,6 +178,81 @@ def _torsions(model: BackboneModel) -> np.ndarray:
     )
 
 
+def _retry_plane_fit(
+    sequence: str,
+    proposal: PeptidePlaneProposal,
+    anchors: CoordinateAnchors,
+    stock: AnchorFitResult,
+    deadline: float,
+    context: ExecutionContext,
+) -> tuple[AnchorFitResult, dict]:
+    """Keep the stock fit unless a bounded retry restores the close-source envelope."""
+    diagnostics = {
+        "status": "skipped",
+        "stock_rmsd_angstrom": stock.best_clear_rmsd_angstrom,
+        "roll_evaluations": 0,
+        "fit_evaluations": 0,
+    }
+    if (
+        stock.angles is not None
+        and stock.best_clear_rmsd_angstrom is not None
+        and stock.best_clear_rmsd_angstrom <= MAX_SOURCE_RMSD
+    ):
+        return stock, diagnostics
+
+    def remaining_ms() -> int:
+        outer = context.remaining_seconds()
+        left = deadline - monotonic()
+        return int(1000 * (left if outer is None else min(left, outer)))
+
+    if remaining_ms() < 50:
+        return stock, {**diagnostics, "status": "wall_budget"}
+    rolled = roll_peptide_planes(sequence, proposal.coordinates, context=context, deadline=deadline)
+    diagnostics.update(
+        roll_evaluations=rolled.evaluations,
+        roll_termination=rolled.termination,
+        rms_bend_before_deg=rolled.rms_bend_before_deg,
+        rms_bend_after_deg=rolled.rms_bend_after_deg,
+    )
+    budget_ms = remaining_ms()
+    if rolled.coordinates is None or budget_ms < 50:
+        return replace(stock, evaluations=stock.evaluations + rolled.evaluations), {
+            **diagnostics,
+            "status": rolled.termination if rolled.coordinates is None else "wall_budget",
+        }
+
+    seed = torsions_from_local_shape(sequence, rolled.coordinates)
+    trial = fit_coordinate_anchors(
+        sequence,
+        seed,
+        anchors,
+        budget=ExecutionBudget(
+            max_evaluations=FIT_CALLS - rolled.evaluations, max_wall_ms=budget_ms
+        ),
+        context=context,
+        clearance_continuation=True,
+    )
+    kept = (
+        trial.angles is not None
+        and trial.best_clear_rmsd_angstrom is not None
+        and trial.best_clear_rmsd_angstrom <= MAX_SOURCE_RMSD
+        and (
+            stock.best_clear_rmsd_angstrom is None
+            or trial.best_clear_rmsd_angstrom < stock.best_clear_rmsd_angstrom
+        )
+    )
+    diagnostics.update(
+        status="kept" if kept else "discarded",
+        fit_evaluations=trial.evaluations,
+        fit_rmsd_angstrom=trial.best_clear_rmsd_angstrom,
+        fit_termination=trial.termination,
+    )
+    return replace(
+        trial if kept else stock,
+        evaluations=stock.evaluations + rolled.evaluations + trial.evaluations,
+    ), diagnostics
+
+
 def _bootstrap_peptide_planes(
     backbone: ParallelBackbone,
     canonical: BackboneModel,
@@ -177,6 +261,7 @@ def _bootstrap_peptide_planes(
     provenance: dict,
     context: ExecutionContext,
     outlier_cdl: BackboneCDL | None = None,
+    retry_plane_roll: bool = False,
 ) -> FragmentBootstrap:
     sequence = canonical.sequence
     topology = StericTopology.from_parameters(score_data().parameters, len(sequence))
@@ -211,18 +296,24 @@ def _bootstrap_peptide_planes(
         if remaining is not None and remaining <= 0:
             break
         angles = torsions_from_local_shape(sequence, proposal.coordinates)
+        deadline = monotonic() + FIT_WALL_MS / 1000
         fit = fit_coordinate_anchors(
             sequence,
             angles,
             anchors,
-            budget=ExecutionBudget(max_evaluations=FIT_CALLS, max_wall_ms=15_000),
+            budget=ExecutionBudget(max_evaluations=FIT_CALLS, max_wall_ms=FIT_WALL_MS),
             clearance_continuation=True,
             context=context,
         )
+        retry = {}
+        if retry_plane_roll:
+            fit, diagnostics = _retry_plane_fit(sequence, proposal, anchors, fit, deadline, context)
+            retry = {"plane_roll_retry": diagnostics}
         evaluations += fit.evaluations
         branches.append(
             {
                 "phase_offset": offset,
+                **retry,
                 "fit_evaluations": fit.evaluations,
                 "termination": fit.termination,
                 "fitted_source_rmsd_angstrom": fit.best_clear_rmsd_angstrom,
@@ -305,6 +396,7 @@ def bootstrap_prepared_fragment_metric(
     *,
     context: ExecutionContext | None = None,
     outlier_cdl: BackboneCDL | None = None,
+    retry_plane_roll: bool = False,
 ) -> FragmentBootstrap:
     """Consume screened donor statistics without revisiting the source fragment bank."""
     return _bootstrap_metric(
@@ -316,6 +408,7 @@ def bootstrap_prepared_fragment_metric(
         context=context or ExecutionContext(),
         joint_peptide_planes=True,
         outlier_cdl=outlier_cdl,
+        retry_plane_roll=retry_plane_roll,
     )
 
 
@@ -329,6 +422,7 @@ def _bootstrap_metric(
     context: ExecutionContext,
     joint_peptide_planes: bool,
     outlier_cdl: BackboneCDL | None = None,
+    retry_plane_roll: bool = False,
 ) -> FragmentBootstrap:
     trace, stress, alignment = embed_fragment_distances(expected, weights, handedness)
     regularized = regularize_ca_trace(trace, context)
@@ -342,6 +436,8 @@ def _bootstrap_metric(
                 "policy": "same-donor-fragment-peptide-planes-cdl-outliers-v1",
                 "outlier_angle_cdl_sha256": outlier_cdl.source_sha256,
             }
+        if retry_plane_roll:
+            policy["plane_roll_retry"] = ROLL_VERSION
         return _bootstrap_peptide_planes(
             backbone,
             initial,
@@ -358,6 +454,7 @@ def _bootstrap_metric(
             },
             context,
             outlier_cdl,
+            retry_plane_roll,
         )
     candidates = initialize_ca_target(
         initial,

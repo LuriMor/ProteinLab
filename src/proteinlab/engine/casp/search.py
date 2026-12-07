@@ -385,6 +385,7 @@ def fold(
     targeted_atomic_cleanup: bool = False,
     prepared_fragment_metric: "PreparedFragmentMetric | None" = None,
     fragment_outlier_cdl: "BackboneCDL | None" = None,
+    retry_fragment_plane_roll: bool = False,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -395,14 +396,24 @@ def fold(
         raise ValueError("ProteinLab-CASP requires at least 16 evaluations")
     if fragment_outlier_cdl is not None and prepared_fragment_metric is None:
         raise ValueError("Peptide-plane outlier priority requires a prepared fragment metric")
+    if retry_fragment_plane_roll and prepared_fragment_metric is None:
+        raise ValueError("Peptide-plane roll retry requires a prepared fragment metric")
+    fragment_bootstrap_cap = 0
     if prepared_fragment_metric is not None:
-        from proteinlab.research.fragment_bootstrap import MAX_PLANE_BOOTSTRAP_EVALUATIONS
+        from proteinlab.research.fragment_bootstrap import (
+            MAX_PLANE_BOOTSTRAP_EVALUATIONS,
+            MAX_PLANE_ROLL_RETRY_EVALUATIONS,
+        )
+
+        fragment_bootstrap_cap = MAX_PLANE_BOOTSTRAP_EVALUATIONS
+        if retry_fragment_plane_roll:
+            fragment_bootstrap_cap += MAX_PLANE_ROLL_RETRY_EVALUATIONS
 
         if prepared_fragment_metric.sequence != sequence:
             raise ValueError("Prepared fragment metric must match the exact target sequence")
         if restraints or anchor_seed is not None or pair_geometry is not None:
             raise ValueError("Prepared fragment metric must be the only geometry input to the fold")
-        required = MAX_PLANE_BOOTSTRAP_EVALUATIONS + MIN_ANCHOR_EVALUATIONS + MIN_EVALUATIONS
+        required = fragment_bootstrap_cap + MIN_ANCHOR_EVALUATIONS + MIN_EVALUATIONS
         if budget.max_evaluations < required:
             raise ValueError("The evaluation budget cannot reserve fragment bootstrap and search")
     config = config or CaspConfig()
@@ -455,6 +466,7 @@ def fold(
                 prepared_fragment_metric,
                 context=ExecutionContext(checkpoint=checkpoint, remaining_seconds=remaining),
                 outlier_cdl=fragment_outlier_cdl,
+                retry_plane_roll=retry_fragment_plane_roll,
             )
         except ModuleNotFoundError as error:
             if error.name != "scipy":
@@ -463,7 +475,7 @@ def fold(
                 "Fragment metric bootstrap requires the fragment-metric extra"
             ) from error
         fragment_evaluations = bootstrap.evaluations
-        if fragment_evaluations > MAX_PLANE_BOOTSTRAP_EVALUATIONS:
+        if fragment_evaluations > fragment_bootstrap_cap:
             raise RuntimeError("Fragment bootstrap exceeded its reserved evaluations")
         publish("casp_fragment_bootstrap", 1, fragment_evaluations)
         if bootstrap.model is None:

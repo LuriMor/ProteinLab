@@ -59,19 +59,22 @@ def test_fragment_packet_rejects_an_unsupported_nonlocal_restraint():
         pack_fragment_metric(SEQUENCE, expected, weight, support, signs)
 
 
-@pytest.mark.parametrize("cdl", [None, BackboneCDL(CDL_SOURCE_SHA256, {})])
+@pytest.mark.parametrize(
+    ("cdl", "retry_requested", "charged"),
+    [(None, False, 306), (BackboneCDL(CDL_SOURCE_SHA256, {}), False, 306), (None, True, 424)],
+)
 def test_fold_reserves_the_measured_fragment_budget_and_preserves_its_continuation(
-    monkeypatch, cdl
+    monkeypatch, cdl, retry_requested, charged
 ):
     metric = read_fragment_metric(SEQUENCE, pack_fragment_metric(SEQUENCE, *fixture_arrays()))
     builder = ParallelBackbone(SEQUENCE)
     model = builder.model(builder.extended)
-    charged = 306
     progress = []
 
-    def bootstrap(packet, *, context, outlier_cdl):
+    def bootstrap(packet, *, context, outlier_cdl, retry_plane_roll: bool):
         assert packet is metric
         assert outlier_cdl is cdl
+        assert retry_plane_roll is retry_requested
         context.checkpoint()
         return fragment_bootstrap.FragmentBootstrap(model, charged, {"policy": "test"})
 
@@ -87,6 +90,7 @@ def test_fold_reserves_the_measured_fragment_budget_and_preserves_its_continuati
         SEQUENCE,
         prepared_fragment_metric=metric,
         fragment_outlier_cdl=cdl,
+        retry_fragment_plane_roll=retry_requested,
         budget=ExecutionBudget(max_evaluations=512, max_wall_ms=30_000),
         context=ExecutionContext(progress=progress.append),
         **options,
@@ -110,13 +114,15 @@ def test_fold_reserves_the_measured_fragment_budget_and_preserves_its_continuati
         np.testing.assert_array_equal(a.model.coordinates, b.model.coordinates)
 
 
-def test_fold_rejects_a_packet_without_a_reserved_search_budget():
+@pytest.mark.parametrize(("retry_requested", "budget_calls"), [(False, 341), (True, 400)])
+def test_fold_rejects_a_packet_without_a_reserved_search_budget(retry_requested, budget_calls):
     metric = read_fragment_metric(SEQUENCE, pack_fragment_metric(SEQUENCE, *fixture_arrays()))
     with pytest.raises(ValueError, match="reserve fragment bootstrap and search"):
         fold(
             SEQUENCE,
             prepared_fragment_metric=metric,
-            budget=ExecutionBudget(max_evaluations=341, max_wall_ms=10_000),
+            retry_fragment_plane_roll=retry_requested,
+            budget=ExecutionBudget(max_evaluations=budget_calls, max_wall_ms=10_000),
             seed=164297,
         )
 
