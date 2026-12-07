@@ -496,12 +496,14 @@
     {
       "method": "AlphaFold 1",
       "event": "CASP13",
-      "result": "First place"
+      "result": "TM-score ≥ 0.70 on 24 of 43 free-modeling domains",
+      "source_url": "https://doi.org/10.1038/s41586-019-1923-7"
     },
     {
       "method": "AlphaFold 2",
       "event": "CASP14",
-      "result": "92.4 median GDT-TS"
+      "result": "92.4 median GDT-TS",
+      "source_url": "https://deepmind.google/blog/alphafold-a-solution-to-a-50-year-old-grand-challenge-in-biology/"
     }
   ]
 }

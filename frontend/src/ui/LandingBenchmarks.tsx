@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import benchmark from "../../../docs/benchmarks/shared-target-results-v1.json";
 
-type View = "methods" | "targets" | "references";
+type View = "methods" | "targets";
 
 type BenchmarkRow = {
   label: string;
@@ -14,11 +14,10 @@ type BenchmarkRow = {
 const views: { id: View; label: string }[] = [
   { id: "methods", label: "Method medians" },
   { id: "targets", label: "By target" },
-  { id: "references", label: "AlphaFold" },
 ];
 
 const methods: BenchmarkRow[] = benchmark.methods.map((method) => ({
-  label: method.label.replace("ProteinLab-CASP", "CASP"),
+  label: method.label.replace("ProteinLab-CASP", "ProteinLab"),
   score: method.median_gdt_ts,
   color: method.id === "quark" ? "quark" : method.group,
 }));
@@ -80,7 +79,7 @@ export function LandingBenchmarks() {
     <section className="landing-benchmarks" aria-labelledby="landing-benchmarks-title">
       <header className="landing-benchmarks-header">
         <h3 id="landing-benchmarks-title">Benchmarks</h3>
-        {view !== "references" && <span>GDT-TS · 0–100</span>}
+        <span>GDT-TS · 0–100</span>
       </header>
       <div className="landing-benchmarks-views" role="group" aria-label="Benchmark view">
         {views.map(({ id, label }) => (
@@ -94,7 +93,18 @@ export function LandingBenchmarks() {
         <>
           <p className="landing-benchmark-caption">Median on SUMO1 and acylphosphatase</p>
           <BenchmarkBars label="Median GDT-TS by method" rows={methods} />
-          <p className="landing-benchmark-note">Higher is better. Inputs and search budgets vary.</p>
+          <p className="landing-benchmark-note">Inputs and search budgets vary.</p>
+          <section className="landing-benchmark-references" aria-labelledby="landing-benchmark-references-title">
+            <h4 id="landing-benchmark-references-title">Published results on separate CASP cohorts</h4>
+            <dl>
+              {benchmark.published_references.map(({ method, event, result, source_url }) => (
+                <div key={method}>
+                  <dt>{method} <a href={source_url}>{event}</a></dt>
+                  <dd>{result}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         </>
       )}
 
@@ -117,23 +127,6 @@ export function LandingBenchmarks() {
             }))
           } />
           <p className="landing-benchmark-note">Selected models scored against the same residue mask.</p>
-        </>
-      )}
-
-      {view === "references" && (
-        <>
-          <p className="landing-benchmark-caption">Published results from separate CASP cohorts</p>
-          <dl className="landing-benchmark-references">
-            {benchmark.published_references.map(({ method, event, result }) => (
-              <div key={method}>
-                <dt>{method}<small>{event}</small></dt>
-                <dd>{result}</dd>
-              </div>
-            ))}
-          </dl>
-          <a className="landing-benchmark-note" href="https://deepmind.google/blog/alphafold-a-solution-to-a-50-year-old-grand-challenge-in-biology/">
-            Published AlphaFold results
-          </a>
         </>
       )}
     </section>

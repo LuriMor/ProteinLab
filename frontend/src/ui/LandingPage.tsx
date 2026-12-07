@@ -132,9 +132,7 @@ export function LandingPage({ navigate }: { navigate: Navigate }) {
               <div className="landing-card-copy">
                 {feature.kind !== "algorithms" && <span className="landing-card-label">{String(index + 1).padStart(2, "0")} / {feature.name}</span>}
                 <h2 id={`landing-feature-${index}`}>{feature.title}</h2>
-                {feature.kind === "algorithms" ? (
-                  <p>Compare structural accuracy on matched experimental targets.</p>
-                ) : <p>{feature.description}</p>}
+                {feature.kind !== "algorithms" && <p>{feature.description}</p>}
                 {feature.kind === "references" && <dl className="landing-sources"><div><dt>AlphaFold Database</dt><dd>Retrieve precomputed predictions.</dd></div><div><dt>ESMFold</dt><dd>Generate predictions through the integration.</dd></div></dl>}
                 {feature.kind === "workflow" && <ol className="landing-steps"><li>Build a sequence</li><li>Choose a method</li><li>Generate a structure</li><li>Visualize & evaluate</li></ol>}
               </div>
