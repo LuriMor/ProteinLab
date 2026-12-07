@@ -48,3 +48,18 @@ The accuracy experiments were sealed on E: before experimental scoring. They ide
 | `proteinlab-casp-guide-pivots-v1` | `scores.json`, SHA-256 `879e03649684b82b0fdd6edfc240b999f48df1c664e9ec2cb51a7b89704ed35f` |
 | `proteinlab-casp-homolog-pilot-v1` | `scores.json`, SHA-256 `a931a937d6d31251834eabfb5ce300bdc1831cdf0aae51edaea3c772902810d6` |
 | `proteinlab-casp-parallel-geometry-v1` | `live-smoke.json`, SHA-256 `50d533a901e3bf6bdd87d18a57ab7199c6c5ac720633be9f1f168541c9d6a9a5` |
+
+## Shared CPU Cartesian distance scratch
+
+The coarse CPU scorer now gathers Cartesian components separately for dense backbone sterics, Miyazawa–Jernigan contacts, electrostatics and distance restraints. It also uses the componentwise calculation for the Cα hydrogen-bond eligibility gate. The path squares a fresh FP64 delta array in place, then accumulates x², y² and z² left to right before taking the square root. Pair-major indexed layout, cutoff comparisons and every downstream reduction retain their original behavior. The CPU sparse-steric and CUDA paths use their existing implementations. For `B` candidates and `P` pair slots, the distance calculation still uses `O(BP)` work and scratch. The change removes temporary three-component arrays and reduces memory traffic. [Frozen protocol and checksums](../.local/performance-next-v1/REPORT.md)
+
+| Residues | Width-eight median scorer CPU time (ms) | Speedup | Peak traced allocation (MB) |
+| --- | ---: | ---: | ---: |
+| 35 | 6.75 → 3.62 | 1.87× | 4.73 → 2.63 |
+| 77 | 5.29 → 3.83 | 1.38× | 2.93 → 1.28 |
+| 98 | 7.66 → 5.45 | 1.40× | 4.27 → 1.79 |
+| 128 | 11.19 → 6.95 | 1.61× | 4.64 → 2.59 |
+
+All 72 frozen synthetic score arrays matched bitwise. The cases cover three widths and six coordinate layouts or conditions, including strided coordinates, coincident inputs and nonfinite inputs. Eleven alternated timing repeats per arm used one thread. An additional 24 reparsed, SHA-pinned ubiquitin and CASP archive structures gave the same score arrays. Whole-scorer speedups on the three archive batches were 1.35×, 1.10× and 1.42×. Traced allocation describes the scorer's working memory within the measured call. [Synthetic measurements](../.local/performance-next-v1/final-distance-results.json) · [Archive measurements](../.local/performance-next-v1/archive-distance-results.json)
+
+The same-device whole-fold replay covered SUMO1 and acylphosphatase, Classical and learned-guided Hybrid, three seeds, eight trajectories and 512 calls. All 24 paired folds matched the complete scored arrays, archive offers and decisions, untimed trace, evaluation ledgers, and selected and ordered retained PDB hashes. All 1,200 before-and-after models passed fixed-valence and dense hard-distance checks. Median paired whole-fold wall speedups on CPU were 1.17× Classical and 1.03× Hybrid. The corresponding scorer-only speedups were 1.30× and 1.27×. CUDA runs verified behavioral parity. Their timing includes host activity during native dataset preparation and does not establish a CUDA speedup. All 112 tests passed with SciPy and CUDA available. [CPU replays](../.local/performance-next-v1/whole-fold-cpu.json) · [CUDA replays](../.local/performance-next-v1/whole-fold-cuda.json) · [Regression log](../.local/performance-next-v1/regression.log)

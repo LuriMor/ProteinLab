@@ -75,10 +75,25 @@ def test_casp_gate_and_restraint_distances_are_row_local():
         batch.evaluate(xyz[:, :-1], centers, torsions)
 
 
-def test_hbond_singular_neighbor_is_rejected_only_inside_strict_cutoff():
+def test_cpu_pair_distances_match_dense_fp64_reduction_on_strided_coordinates():
+    scorer = BatchEnergy(SEQUENCE, "cpu")
+    rng = np.random.default_rng(8716)
+    xyz = rng.normal(size=(6, 10, 6))[::2, ::-2, ::-2]
+    xyz[0, 1] *= [2**27, 1, 1]
+    xyz[1, 2] = [np.inf, 0, 0]
+    i, j = np.triu_indices(xyz.shape[1], 1)
+    delta = xyz[:, i] - xyz[:, j]
+    expected = np.sqrt((delta * delta).sum(axis=-1))
+    actual = scorer._pair_distances(xyz, i, j)
+    assert actual.strides == expected.strides
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+
+
+@pytest.mark.parametrize("strided", [False, True])
+def test_hbond_singular_neighbor_is_rejected_only_inside_strict_cutoff(strided):
     scorer = BatchEnergy("AAAA", "cpu")
     cutoff = scorer._parameters["hbond_ca_cutoff_angstrom"]
-    coordinates = np.zeros((4, 4, 4, 3))
+    coordinates = np.zeros((4, 4, 4, 6))[..., ::-2] if strided else np.zeros((4, 4, 4, 3))
     coordinates[:, :, 1, 0] = [0, 100, cutoff, 300]
     coordinates[:, :, 2, 2] = 1
     coordinates[0, 2, 1, 0] = np.nextafter(cutoff, np.inf)

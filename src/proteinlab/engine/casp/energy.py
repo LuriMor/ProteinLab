@@ -1,5 +1,6 @@
 """Exact batched scoring of the coarse trans-backbone search representation."""
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from math import isfinite, pi
 from typing import Literal
@@ -24,6 +25,16 @@ SPARSE_STERIC_MIN_RESIDUES = 46
 Device = Literal["auto", "cpu", "cuda"]
 StericKernel = Literal["auto", "dense", "sparse"]
 FloatArray = NDArray[np.float64]
+
+
+def _cpu_cartesian_distance(deltas: Iterator[FloatArray]) -> FloatArray:
+    """Reduce fresh FP64 x/y/z deltas in the same order as the dense three-vector sum."""
+    squared = next(deltas)
+    np.square(squared, out=squared)
+    for delta in deltas:
+        np.square(delta, out=delta)
+        np.add(squared, delta, out=squared)
+    return np.sqrt(squared, out=squared)
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +154,9 @@ class BatchEnergy:
         self.peak_vram_bytes: int | None = None if xp is np else 0
 
     def _pair_distances(self, xyz, i, j):
+        if self._xp is np:
+            # Component gathers preserve the pair-major strides of the dense distance array.
+            return _cpu_cartesian_distance(xyz[:, i, dim] - xyz[:, j, dim] for dim in range(3))
         delta = xyz[:, i] - xyz[:, j]
         return self._xp.sqrt((delta * delta).sum(axis=-1))
 
@@ -258,10 +272,11 @@ class BatchEnergy:
             hydrogen = nitrogen + direction * (
                 p["hbond_virtual_nh_angstrom"] / xp.where(norm > 0, norm, 1)
             )
-            eligible = (abs(donors[:, None] - acceptors) >= 2) & (
-                xp.linalg.norm(donor_ca - ca, axis=-1) < p["hbond_ca_cutoff_angstrom"]
-            )
             if xp is np:
+                eligible = (abs(donors[:, None] - acceptors) >= 2) & (
+                    _cpu_cartesian_distance(donor_ca[..., dim] - ca[..., dim] for dim in range(3))
+                    < p["hbond_ca_cutoff_angstrom"]
+                )
                 batch, donor, acceptor = np.nonzero(eligible)
                 values, singular = self._hbond_pairs(
                     oxygen[batch, 0, acceptor],
@@ -278,6 +293,9 @@ class BatchEnergy:
                 invalid = singular | (norm[batch, donor, 0, 0] <= 0)
                 total[batch[invalid]] = np.inf
             else:
+                eligible = (abs(donors[:, None] - acceptors) >= 2) & (
+                    xp.linalg.norm(donor_ca - ca, axis=-1) < p["hbond_ca_cutoff_angstrom"]
+                )
                 values, singular = self._hbond_pairs(oxygen, carbon, nitrogen, hydrogen, coupling)
                 scores = xp.where(eligible & (values < p["hbond_cutoff_kcal_per_mole"]), values, 0)
                 invalid = eligible & (singular | (norm[..., 0] <= 0))
