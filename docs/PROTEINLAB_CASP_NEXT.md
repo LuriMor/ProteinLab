@@ -47,6 +47,23 @@ All five completed native predictions in the frozen classical CASP panel were in
 
 Each comparator retains its native preprocessing and compute budget. These checked retrospective endpoints do not constitute a new equal-workload comparison or retrospective reanalysis of every official submission. [Original protocol and work accounting](CASP_BENCHMARK.md) · [Fresh score verification](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-next-native-rescore-v1/verification.json) · [Official CASP source](https://predictioncenter.org/)
 
+### Historical blind submissions
+
+The official tables contain 41, 95 and 120 scored first models for these domains. Their median GDT-TS values were 85.38, 93.51 and 95.65, respectively. Eight sampled first models were mapped independently to the same complete local Cα masks. The CASP11 source was the domain-trimmed archive. CASP13 and CASP15 supplied the selected PDBs directly. [CASP11 list](https://predictioncenter.org/casp11/results.cgi?groups_id=&model=1&target=T0815-D1&view=tables) · [CASP13 list](https://predictioncenter.org/casp13/results.cgi?groups_id=&model=1&target=T1006-D1&view=tables) · [CASP15 list](https://predictioncenter.org/casp15/results.cgi?groups_id=&model=1&target=T1152-D1&view=tables)
+
+| Domain | Submitted model 1 | Parent record | Official GDT-TS | Fixed-mask local GDT-TS | Local TM-score |
+| --- | --- | --- | ---: | ---: | ---: |
+| T0815-D1 | BAKER-ROSETTASERVER | Listed | 89.15 | 88.68 | 0.87959 |
+| T0815-D1 | QUARK | Listed | 87.74 | 87.50 | 0.87232 |
+| T1006-D1 | YASARA | Listed | 99.03 | 99.03 | 0.96740 |
+| T1006-D1 | A7D | N/A | 97.40 | 97.08 | 0.94469 |
+| T1006-D1 | QUARK | N/A | 97.40 | 97.08 | 0.95659 |
+| T1006-D1 | BAKER | Listed | 88.96 | 89.29 | 0.89332 |
+| T1152-D1 | colabfold_human | Listed | 98.91 | 98.91 | 0.91794 |
+| T1152-D1 | BAKER | N/A | 98.37 | 98.37 | 0.92359 |
+
+The `PARENT` header records what was declared in those files. A header alone cannot establish the full modeling procedure. The submissions had different target context, information and work budgets from the local engines. The older Classical v4 same-mask means were 17.22, 28.14 and 30.44 on T0815, T1006 and T1152 at three seeds and 512 charged evaluations. Keep historical LGA values, independently recomputed fixed-mask scores and retrospective computation costs separately interpretable. [Local Classical v4 experiments](PROTEINLAB_CASP_ACCURACY.md#compacting-local-moves-in-classical-v4) · [Historical data hashes, Cα RMSD and assessment](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-next-historical-v1/historical-assessment.json)
+
 ## Classical fragment insertion length
 
 Hold the screened, profile-ranked fragment bank fixed and test uniform contiguous three-residue insertions inside the original fragment window during sampling. The hypothesis was that smaller replacements would preserve structural features already assembled while letting the search reuse the same longer sequence context. The treatment changed sampling splices in both fragment replacement and recombination, with a separate random generator for subsegment offsets. The eight original starts, fragment-choice draws, proposal families, scoring, temperature scheme, model selection and information sources were held fixed. Both variants used three seeds, exact SUMO1 and acylphosphatase masks, 512 single-thread CPU calls, eight trajectories, pinned MSA and PSIPRED, prefix geometry and compact moves. Local preparation shared the frozen profile and fragment data. [Handl et al. insertion experiment](https://pmc.ncbi.nlm.nih.gov/articles/PMC3849216/) · [Preregistration and exact inputs](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-handl-subsegment-v1/preregistration.json)
@@ -56,7 +73,7 @@ Hold the screened, profile-ranked fragment bank fixed and test uniform contiguou
 | SUMO1 | 22.01 / 23.61 / 27.24 | 20.62 / 23.40 / 26.39 | 5.84 → 4.88 |
 | Acylphosphatase | 17.18 / 18.88 / 21.17 | 17.26 / 18.03 / 20.49 | 10.52 → 11.70 |
 
-All 6,144 prediction calls completed. The assessor reconstructed the identical eight starts in each seed and independently validated all 300 selected and retained PDBs before introducing native coordinates. Smaller insertions increased valid offers in every pair but lowered equal-target mean selected GDT-TS by 0.65 and best valid sampled GDT-TS by 0.77. All stock and treatment generation maxima were below 30. The required +3 selected gain and positive sampled gain both failed. The measured move's software cost is linear in its three copied torsions per selected axis; the overall fold still rebuilds and scores the whole chain. The trial did not earn a changed engine policy or a held-out accuracy run. [Assessment, resource measurements and reproduction](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-handl-subsegment-v1/REPORT.md)
+All 6,144 prediction calls completed. The assessor reconstructed the identical eight starts in each seed and independently validated all 300 selected and retained PDBs before introducing native coordinates. Smaller insertions increased valid offers in every pair but lowered equal-target mean selected GDT-TS by 0.65 and best valid sampled GDT-TS by 0.77. All stock and treatment generation maxima were below 30. The required +3 selected gain and positive sampled gain both failed. The three-residue splice bounds the torsion copy to a constant size, while the overall fold still rebuilds and scores the whole chain. The trial did not earn a changed engine policy or a held-out accuracy run. [Assessment, resource measurements and reproduction](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-handl-subsegment-v1/REPORT.md)
 
 ## Hybrid broad-distance likelihood rerank
 
