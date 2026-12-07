@@ -1,6 +1,7 @@
 """Verify the independent engine and its normal catalogue/worker/artifact path."""
 
 import json
+from math import pi, radians
 from pathlib import Path
 from threading import Event
 from uuid import uuid4
@@ -17,6 +18,8 @@ from proteinlab.backend.artifacts import ArtifactStore
 from proteinlab.backend.config import Settings
 from proteinlab.backend.database import make_engine
 from proteinlab.backend.worker import Worker
+from proteinlab.engine.atomic import _layout, load_rotamer_library
+from proteinlab.engine.atomic_packing import _PackingEnergy, pack_atomic
 from proteinlab.engine.casp.compact import COMPACT_PIVOT_POLICY, CompactPivots, radius_squared_delta
 from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.guidance import target_distances
@@ -38,6 +41,7 @@ from proteinlab.engine.casp.solver import (
     installed_casp,
 )
 from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
+from proteinlab.engine.geometry import Torsions, build_backbone
 from proteinlab.engine.reference_structure import (
     ReferenceAtom,
     ReferenceResidue,
@@ -126,6 +130,60 @@ def test_seeded_search_budget_progress_archive_and_chemistry():
     assert validate_geometry(result.selected).valid
     assert all(validate_geometry(item.model).valid for item in result.archive)
     np.testing.assert_array_equal(result.selected.coordinates, repeat.selected.coordinates)
+
+
+def test_targeted_packing_keeps_the_final_trial_on_a_clear_backbone():
+    builder = ParallelBackbone("AGTGAALVAGAT")
+    backbone = builder.model(builder.extended)
+    library = load_rotamer_library()
+    options = {
+        "budget": ExecutionBudget(max_evaluations=5, max_wall_ms=10_000),
+        "residue_order": "clash_priority",
+        "cache_pair_terms": True,
+    }
+    stock = pack_atomic(backbone, library, **options)
+    targeted = pack_atomic(backbone, library, targeted_last_step=True, **options)
+
+    assert targeted.evaluations == stock.evaluations == 5
+    assert targeted.targeted_local_placements == targeted.targeted_evaluations == 0
+    assert not targeted.targeted_accepted
+    assert targeted.best_score == stock.best_score
+    np.testing.assert_array_equal(targeted.best_model.coordinates, stock.best_model.coordinates)
+
+
+def test_targeted_packing_charges_last_trial_and_keeps_incumbent_on_hard_rejection(monkeypatch):
+    sequence = "WWYYW"
+    backbone = build_backbone(
+        sequence,
+        Torsions(
+            (None, *((radians(-60),) * 4)), (*((radians(-45),) * 4), None), (None, *([pi] * 4))
+        ),
+    )
+    library = load_rotamer_library()
+    options = {
+        "budget": ExecutionBudget(max_evaluations=2, max_wall_ms=10_000),
+        "residue_order": "clash_priority",
+        "cache_pair_terms": True,
+    }
+    stock = pack_atomic(backbone, library, **options)
+    assert stock.best_score.objective.total < stock.initial_score.objective.total
+    index = 4
+    span = _layout(sequence).spans[index]
+    candidate = (index, stock.best_model.coordinates[span], stock.best_model.rotamers[index])
+    monkeypatch.setattr(_PackingEnergy, "final_clash_candidate", lambda *_: (candidate, 2))
+    checked = []
+
+    def fail_clearance(energy, terms):
+        checked.append(terms)
+        return False
+
+    monkeypatch.setattr(_PackingEnergy, "hard_clear", fail_clearance)
+    result = pack_atomic(backbone, library, targeted_last_step=True, **options)
+
+    assert len(checked) == result.targeted_evaluations == 1
+    assert result.targeted_local_placements == result.evaluations == 2
+    assert not result.targeted_accepted
+    assert result.best_model is result.initial_model
 
 
 def test_compact_pivot_matches_full_coordinate_rebuild_and_holds_proline_phi():

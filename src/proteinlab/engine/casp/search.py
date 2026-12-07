@@ -368,6 +368,7 @@ def fold(
     bridge_pair_geometry: bool = False,
     rank_broad_distances: bool = False,
     repair_drifted_projection: bool = False,
+    targeted_atomic_cleanup: bool = False,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -682,6 +683,7 @@ def fold(
     refinement_started = elapsed()
     atomic_evaluations = 0
     refined = None
+    targeted_packing = None
     refinement_status = "disabled" if not config.refine else "length_limit"
     if refinement_cap:
         refinement_status = "wall_budget"
@@ -701,12 +703,19 @@ def fold(
                     ),
                     residue_order="clash_priority",
                     cache_pair_terms=True,
+                    targeted_last_step=targeted_atomic_cleanup,
                 )
             except InitialAtomicPackingUnavailable as error:
                 atomic_evaluations = error.evaluations
                 refinement_status = str(error)
             else:
                 atomic_evaluations = packing.evaluations
+                if targeted_atomic_cleanup:
+                    targeted_packing = {
+                        "local_placements": packing.targeted_local_placements,
+                        "evaluations": packing.targeted_evaluations,
+                        "accepted": packing.targeted_accepted,
+                    }
                 audit = audit_atomic_geometry(packing.best_model, _rotamers())
                 refinement_status = (
                     "refined" if audit.hard_sterics.hard_steric_valid else "hard_overlap"
@@ -754,6 +763,8 @@ def fold(
     }
     if broad_selection is not None:
         provenance["archive_selection"] = broad_selection
+    if targeted_packing is not None:
+        provenance["targeted_packing"] = targeted_packing
     if coordinate_method != "sequential":
         provenance["coordinate_build"] = {
             "method": coordinate_method,
