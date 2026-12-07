@@ -157,12 +157,9 @@ class _State:
     angles: np.ndarray
     components: np.ndarray
     ca: np.ndarray
-    contacts: np.ndarray
+    contacts: int
     trajectory: int
-
-    @property
-    def total(self) -> float:
-        return float(self.components.sum())
+    total: float
 
 
 def _objective(components: np.ndarray) -> Objective:
@@ -209,8 +206,17 @@ class _Archive:
         trajectory: int,
     ) -> bool:
         pairs = ca[self.first] - ca[self.second]
-        contacts = np.sum(pairs * pairs, axis=1) < 8.0**2
-        candidate = _State(angles.copy(), components.copy(), ca.copy(), contacts, trajectory)
+        contact_mask = np.sum(pairs * pairs, axis=1) < 8.0**2
+        contacts = int.from_bytes(np.packbits(contact_mask), "little")
+        stored_components = components.copy()
+        candidate = _State(
+            angles.copy(),
+            stored_components,
+            ca.copy(),
+            contacts,
+            trajectory,
+            total=float(stored_components.sum()),
+        )
         if self.anchor_sites is not None and (
             self.anchor_wca_ceiling is None or components[0] <= self.anchor_wca_ceiling
         ):
@@ -225,10 +231,8 @@ class _Archive:
 
         similarity = []
         for incumbent in self.records:
-            union = np.count_nonzero(contacts | incumbent.contacts)
-            similarity.append(
-                np.count_nonzero(contacts & incumbent.contacts) / union if union else 1.0
-            )
+            union = (contacts | incumbent.contacts).bit_count()
+            similarity.append((contacts & incumbent.contacts).bit_count() / union if union else 1.0)
         closest = int(np.argmax(similarity))
         near = self.records[closest]
         if similarity[closest] >= 0.85 and _aligned_rmsd(near.ca, ca) < 2.0:

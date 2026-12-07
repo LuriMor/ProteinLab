@@ -25,7 +25,7 @@ from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.guidance import target_distances
 from proteinlab.engine.casp.inputs import PreparedInput
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
-from proteinlab.engine.casp.search import CaspConfig, fold
+from proteinlab.engine.casp.search import CaspConfig, _Archive, fold
 from proteinlab.engine.casp.solver import (
     CASP_ANCHORED_VERSION,
     CASP_BRIDGE_VERSION,
@@ -130,6 +130,23 @@ def test_seeded_search_budget_progress_archive_and_chemistry():
     assert validate_geometry(result.selected).valid
     assert all(validate_geometry(item.model).valid for item in result.archive)
     np.testing.assert_array_equal(result.selected.coordinates, repeat.selected.coordinates)
+
+
+def test_archive_keeps_empty_contact_matches_and_the_strict_cutoff():
+    archive = _Archive(5)
+    positions = np.zeros((5, 3))
+    positions[:, 0] = [0.0, 1.0, 2.0, 8.0, 10.2]
+    angles = np.zeros((5, 2))
+    assert archive.offer(angles, np.array([0.0]), positions, 0)
+    assert archive.records[0].contacts == 0
+    assert not archive.offer(angles, np.array([-1.0]), positions, 1)
+    assert archive.records[0].trajectory == 1
+
+    positions[3, 0] = np.nextafter(8.0, 0.0)
+    assert archive.offer(angles, np.array([-2.0]), positions, 2)
+    assert archive.records[1].contacts.bit_count() == 1
+    assert not archive.offer(angles, np.array([-3.0]), positions, 3)
+    assert archive.records[1].trajectory == 3
 
 
 def test_targeted_packing_keeps_the_final_trial_on_a_clear_backbone():
