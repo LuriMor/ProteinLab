@@ -393,7 +393,9 @@ def optimizer(report: Report, run: RunView, analysis: RunAnalysisView) -> None:
     if selection is not None and isinstance(selection.value, dict):
         stress = selection.value.get("selected_stress_angstrom")
         if isinstance(stress, (int, float)):
-            report.details([("Learned-distance selection", f"{text_value(stress)} Å weighted Cβ error")])
+            report.details(
+                [("Learned-distance selection", f"{text_value(stress)} Å weighted Cβ error")]
+            )
     units = objective.units if objective else "Recorded objective"
     trace_label = "Recorded samples by objective evaluation. Lines join observed samples."
     if analysis.trace:
@@ -878,7 +880,11 @@ def build_report_pdf(
             f"{model_label} backbone objective {text_value(objective.total)} {objective.units}."
         )
     guidance = run.result.metrics.get("guidance")
-    if run.snapshot.algorithm_id in CASP_IDS and guidance is not None and isinstance(guidance.value, dict):
+    if (
+        run.snapshot.algorithm_id in CASP_IDS
+        and guidance is not None
+        and isinstance(guidance.value, dict)
+    ):
         mode = guidance.value.get("mode")
         description = {
             "ai_target_guided_reconstruction": "AI target-guided reconstruction",
