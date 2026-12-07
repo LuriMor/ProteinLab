@@ -140,11 +140,12 @@ def wait_worker(record: dict) -> None:
     raise RuntimeError("Worker did not become ready; inspect .local/dev/worker.log")
 
 
-def spawn(name: str, command: list[str], cwd: Path) -> dict:
+def spawn(name: str, command: list[str], cwd: Path, *, env: dict[str, str] | None = None) -> dict:
     with (RUNTIME / f"{name}.log").open("ab") as output:
         process = subprocess.Popen(
             command,
             cwd=cwd,
+            env=env,
             stdout=output,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
@@ -239,6 +240,10 @@ def start() -> None:
         wait_ready("http://127.0.0.1:8000/ready", state["api"], {"status": "ready"})
         if not state.get("worker") or not matches(state["worker"]):
             WORKER_READY.unlink(missing_ok=True)
+            # Match the benchmark's BLAS settings for short, repeated matrix operations.
+            worker_env = dict(os.environ)
+            for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+                worker_env.setdefault(name, "1")
             state["worker"] = spawn(
                 "worker",
                 [
@@ -249,6 +254,7 @@ def start() -> None:
                     str(WORKER_READY),
                 ],
                 ROOT,
+                env=worker_env,
             )
             created.append("worker")
             save(state)

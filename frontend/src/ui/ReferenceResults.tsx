@@ -25,7 +25,7 @@ export function ReferenceModelStatus({ state, retry }: ReferenceStatus) {
     {paused && <button type="button" className="text-action" onClick={() => retry()}>Check reference</button>}
   </>;
   if (data.status === "unavailable") {
-    const reason = data.reason === "sequence_limit" ? "AI reference requires at most 50 residues."
+    const reason = data.reason === "sequence_limit" ? "This sequence exceeds the installed AI reference length limit."
       : data.reason === "provider_invalid_result" ? "The provider did not return a valid exact-sequence model."
         : data.reason === "provider_unavailable" ? "The AI reference provider is unavailable."
           : "AI reference unavailable.";

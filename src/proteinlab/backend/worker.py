@@ -29,6 +29,7 @@ from proteinlab.backend.reference_store import (
     save_reference,
 )
 from proteinlab.backend.runs import Runs
+from proteinlab.engine.casp.solver import CaspFusionUnavailable
 from proteinlab.engine.contracts import (
     ExecutionCancelled,
     ExecutionContext,
@@ -261,6 +262,9 @@ class Worker:
             self.terminate(run_id, "interrupted", "worker_interrupted", elapsed())
         except ExecutionDeadlineExceeded:
             self.terminate(run_id, "budget_exhausted", "wall_budget_exceeded", elapsed())
+        except CaspFusionUnavailable as error:
+            log.warning("Fragment fusion unavailable for run %s: %s", run_id, error)
+            self.terminate(run_id, "failed", "fragment_fusion_unavailable", elapsed())
         except NoTemplateMatch:
             self.terminate(run_id, "failed", "no_template_match", elapsed())
         except Exception:

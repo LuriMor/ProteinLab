@@ -151,7 +151,7 @@ class ReferenceProvider:
         self.timeout_seconds = timeout_seconds
 
     def fetch(self, sequence: str) -> ExternalReference:
-        """Return validated original output for a canonical sequence of at most 50 residues."""
+        """Return validated original output for a canonical sequence within the installed reference length limit."""
         validate_reference_sequence(sequence)
         deadline = monotonic() + self.timeout_seconds
         try:

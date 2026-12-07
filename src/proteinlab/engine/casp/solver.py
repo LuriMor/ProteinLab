@@ -1,5 +1,6 @@
 """Publish ProteinLab-CASP through the existing installed-solver contract."""
 
+import logging
 from dataclasses import asdict
 from time import monotonic
 from typing import TYPE_CHECKING
@@ -24,6 +25,8 @@ from proteinlab.engine.casp.guidance import (
     target_anchors,
     target_distances,
 )
+from proteinlab.engine.casp.guidance_inputs import prepare_guidance
+from proteinlab.engine.casp.inputs import prepare
 from proteinlab.engine.casp.pair_geometry import PAIR_GEOMETRY_POLICY
 from proteinlab.engine.casp.pair_geometry_cache import cached_pair_geometry
 from proteinlab.engine.casp.pair_seed import PAIR_BRIDGE_POLICY, PAIR_SEED_POLICY
@@ -47,10 +50,12 @@ from proteinlab.engine.contracts import (
     RunSnapshot,
     SolverResult,
 )
-from proteinlab.engine.reference_structure import MAX_REFERENCE_RESIDUES
+from proteinlab.engine.reference_structure import LEGACY_FOLDING_LIMIT, MAX_REFERENCE_RESIDUES
 
 if TYPE_CHECKING:
     from proteinlab.engine.registry import InstalledSolver
+
+log = logging.getLogger(__name__)
 
 CLASSICAL_ID = "casp-classical"
 HYBRID_ID = "casp-hybrid"
@@ -63,9 +68,17 @@ CASP_GEOMETRY_VERSION = "casp-backbone-v5"
 CASP_EMBEDDING_VERSION = "casp-backbone-v6"
 CASP_BRIDGE_VERSION = "casp-backbone-v7"
 CASP_DISTANCE_RANK_VERSION = "casp-backbone-v8"
-_EMBEDDING_VERSIONS = (CASP_EMBEDDING_VERSION, CASP_BRIDGE_VERSION, CASP_DISTANCE_RANK_VERSION)
+CASP_PREPARED_GUIDANCE_VERSION = "casp-backbone-v9"
+_PREPARED_GUIDANCE_POLICY = "casp-direct-hybrid-guided-inputs-v1"
+_DISTANCE_RANK_VERSIONS = (CASP_DISTANCE_RANK_VERSION, CASP_PREPARED_GUIDANCE_VERSION)
+_BRIDGE_VERSIONS = (CASP_BRIDGE_VERSION, *_DISTANCE_RANK_VERSIONS)
+_EMBEDDING_VERSIONS = (CASP_EMBEDDING_VERSION, *_BRIDGE_VERSIONS)
 CASP_SUMMARY_SCHEMA = "casp-summary-v1"
 CASP_REFINED_SCHEMAS = ("casp-refined-heavy-pdb-v1", "casp-refined-heavy-mmcif-v1")
+
+
+class CaspFusionUnavailable(Exception):
+    """An explicitly requested fragment-fusion run could not be executed."""
 
 
 class CaspAnchoredConfig(CaspConfig):
@@ -100,6 +113,26 @@ class CaspDistanceRankConfig(CaspBridgeConfig):
     )
 
 
+class CaspPreparedGuidanceConfig(CaspDistanceRankConfig):
+    trajectories: int = Field(default=8, strict=True, ge=4, le=32, title="Trajectories")
+    use_pair_geometry: bool = Field(
+        default=True,
+        title="Learned pair geometry",
+        description="Use exact-query distance and angle distributions from the cache or local inference.",
+    )
+    use_distance_rank: bool = Field(
+        default=True,
+        title="Select by learned distances",
+        description="With learned pair geometry, select the retained model that best matches the broad Cβ distance map.",
+    )
+
+    use_fragment_fusion: bool = Field(
+        default=False,
+        title="Use prepared fragment fusion",
+        description="Replay an indexed screened fragment-distance packet instead of direct learned guidance.",
+    )
+
+
 def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResult:
     started = monotonic()
     controls = {
@@ -108,6 +141,7 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         CASP_EMBEDDING_VERSION: CaspGeometryConfig,
         CASP_BRIDGE_VERSION: CaspBridgeConfig,
         CASP_DISTANCE_RANK_VERSION: CaspDistanceRankConfig,
+        CASP_PREPARED_GUIDANCE_VERSION: CaspPreparedGuidanceConfig,
     }.get(snapshot.implementation_version, CaspConfig)
     config = controls.model_validate(snapshot.parameters)
     restraints = ()
@@ -115,26 +149,51 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
     anchor_seed = None
     learned_geometry = None
     learned_status = None
+    search_inputs = {}
+    prepared = None
+    automatic = isinstance(config, CaspPreparedGuidanceConfig)
+    use_fusion = automatic and config.use_fragment_fusion
+    explicit_anchors = isinstance(config, CaspAnchoredConfig) and config.fit_target_coordinates
+
+    def publish_guidance() -> None:
+        context.publish(
+            RunProgress(
+                stage="casp_guidance",
+                stage_version=SEARCH_VERSION,
+                step=0,
+                evaluations=0,
+                elapsed_ms=round((monotonic() - started) * 1000),
+            )
+        )
+
+    if use_fusion and explicit_anchors:
+        raise CaspFusionUnavailable(
+            "Fragment fusion and exact-coordinate anchors are mutually exclusive"
+        )
     if (
-        isinstance(config, CaspGeometryConfig)
-        and config.use_pair_geometry
-        and not config.fit_target_coordinates
-    ):
-        learned_geometry, learned_status = cached_pair_geometry(snapshot.sequence, context)
+        use_fusion or isinstance(config, CaspGeometryConfig) and config.use_pair_geometry
+    ) and not explicit_anchors:
+        if automatic:
+            publish_guidance()
+            learned_geometry, learned_status, search_inputs = prepare_guidance(
+                snapshot.sequence, context, use_fragment_fusion=use_fusion
+            )
+        else:
+            learned_geometry, learned_status = cached_pair_geometry(snapshot.sequence, context)
         if learned_geometry is not None:
             guide = learned_status
+    elif automatic:
+        learned_status = {
+            "status": "skipped",
+            "reason": "Exact-coordinate anchors requested" if explicit_anchors else "Disabled",
+        }
+    reference_limit = MAX_REFERENCE_RESIDUES if automatic else LEGACY_FOLDING_LIMIT
     if snapshot.algorithm_id == HYBRID_ID and learned_geometry is None:
         guide = {"mode": "classical_fallback", "reason": "No eligible exact AI reference"}
-        if len(snapshot.sequence) <= MAX_REFERENCE_RESIDUES:
-            context.publish(
-                RunProgress(
-                    stage="casp_guidance",
-                    stage_version=SEARCH_VERSION,
-                    step=0,
-                    evaluations=0,
-                    elapsed_ms=0,
-                )
-            )
+        if automatic and not explicit_anchors:
+            guide["reason"] = learned_status["reason"]
+        elif len(snapshot.sequence) <= reference_limit:
+            publish_guidance()
             time_left = context.remaining_seconds()
             wait = 15.0 if time_left is None else min(15.0, time_left * 0.25)
             prediction = context.predicted_reference(snapshot.sequence, wait, context.checkpoint)
@@ -152,11 +211,36 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
                 else:
                     guide["reason"] = "The AI reference supplied no eligible nonlocal contacts"
         else:
-            guide["reason"] = "The installed exact AI reference supports up to 50 residues"
+            guide["reason"] = (
+                f"The installed exact AI reference supports up to {reference_limit} residues"
+            )
 
+    fusion = search_inputs.pop("fragment_metric", None)
+    if use_fusion:
+        if fusion is None:
+            raise CaspFusionUnavailable("No verified exact-sequence fragment fusion packet")
+        guide = {
+            "mode": "fragment_metric_fusion",
+            "packet_sha256": fusion.packet_sha256,
+            "geometry_sha256": learned_status["geometry_sha256"],
+        }
+        learned_geometry = None
+
+    if search_inputs:
+        try:
+            prepared = prepare(snapshot.sequence, context=context, **search_inputs)
+        except (OSError, ValueError):
+            if use_fusion:
+                raise CaspFusionUnavailable("Fragment fusion search inputs could not be prepared")
+            log.exception("Indexed CASP search inputs could not be prepared")
+            learned_status["search_input_failure"] = "Indexed search inputs could not be prepared"
+            learned_status.pop("search_inputs", None)
+
+    preparation_ms = round((monotonic() - started) * 1000) if automatic else 0
     outcome = fold(
         snapshot.sequence,
         config=config,
+        prepared=prepared,
         budget=snapshot.budget,
         seed=snapshot.seed,
         restraints=restraints,
@@ -167,15 +251,17 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         ),
         anchor_seed=anchor_seed,
         compact_pivots=snapshot.implementation_version == CASP_COMPACT_VERSION
-        or learned_geometry is not None,
+        or learned_geometry is not None
+        or automatic,
         pair_geometry=learned_geometry,
+        prepared_fragment_metric=fusion,
         embed_pair_geometry=snapshot.implementation_version in _EMBEDDING_VERSIONS,
         bridge_pair_geometry=isinstance(config, CaspBridgeConfig) and config.use_bridge_repair,
         rank_broad_distances=isinstance(config, CaspDistanceRankConfig)
         and config.use_distance_rank,
     )
     anchor_fit = outcome.provenance.get("anchor_fit")
-    if guide is not None and anchor_fit is not None:
+    if guide is not None and anchor_fit is not None and not use_fusion:
         if anchor_fit.get("selected_source_rmsd_angstrom") is not None:
             guide = {**guide, "anchor_policy": ANCHOR_GUIDE_POLICY}
         elif not restraints:
@@ -184,6 +270,7 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
                 "reason": "No chemically valid anchor fit was available within the run budget",
             }
     stats = asdict(outcome.statistics)
+    stats["preparation_ms"] += preparation_ms
     embedded = snapshot.implementation_version in _EMBEDDING_VERSIONS
     if not embedded:
         stats.pop("pair_seed_evaluations")
@@ -275,7 +362,7 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
                 units=units,
                 value=stats[name],
             )
-        if snapshot.implementation_version in (CASP_BRIDGE_VERSION, CASP_DISTANCE_RANK_VERSION):
+        if snapshot.implementation_version in _BRIDGE_VERSIONS:
             rescue = seed_provenance.get("bridge_rescue", {})
             inferred_rmsd = rescue.get("selected_source_rmsd_angstrom")
             if inferred_rmsd is not None:
@@ -285,6 +372,34 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
                     units="angstrom",
                     value=inferred_rmsd,
                 )
+    if automatic:
+        bootstrap = outcome.provenance.get("fragment_bootstrap")
+        pair_seed = outcome.provenance.get("pair_seed")
+        metrics["guidance_inputs"] = Metric(
+            method="casp_search",
+            method_version=_PREPARED_GUIDANCE_POLICY,
+            units="status",
+            value={
+                "geometry": learned_status,
+                "preparation": {
+                    name: {
+                        key: value
+                        for key, value in outcome.provenance["preparation"][name].items()
+                        if key in {"status", "method", "sha256", "rows", "placements"}
+                    }
+                    for name in ("alignment", "secondary", "fragments")
+                },
+                "fragment_fusion": (
+                    {key: bootstrap[key] for key in ("packet_sha256", "evaluations", "elapsed_ms")}
+                    if bootstrap is not None
+                    else None
+                ),
+                "pair_seed": {"status": pair_seed["status"]} if pair_seed is not None else None,
+                "archive_selection": (
+                    outcome.provenance.get("archive_selection") or {"status": "skipped"}
+                ),
+            },
+        )
     if selection := outcome.provenance.get("archive_selection"):
         metrics["archive_selection"] = Metric(
             method="casp_search",
@@ -346,6 +461,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
         CASP_EMBEDDING_VERSION: PAIR_SEED_POLICY,
         CASP_BRIDGE_VERSION: PAIR_BRIDGE_POLICY,
         CASP_DISTANCE_RANK_VERSION: BROAD_DISTANCE_RANK_POLICY,
+        CASP_PREPARED_GUIDANCE_VERSION: _PREPARED_GUIDANCE_POLICY,
     }
     version_algorithms = {
         CASP_ANCHORED_VERSION: HYBRID_ID,
@@ -354,6 +470,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
         CASP_EMBEDDING_VERSION: HYBRID_ID,
         CASP_BRIDGE_VERSION: HYBRID_ID,
         CASP_DISTANCE_RANK_VERSION: HYBRID_ID,
+        CASP_PREPARED_GUIDANCE_VERSION: HYBRID_ID,
     }
     if version not in policies or version_algorithms.get(version, algorithm_id) != algorithm_id:
         raise ValueError("Unknown ProteinLab-CASP implementation version")
@@ -384,14 +501,10 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
                     else {}
                 ),
                 **({"pair_embedding": PAIR_SEED_POLICY} if version in _EMBEDDING_VERSIONS else {}),
-                **(
-                    {"peptide_repair": PAIR_BRIDGE_POLICY}
-                    if version in (CASP_BRIDGE_VERSION, CASP_DISTANCE_RANK_VERSION)
-                    else {}
-                ),
+                **({"peptide_repair": PAIR_BRIDGE_POLICY} if version in _BRIDGE_VERSIONS else {}),
                 **(
                     {"archive_selection": BROAD_DISTANCE_RANK_POLICY}
-                    if version == CASP_DISTANCE_RANK_VERSION
+                    if version in _DISTANCE_RANK_VERSIONS
                     else {}
                 ),
             },
@@ -406,6 +519,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             CASP_EMBEDDING_VERSION: "casp-hybrid-geometry-controls-v1",
             CASP_BRIDGE_VERSION: "casp-hybrid-bridge-controls-v1",
             CASP_DISTANCE_RANK_VERSION: "casp-hybrid-distance-rank-controls-v1",
+            CASP_PREPARED_GUIDANCE_VERSION: "casp-hybrid-prepared-guidance-controls-v1",
         }.get(version, "casp-assembly-controls-v1"),
         default_policy_version=policies[version],
         science=science,
@@ -415,6 +529,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             CASP_EMBEDDING_VERSION: CaspGeometryConfig,
             CASP_BRIDGE_VERSION: CaspBridgeConfig,
             CASP_DISTANCE_RANK_VERSION: CaspDistanceRankConfig,
+            CASP_PREPARED_GUIDANCE_VERSION: CaspPreparedGuidanceConfig,
         }.get(version, CaspConfig),
         representations=(Representation.BACKBONE,),
         default_representation=Representation.BACKBONE,

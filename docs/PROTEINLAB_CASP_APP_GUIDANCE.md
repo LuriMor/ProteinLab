@@ -1,0 +1,48 @@
+# ProteinLab-CASP Hybrid application parity
+
+## Saved ubiquitin run
+
+The 10.354-second saved run used the installed Hybrid v8 catalogue, 16 adaptive trajectories, the CPU and 2,048 evaluations. Both learned pair geometry and broad distance ranking defaulted off. The worker found no retained exact profile, and the exact ubiquitin geometry packet was absent from its E: index. The fallback attempted the independent reference path, whose 50-residue application and database cap excluded the 76-residue chain. The same-titled 48-residue history item was a different construct and had its own ESMFold result. [Original saved run](http://127.0.0.1:5174/workspace/414f2e7f-4dcd-477e-b7d2-a24af2342f2a)
+
+The run used the installed empirical bank (SHA-256 prefix `884fa984`), the cached sequence-only PSIPRED profile (`b6ecf6da`) and query-only fragment ranking. The research continuation used the same fixed-valence scoring kernel with compact pivots, CUDA, eight adaptive trajectories and a different prepared bank (`92de7e64`). The exact conditioned UniRef A3M (`f818c273`) ranks donor placements, while the trRosetta packet (`f247c992`) supplies 152 sparse distance/orientation restraints, distribution-based initialization and up to 1,704 broad distance edges for candidate selection. The PSIPRED bytes match the app's cached input. Direct research runs requested no packing. The saved app run requested packing but reached the 64-residue packing limit.
+
+Chromium loaded the saved selected backbone in Mol*. The analysis PDB, downloaded PDB and disk artifact had the same SHA-256, beginning `f59a5894`. All 76 residues were present. The export passed covalent and hard-clash checks, recovered none of the 73 experimental long-range Cα contacts and had a 31.33 Å Cα radius of gyration (11.49 Å for 1UBQ).
+
+## Application behavior
+
+- Hybrid v9 defaults to eight adaptive trajectories, learned pair distributions and broad-distance selection. A sequence-only submission resolves verified E: resources by the full query digest. The existing v8 catalogue and saved settings remain registered for replay.
+- On a cache miss, an eligible retained exact-query alignment can run the pinned trRosetta SavedModel locally. The worker bounds the subprocess by the fold's remaining wall budget and caches a checked distribution-only output. Ordinary submission does not launch a new alignment search. Missing profiles, a failed or unavailable predictor and deliberately disabled guidance produce an explicit Classical fallback with a reason.
+- The optional **Use prepared fragment fusion** setting replays a screened fused distance packet. That packet contains distances, weights, support and signed local volumes. Its fixed-valence bootstrap and continuation construct and select coordinates at execution time. An absent packet fails with `fragment_fusion_unavailable`. Width-20 fusion remains opt-in because transfer is mixed.
+- The independent AI comparison queue accepts up to 128 residues. The widened sequence field and constraint preserve existing rows. The verified 76-residue run had an exact AFDB AlphaFold Monomer v2.0 reference. Explicit exact-coordinate anchor fitting remains a separate option. No AFDB, ESMFold or experimental coordinates entered the direct or fusion runs.
+- The existing **Used inputs** and optimizer detail views show applied guidance, search-input digests, pair initialization, archive selection and fallback status. The saved metrics artifact also includes full preparation and selection provenance.
+
+## Independent application measurement
+
+The application worker saved each result before the independent assessor opened the experimental coordinates. TMscore computed GDT-TS, USalign computed reference-normalized TM-score, and a fixed correspondence gave the Cα RMSD. The physical audit reparsed the exported PDB and checked bond lengths, angles, peptide planes, chirality and hard steric clearance. The targets used their frozen experimental masks, comprising 76 ubiquitin, 35 villin and 98 acylphosphatase Cα sites. [Ubiquitin 1UBQ A1–76](https://www.rcsb.org/structure/1UBQ) · [Villin 1VII A42–76](https://www.rcsb.org/structure/1VII) · [Acylphosphatase 1APS](https://www.rcsb.org/structure/1APS)
+
+| Application run | Evaluations | GDT-TS | TM-score | Cα RMSD (Å) | Worker runtime |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original ubiquitin v8 Classical fallback (CPU) | 2,048 | 20.07 | 0.18698 | 29.17 | 10.354 s |
+| Ubiquitin v9 sequence-only browser submission | 2,048 | 85.86 | 0.86640 | 1.29 | 9.227 s |
+| Ubiquitin direct CUDA replay (3 seeds) | 512 each | 85.86 | 0.86640 | 1.29 | 3.621 s median |
+| Ubiquitin width-20 fusion CUDA replay (3 seeds) | 512 each | 89.14 | 0.88461 | 1.42 | 4.172 s median |
+| Villin direct CUDA replay (3 seeds) | 512 each | 73.57 | 0.45909 | 2.64 | 2.575 s median |
+| Acylphosphatase direct CUDA control (1 seed) | 512 | 68.11 | 0.71492 | 3.58 | 5.371 s |
+
+All 11 exports in the matched validation passed the fixed-valence and hard-clearance audit. The browser submission used an automatically assigned seed and matched the downloaded PDB and 76-residue Mol* model. Matching the research settings (CUDA, eight adaptive trajectories, 512 evaluations, 120 seconds, packing disabled, seeds 164297–164299 and one BLAS thread) reproduced all six selected ubiquitin PDBs byte for byte. Fusion raised GDT-TS and TM-score on this case while its all-Cα RMSD was higher. A repeat using the provisioned default E: paths scored 85.86 GDT-TS in 8.006 seconds at 2,048 evaluations and matched the original direct replay PDB byte for byte. A 36-residue villin variant exercised the cache-miss path from a retained alignment, produced and cached a new packet with 72 sparse pairs, and completed in 22.135 seconds. Trp-cage exercised both the no-eligible-homolog fallback and the missing-fusion error.
+
+The worker timings include local preparation and artifact generation. Exact prepared replays exclude prior homology search, fragment-bank preparation and packet generation. The original and updated browser results ran on different devices and with different scientific inputs, so their runtimes are workload measurements. These are retrospective controls and do not establish general accuracy on new sequences. [Raw run and score receipts](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-app-guidance-verification-v2/assessment.json) · [Application viewer receipt](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-app-guidance-verification-v2/ubq-browser.json) · [Research configuration and assessment](PROTEINLAB_CASP_NEXT.md#ubiquitin-recovery-and-fixed-valence-follow-up)
+
+## Local runtime setup
+
+The default E: index is `/mnt/proteinlab-ssd/.local/casp-input-cache/pair-geometry-index.json`. The current scientific volume has exact entries for these three sequences. Other installations can provision inputs with the same generic CLI. Only trusted, screened scientific inputs belong in the index.
+
+```sh
+.venv/bin/python scripts/cache_casp_pair_geometry.py \
+  --fasta "$query" --packet "$distributions" --receipt "$inference_receipt" \
+  --alignment "$conditioned_a3m" --secondary "$psipred_ss2" --fragments "$fragment_bank"
+```
+
+Add `--fragment-metric "$fused_restraints"` for a screened fusion input, and install the `fragment-metric` extra for its fixed-valence bootstrap. A local trRosetta installation can use the default `.local/casp-models/trrosetta-v1/{savedmodel,packages}` paths under the scientific volume. `PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX`, `PROTEINLAB_CASP_TRROSETTA_MODEL` and `PROTEINLAB_CASP_TRROSETTA_PACKAGES` override those paths. The model's `saved_model.pb` must match the installed digest. Use the existing [CUDA worker setup](CASP_CUDA.md) for the measured GPU configuration.
+
+Validation ran against real Vite, FastAPI, PostgreSQL and worker processes in isolated schemas. The CUDA- and SciPy-enabled Python suite passed all 105 tests. The frontend production build passed with the existing Mol* chunk size warning. The running service on port 5174 uses the original checkout. When integrating the separate benchmark-example migrations, prepare one Alembic head for the combined release and verify it before restarting the existing service.

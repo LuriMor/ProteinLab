@@ -97,11 +97,18 @@ function Optimizer({ run, analysis, initial, elapsed }: {
   const anchorPositions = countMetric(run, "anchor_positions") ?? 0;
   const pairSeedCalls = countMetric(run, "pair_seed_evaluations") ?? 0;
   const inferredShapeRmsd = countMetric(run, "selected_inferred_shape_rmsd");
+  const guidanceInputs = object(object(run.result?.metrics?.guidance_inputs).value);
+  const fragmentBootstrap = object(guidanceInputs.fragment_fusion);
   const distanceRank = numeric(object(object(run.result?.metrics?.archive_selection).value).selected_stress_angstrom);
   const selectionLabel = distanceRank != null ? "Learned-distance selection"
     : inferredShapeRmsd != null ? "Inferred-shape selection" : "Consensus selection";
   const stages = casp ? [
     { label: "Input preparation", elapsed: countMetric(run, "preparation_ms"), evaluations: 0 },
+    ...(typeof fragmentBootstrap.evaluations === "number" ? [{
+      label: "Fragment-distance initialization",
+      elapsed: numeric(fragmentBootstrap.elapsed_ms),
+      evaluations: fragmentBootstrap.evaluations,
+    }] : []),
     ...(anchorFitCalls > 0 ? [{ label: "Anchor fit", elapsed: countMetric(run, "anchor_fit_ms"), evaluations: anchorFitCalls }] : []),
     ...(pairSeedCalls > 0 ? [{ label: "Pair-geometry initialization", elapsed: countMetric(run, "pair_seed_ms"), evaluations: pairSeedCalls }] : []),
     { label: "Fragment search", elapsed: countMetric(run, "sampling_ms"), evaluations: countMetric(run, "coarse_evaluations") },
@@ -165,7 +172,8 @@ function Optimizer({ run, analysis, initial, elapsed }: {
           {evaluations != null && <><dt>Evaluations</dt><dd>{number(evaluations)}</dd></>}
           {elapsed != null && <><dt>Elapsed</dt><dd>{number(elapsed / 1000)} s</dd></>}
           {run.termination && <><dt>Termination</dt><dd>{humanize(run.termination)}</dd></>}
-          {run.failure_code && <><dt>Failure</dt><dd>{humanize(run.failure_code)}</dd></>}
+          {run.failure_code && <><dt>Failure</dt><dd>{run.failure_code === "fragment_fusion_unavailable"
+            ? "A verified fragment fusion packet and compatible inputs are required." : humanize(run.failure_code)}</dd></>}
           {(score?.total ?? progress?.best_objective) != null &&
             <><dt>{casp && score ? "Selected score" : "Best score"}</dt><dd>{number(score?.total ?? progress?.best_objective)} reduced</dd></>}
           {casp && run.result && <>
@@ -181,8 +189,11 @@ function Optimizer({ run, analysis, initial, elapsed }: {
             {guidance.mode === "ai_pair_geometry" && <>
               <dt>Guidance</dt><dd>Learned distances and orientations · {number(countMetric(run, "geometry_pairs"))} pairs</dd>
             </>}
+            {guidance.mode === "fragment_metric_fusion" && <>
+              <dt>Guidance</dt><dd>Screened fragment distances fused with learned geometry</dd>
+            </>}
             {guidance.mode === "classical_fallback" && <>
-              <dt>Guidance</dt><dd>{typeof guidance.reason === "string" ? guidance.reason : "Classical fallback"}</dd>
+              <dt>Guidance</dt><dd>{typeof guidance.reason === "string" ? `Classical fallback · ${guidance.reason}` : "Classical fallback"}</dd>
             </>}
           </>}
           {liveScore != null && <><dt>{liveScoreLabel}</dt><dd>{number(liveScore)} reduced</dd></>}

@@ -35,6 +35,7 @@ from proteinlab.engine.casp.solver import (
     CASP_GEOMETRY_VERSION,
     CASP_IDS,
     CASP_PARALLEL_VERSION,
+    CASP_PREPARED_GUIDANCE_VERSION,
     CASP_VERSION,
     CLASSICAL_ID,
     HYBRID_ID,
@@ -283,6 +284,15 @@ def test_migration_manifest_matches_installed_solver():
         if version == CASP_DISTANCE_RANK_VERSION:
             assert geometry.parameter_model().use_distance_rank is False
 
+    guided = installed_casp(HYBRID_ID, version=CASP_PREPARED_GUIDANCE_VERSION)
+    pin = json.loads((ROOT / "migrations/data/casp-hybrid-0023.json").read_text())
+    assert pin["version"] == guided.implementation_version
+    assert pin["specification"] == guided.manifest()
+    defaults = guided.parameter_model()
+    assert defaults.trajectories == 8
+    assert defaults.use_pair_geometry and defaults.use_distance_rank
+    assert not defaults.fit_target_coordinates and not defaults.use_fragment_fusion
+
 
 def test_casp_sequence_limit_is_independent_of_reference_and_legacy_limits(app):
     with TestClient(app) as client:
@@ -302,7 +312,7 @@ def test_casp_sequence_limit_is_independent_of_reference_and_legacy_limits(app):
         run = response.json()["data"]["run"]
         path = f"/v1/runs/{run['id']}"
         reference = client.get(path + "/reference").json()["data"]
-        assert reference["status"] == "unavailable" and reference["reason"] == "sequence_limit"
+        assert reference["status"] == "pending" and reference["reason"] is None
         worker = Worker(app.state.db, app.state.runs)
         claimed, snapshot = worker.claim()
         worker.execute(claimed, snapshot, Event(), lambda: None)
@@ -359,12 +369,16 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         run = client.get(path).json()["data"]
         assert run["status"] == "completed", run
         expected_version = (
-            CASP_DISTANCE_RANK_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
+            CASP_PREPARED_GUIDANCE_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
         )
         assert run["snapshot"]["implementation_version"] == expected_version
         assert run["evaluations"] <= 128
         if algorithm == "casp-hybrid":
-            assert run["result"]["metrics"]["guidance"]["value"]["mode"] == "classical_fallback"
+            metrics = run["result"]["metrics"]
+            assert metrics["guidance"]["value"]["mode"] == "classical_fallback"
+            inputs = metrics["guidance_inputs"]["value"]
+            assert inputs["geometry"]["status"] == "unavailable"
+            assert inputs["archive_selection"] == {"status": "skipped"}
         summary = next(item for item in run["result"]["artifacts"] if item["format"] == "json")
         details = client.get(path + "/artifacts/" + summary["id"]).json()
         if algorithm == CLASSICAL_ID:
@@ -384,3 +398,27 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         assert report.status_code == 200 and report.content.startswith(b"%PDF")
         repeated = client.post("/v1/runs", json=request)
         assert repeated.status_code == 200 and repeated.json()["data"]["run"]["id"] == run_id
+
+
+def test_requested_fragment_fusion_fails_without_a_verified_packet(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX", str(tmp_path / "no-packet.json"))
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/runs",
+            json={
+                "algorithm_id": HYBRID_ID,
+                "entry_id": str(uuid4()),
+                "new_entry": {"title": "Missing fusion", "sequence": "AAAAGAAA"},
+                "parameters": {"device": "cpu", "use_fragment_fusion": True},
+            },
+        )
+        assert response.status_code == 202, response.json()
+        run_id = response.json()["data"]["run"]["id"]
+        worker = Worker(app.state.db, app.state.runs)
+        claimed, snapshot = worker.claim()
+        assert str(claimed) == run_id
+        worker.execute(claimed, snapshot, Event(), lambda: None)
+        run = client.get(f"/v1/runs/{run_id}").json()["data"]
+        assert run["status"] == "failed"
+        assert run["failure_code"] == "fragment_fusion_unavailable"
+        assert run["result"] is None

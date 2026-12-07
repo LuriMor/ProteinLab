@@ -12,7 +12,8 @@ from proteinlab.engine.chemistry import ResidueChemistry, residue
 from proteinlab.engine.contracts import RESIDUES
 from proteinlab.engine.geometry import BACKBONE_ATOMS
 
-MAX_REFERENCE_RESIDUES = 50
+LEGACY_FOLDING_LIMIT = 50
+MAX_REFERENCE_RESIDUES = 128
 Coordinates = tuple[float, float, float]
 AFDB_JSON_CONFIDENCE = "afdb-residue-plddt-json"
 AFDB_CIF_CONFIDENCE = "afdb-modelcif-residue-plddt"
@@ -59,7 +60,9 @@ def validate_reference_sequence(sequence: str) -> None:
     if not 1 <= len(sequence) <= MAX_REFERENCE_RESIDUES or any(
         code not in RESIDUES for code in sequence
     ):
-        raise ValueError("Reference predictions require 1–50 standard amino acid residues")
+        raise ValueError(
+            f"Reference predictions require 1–{MAX_REFERENCE_RESIDUES} standard amino acid residues"
+        )
 
 
 def _bounded_number(value: object, limit: float) -> float:

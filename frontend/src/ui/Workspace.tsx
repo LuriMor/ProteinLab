@@ -74,6 +74,13 @@ function enabledVersion(algorithm: AlgorithmView | undefined) {
 function UsedInputs({ run, version }: { run: RunView; version?: AlgorithmVersionView }) {
   const snapshot = run.snapshot;
   const schema = parameterProperties(version);
+  const applied = object(object(run.result?.metrics?.guidance_inputs).value);
+  const geometry = object(applied.geometry);
+  const guidance = object(object(run.result?.metrics?.guidance).value);
+  const preparation = object(applied.preparation);
+  const pairSeed = object(applied.pair_seed);
+  const selection = object(applied.archive_selection);
+  const fusion = object(applied.fragment_fusion);
   function row(name: string, value: unknown, properties: Record<string, unknown>, group?: string) {
     const property = parameterProperty(properties[name], version);
     const label = typeof property.title === "string" ? property.title : name;
@@ -94,6 +101,33 @@ function UsedInputs({ run, version }: { run: RunView; version?: AlgorithmVersion
         <dt>Representation</dt><dd>{snapshot.representation}</dd>
         {!nativeEngineName(snapshot.algorithm_id) && <><dt>Evaluation cap</dt><dd>{number(snapshot.budget.max_evaluations)}</dd></>}
         <dt>Time cap</dt><dd>{number(snapshot.budget.max_wall_ms / 1000)} s</dd>
+        {typeof geometry.status === "string" && <>
+          <dt>Applied guidance</dt><dd>{
+            guidance.mode === "fragment_metric_fusion" ? "Prepared fragment fusion" :
+              geometry.status === "ready" ? "Learned pair geometry" :
+                typeof geometry.reason === "string" ? geometry.reason : geometry.status
+          }</dd>
+          {typeof geometry.search_input_failure === "string" && <>
+            <dt>Input fallback</dt><dd>{geometry.search_input_failure}</dd>
+          </>}
+          {typeof geometry.geometry_sha256 === "string" && <>
+            <dt>Pair geometry</dt><dd title={geometry.geometry_sha256}>{geometry.geometry_sha256.slice(0, 12)}</dd>
+          </>}
+          {typeof fusion.packet_sha256 === "string" && <>
+            <dt>Fused restraints</dt><dd title={fusion.packet_sha256}>{fusion.packet_sha256.slice(0, 12)}</dd>
+          </>}
+          {([["Alignment", "alignment"], ["Secondary structure", "secondary"], ["Fragment bank", "fragments"]] as const)
+            .map(([label, key]) => {
+              const input = object(preparation[key]);
+              const digest = typeof input.sha256 === "string" ? input.sha256 : undefined;
+              const status = typeof input.status === "string" ? input.status.replace(/[-_]/g, " ") : undefined;
+              return <div className="metric-row" key={key}><dt>{label}</dt>
+                <dd title={digest}>{[status, digest?.slice(0, 12)].filter(Boolean).join(" · ") || "Unavailable"}</dd>
+              </div>;
+            })}
+          <dt>Pair embedding</dt><dd>{typeof pairSeed.status === "string" ? pairSeed.status.replaceAll("_", " ") : "Skipped"}</dd>
+          <dt>Learned distance ranking</dt><dd>{typeof selection.edges === "number" ? number(selection.edges) + " pairs" : "Skipped"}</dd>
+        </>}
         {Object.entries(snapshot.parameters).flatMap(([name, value]) => value && typeof value === "object"
           ? Object.entries(object(value)).map(([field, child]) =>
             row(field, child, object(parameterProperty(schema[name], version).properties), name))

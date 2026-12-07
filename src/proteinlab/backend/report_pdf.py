@@ -23,6 +23,7 @@ from proteinlab.backend.schemas import RunAnalysisView, RunReferenceView, RunVie
 from proteinlab.engine.casp.solver import CASP_IDS
 from proteinlab.engine.contracts import Objective
 from proteinlab.engine.native_output import NATIVE_ENGINE_IDS, NATIVE_EVALUATIONS
+from proteinlab.engine.reference_structure import MAX_REFERENCE_RESIDUES
 
 INK = HexColor("#162638")
 MUTED = HexColor("#42556B")
@@ -51,7 +52,7 @@ ALGORITHMS = {
     "casp-hybrid": "ProteinLab-CASP Hybrid",
 }
 REFERENCE_REASONS = {
-    "sequence_limit": "This sequence exceeds the current 50-residue reference limit.",
+    "sequence_limit": f"This sequence exceeds the {MAX_REFERENCE_RESIDUES}-residue reference limit.",
     "classical_run_pending": "The classical run is pending.",
     "classical_run_unavailable": "The classical output is unavailable.",
     "provider_unavailable": "The reference provider reported a retrieval failure.",
