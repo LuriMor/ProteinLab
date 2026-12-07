@@ -178,11 +178,17 @@ def _aligned_rmsd(first: np.ndarray, second: np.ndarray) -> float:
 class _Archive:
     """Reserve the score minimum and favor survivors with different contact maps."""
 
-    def __init__(self, size: int, anchors: CoordinateAnchors | None = None) -> None:
+    def __init__(
+        self,
+        size: int,
+        anchors: CoordinateAnchors | None = None,
+        anchor_wca_ceiling: float | None = None,
+    ) -> None:
         self.records: list[_State] = []
         self.first, self.second = np.triu_indices(size, k=3)
         self.anchor_coordinates = anchors.coordinates if anchors is not None else None
         self.anchor_sites = np.asarray(anchors.indices, dtype=np.intp) if anchors else None
+        self.anchor_wca_ceiling = anchor_wca_ceiling
         self.anchor_best: tuple[float, float, _State] | None = None
 
     def offer(
@@ -195,7 +201,9 @@ class _Archive:
         pairs = ca[self.first] - ca[self.second]
         contacts = np.sum(pairs * pairs, axis=1) < 8.0**2
         candidate = _State(angles.copy(), components.copy(), ca.copy(), contacts, trajectory)
-        if self.anchor_sites is not None:
+        if self.anchor_sites is not None and (
+            self.anchor_wca_ceiling is None or components[0] <= self.anchor_wca_ceiling
+        ):
             match = kabsch_ca(ca[self.anchor_sites], self.anchor_coordinates)
             if match is not None:
                 rank = (match.rmsd_angstrom, candidate.total)
@@ -359,6 +367,7 @@ def fold(
     embed_pair_geometry: bool = False,
     bridge_pair_geometry: bool = False,
     rank_broad_distances: bool = False,
+    repair_drifted_projection: bool = False,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -460,6 +469,7 @@ def fold(
                 max_wall_ms=seed_wall_ms,
                 context=ExecutionContext(checkpoint=checkpoint, remaining_seconds=remaining),
                 bridge_rescue=bridge_pair_geometry,
+                repair_drifted_projection=repair_drifted_projection,
             )
             pair_seed_provenance = pair_seed.provenance
         else:
@@ -472,7 +482,9 @@ def fold(
     selection_anchors = anchor_seed.anchors if fitted_angles is not None else None
     if pair_seed is not None and pair_seed.selection_anchors is not None:
         selection_anchors = pair_seed.selection_anchors
-    archive = _Archive(len(sequence), selection_anchors)
+    archive = _Archive(
+        len(sequence), selection_anchors, pair_seed.selection_wca_ceiling if pair_seed else None
+    )
     sampling_started = elapsed()
     search_budget = budget.max_evaluations - pre_search_evaluations
     count = min(config.trajectories, max(4, search_budget // 4))
@@ -758,9 +770,10 @@ def fold(
             and pair_seed.selection_anchors is not None
             and archive.anchor_best is not None
         ):
-            pair_seed_provenance["bridge_rescue"]["selected_source_rmsd_angstrom"] = (
-                archive.anchor_best[0]
-            )
+            repair = pair_seed_provenance.get("projection_repair")
+            if repair is None:
+                repair = pair_seed_provenance["bridge_rescue"]
+            repair["selected_source_rmsd_angstrom"] = archive.anchor_best[0]
         provenance["pair_seed"] = pair_seed_provenance
     if pivots is not None:
         provenance["local_move"] = {

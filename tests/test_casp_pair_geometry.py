@@ -8,6 +8,7 @@ import pytest
 from proteinlab.engine.casp import pair_geometry_cache
 from proteinlab.engine.casp.anchor_fit import CoordinateAnchors, _AnchorFit
 from proteinlab.engine.casp.broad_rank import BROAD_DISTANCE_RANK_POLICY, prepare_rank
+from proteinlab.engine.casp.cartesian_clearance import _wca
 from proteinlab.engine.casp.energy import BatchEnergy
 from proteinlab.engine.casp.inputs import PreparedInput
 from proteinlab.engine.casp.pair_embedding import trans_bridge_shape
@@ -19,12 +20,37 @@ from proteinlab.engine.casp.pair_geometry import (
 from proteinlab.engine.casp.pair_relax import TorsionRelax
 from proteinlab.engine.casp.pair_seed import PAIR_SEED_CAP
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
-from proteinlab.engine.casp.search import CaspConfig, fold
+from proteinlab.engine.casp.search import CaspConfig, _Archive, fold
 from proteinlab.engine.casp.soft_clearance import _linearize
 from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
 from proteinlab.engine.structure import validate_geometry
 
 SEQUENCE = "AGTGAALVAGAT"
+
+
+def test_cartesian_clearance_wca_derivative_matches_finite_difference():
+    distances = np.array([1.9, 2.8, 3.1, 4.7])
+    contacts = np.array([3.3, 3.1, 3.1, 3.4])
+    direction = np.array([0.3, -0.8, 0.2, 0.1])
+    step = 1e-6
+    _, gradient = _wca(distances, contacts)
+    plus, _ = _wca(distances + step * direction, contacts)
+    minus, _ = _wca(distances - step * direction, contacts)
+    np.testing.assert_allclose(gradient @ direction, (plus - minus) / (2 * step), rtol=2e-6)
+    np.testing.assert_array_equal(gradient[2:], 0.0)
+
+
+def test_anchor_selection_enforces_projection_repair_wca_ceiling():
+    builder = ParallelBackbone(SEQUENCE)
+    initial = builder.extended.copy()
+    alternate = initial.copy()
+    alternate[4, 1] += 0.3
+    coordinates = builder.coordinates(np.stack([initial, alternate]))[0][:, :, 1]
+    anchors = CoordinateAnchors(tuple(range(len(SEQUENCE))), coordinates[0])
+    archive = _Archive(len(SEQUENCE), anchors, anchor_wca_ceiling=5.0)
+    archive.offer(initial, np.array([6, 0, 0, 0, 0, 0]), coordinates[0], 0)
+    archive.offer(alternate, np.array([4, 0, 0, 0, 0, 0]), coordinates[1], 1)
+    np.testing.assert_array_equal(archive.select().angles, alternate)
 
 
 def test_trans_bridge_preserves_calpha_and_recovers_ideal_junction_lengths():

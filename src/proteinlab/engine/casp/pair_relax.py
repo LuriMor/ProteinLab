@@ -75,6 +75,8 @@ class Outcome:
     valid: bool
     loss: float
     gradient: np.ndarray
+    ca: np.ndarray
+    wca: float
 
 
 class TorsionRelax:
@@ -216,14 +218,17 @@ class TorsionRelax:
             bool(feasible),
             float(dist_score.sum() + ascore.sum() + soft.sum() + rama),
             torsion_gradient + rgradient[self.r, self.a],
+            bb[0, :, 1],
+            float(np.sum(wca**2)),
         )
 
 
-def relax_pair_geometry(tune, angles, limit, *, checkpoint, remaining_seconds):
+def relax_pair_geometry(tune, angles, limit, *, checkpoint, remaining_seconds, on_best=None):
     angles = angles.copy()
     x = angles[tune.r, tune.a].copy()
     result = tune.evaluate(angles)
     best = (result.loss, angles.copy()) if result.valid else (np.inf, None)
+    best_result = result if result.valid else None
     calls = 1
     history = []
     while calls < limit and remaining_seconds() > 0:
@@ -256,6 +261,7 @@ def relax_pair_geometry(tune, angles, limit, *, checkpoint, remaining_seconds):
             calls += 1
             if candidate.valid and candidate.loss < best[0]:
                 best = (candidate.loss, angles.copy())
+                best_result = candidate
             accepted = (
                 np.isfinite(candidate.loss) and candidate.loss <= result.loss + 1e-4 * power * slope
             )
@@ -271,4 +277,6 @@ def relax_pair_geometry(tune, angles, limit, *, checkpoint, remaining_seconds):
             history.append((step, change, 1 / curvature))
             history = history[-6:]
         x, result = y, candidate
+    if on_best is not None and best_result is not None:
+        on_best(best_result)
     return best[1], best[0], calls

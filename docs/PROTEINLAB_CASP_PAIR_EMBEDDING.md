@@ -124,7 +124,27 @@ The eIF1 packet supported many correct contacts, but its long-range broad distan
 
 Two 60-call shape-constrained eIF1 repairs lowered WCA to 2,924 and 2,837 reduced units. The latter used a log-compressed WCA objective and retained 52.55 GDT-TS. Both exceeded the preregistered comparison limit of 627.48 from ordinary cleanup. Across the 20 deposited NMR backbones, the separate evaluation-only WCA control ranged from 26.76 to 44.15. The repaired models remain research diagnostics. [Stock repair screen](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/repair-screen/assessment.json) · [Alternative repair](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/log-wca/assessment.json) · [NMR steric controls](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/native-sterics/assessment.json)
 
+Fitting only Cα sites supported by at least two sparse learned restraints lowered the eIF1 fit's WCA to 1,153 but reduced GDT-TS to 24.31. That mask preserved 64 of 108 sites. The same rule missed a hard-clear fit on FABP1. [Frozen anchor support experiment](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-anchor-support-screen-v1/assessment.json)
+
+### Guarded Cartesian trust-region repair
+
+The direct Python `fold` API exposes `repair_drifted_projection` as an opt-in alongside `embed_pair_geometry`. The repair uses SciPy from the existing `fragment-metric` package extra. It runs when ordinary cleanup drifts more than 2 Å Cα RMSD from the inferred shape and a successful original projection lies within 1 Å. The solver proposes local torsion moves by minimizing WCA over linearized interatomic distances, with a trust region scaled by the Cα Jacobian. It caps each proposed torsion step at 20° and validates exact fixed-valence geometry and hard clearance on the final repair. A repaired seed must improve the combined molecular score and reach the ordinary cleanup's WCA ceiling. Final shape-based selection applies the same ceiling. [WCA origin](https://doi.org/10.1063/1.1674820) · [SLSQP implementation](https://docs.scipy.org/doc/scipy/reference/optimize.minimize-slsqp.html) · [Repaired initializer audit](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/cartesian-trust-wca/assessment.json)
+
+| Target | Stock Hybrid v8 mean GDT-TS | Guarded repair mean GDT-TS | Repairs completed (three seeds) |
+| --- | ---: | ---: | ---: |
+| eIF1 | 25.69 | 52.55 | 3 |
+| FABP1 | 76.19 | 76.19 | 0 |
+| ACBP | 69.48 | 69.48 | 0 |
+| Ubiquitin | 85.86 | 85.86 | 0 |
+| Villin | 73.57 | 73.57 | 0 |
+
+Each eIF1 repair lowered the fitted seed's WCA from 45,889 to 371 while staying within 0.879 Å of the inferred shape. The tracked optimizer used six charged evaluations for its initial measurement, four accepted trials and final geometry check. The research validation also used two external derivative probes. The 512-call replay spent 251 calls on initialization and repair, with 261 remaining for ordinary scoring. Median eIF1 run-and-export wall time was 3.32 seconds for stock and 3.74 seconds with the guard, excluding offline preparation. All 750 outputs passed independent physical verification, and all 300 paired output files on inactive-guard cases reproduced byte for byte. The new controls test the inactive path. Only the previously investigated eIF1 case exercised a successful repair. [Matched CUDA results](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-cartesian-clearance-fold-v1/assessment.json) · [Geometry verification](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-cartesian-clearance-fold-v1/verified-before-native.json)
+
+On the same prepared eIF1 seed and a single CPU thread, the median repair-only time across three repetitions was 1.08 seconds for the earlier method and 0.48 seconds for the guarded method. The earlier method spent 60 calls and reached 2,924 WCA. Separate traced Python allocation peaks were 17.9 and 32.6 MiB, respectively. These values exclude native BLAS allocations and describe the measured stage on one protein. [Matched repair costs](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/cartesian-cost.json)
+
 ## Time and space
+
+For D free torsions and K nearby atom pairs, the Cartesian repair uses O(N² + N·D + K·D + D²) working memory for pair geometry, derivatives and the dense trust subproblem. Building its local model costs O(N² + (N+K)·D² + D³) using the dense Cα metric and pair Jacobian. Each inner solve adds dense constrained numerical work. The 60-call cap covers full backbone evaluations. The inner solver has a separate iteration bound and its work is included in wall time.
 
 For N residues and I stress iterations, the bootstrap's distance embedding costs O(N³ + I·N²) time and O(N²) memory. For K active backbone clearance entries, the reused projection solver takes O(N³ + K·N²) time per trial and O(N² + K·N) working memory. Its worst case is O(N⁴) time and O(N³) memory per trial. That case occurs when K scales quadratically. For P retained learned pairs, the torsion cleanup evaluates O(N² + P) interactions per trial with O(N² + P) memory, including the dense hard-steric check. The cumulative torque pass is O(N). The local optimizer limits its history to six steps. Runtime and memory measurements apply to the specified hardware, budgets and inputs.
 
