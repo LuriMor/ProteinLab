@@ -60,3 +60,13 @@ The interrupted ubiquitin Hybrid fusion experiment lost its saved raw assessment
 - [Trp-cage, villin and GB1 native controls](../codex/logs/scientific-folding/native-classical-integration.md)
 - [Scientific resource inventory](PROTEINLAB_CASP_RESOURCES.md)
 - [Complete accuracy and ablation history](PROTEINLAB_CASP_ACCURACY.md)
+
+## Benchmark overview image
+
+The README figure combines the exact native-mask results above with the recorded CASP target panel. It includes every currently selectable method. A dash means a comparable selected-model measurement is absent from that panel. It does not mean zero accuracy. The legacy SA, GA, REMC and staged hybrid require their own matched exact-mask evaluation before a numeric comparison can be added.
+
+The Classical donor row uses decamers for ubiquitin and villin and 20-mers for SUMO1. Each cell identifies an experimental configuration rather than a single uniform predictor. The separate CASP panel uses Classical v4 selected means from the compact-move experiment and original local native-engine results. RosettaCM admitted a template on T1006, while its other two searches returned no model. QUARK has a recorded selected CASP endpoint on T1152 in this summary. [Classical v4 comparison](PROTEINLAB_CASP_ACCURACY.md#compacting-local-moves-in-classical-v4) · [Native CASP results](CASP_BENCHMARK.md)
+
+AlphaFold 1 appears as the published CASP13 first-place A7D entry. AlphaFold 2 appears with its published CASP14 median domain GDT-TS of 92.4. These references use different target cohorts and selection protocols from the local experiments. No AlphaFold local run or relative improvement over AlphaFold is inferred from the figure. [DeepMind CASP13 and CASP14 account](https://deepmind.google/blog/alphafold-a-solution-to-a-50-year-old-grand-challenge-in-biology/) · [AlphaFold CASP14 paper](https://doi.org/10.1002/prot.26257)
+
+Regenerate the PNG using Python with Matplotlib and NumPy installed, then run `python scripts/render_benchmark_overview.py`. The script contains the plotted data and points readers to the source tables. The optional chart packages are separate from application runtime dependencies.
