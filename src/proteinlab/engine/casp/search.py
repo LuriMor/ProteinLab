@@ -387,6 +387,7 @@ def fold(
     fragment_outlier_cdl: "BackboneCDL | None" = None,
     retry_fragment_plane_roll: bool = False,
     fuse_cuda_distances: bool = False,
+    fuse_cuda_hbond: bool = False,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -493,11 +494,12 @@ def fold(
             "evaluations": fragment_evaluations,
             "elapsed_ms": elapsed() - fragment_started,
         }
-    scorer = (
-        BatchEnergy(sequence, device=config.device, fuse_cuda_distances=True)
-        if fuse_cuda_distances
-        else BatchEnergy(sequence, device=config.device)
-    )
+    scorer_options = {}
+    if fuse_cuda_distances:
+        scorer_options["fuse_cuda_distances"] = True
+    if fuse_cuda_hbond:
+        scorer_options["fuse_cuda_hbond"] = True
+    scorer = BatchEnergy(sequence, device=config.device, **scorer_options)
     if coordinate_method == "sequential":
         backbone = BatchBackbone(sequence)
         coordinate_xp = np
@@ -852,6 +854,8 @@ def fold(
     }
     if fuse_cuda_distances:
         provenance["cuda_indexed_distances"] = scorer.cuda_indexed_distance_provenance
+    if fuse_cuda_hbond:
+        provenance["cuda_hbond"] = scorer.cuda_hbond_provenance
     if broad_selection is not None:
         provenance["archive_selection"] = broad_selection
     if targeted_packing is not None:

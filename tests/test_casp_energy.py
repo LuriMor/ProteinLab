@@ -144,7 +144,7 @@ def test_casp_auto_falls_back_to_numpy_without_cupy(monkeypatch):
     assert engine.peak_vram_bytes is None
     xyz, centers, torsions = _batch((build_backbone("G"),))
     np.testing.assert_array_equal(engine.evaluate(xyz, centers, torsions), 0)
-    requested = BatchEnergy("G", "auto", fuse_cuda_distances=True)
+    requested = BatchEnergy("G", "auto", fuse_cuda_distances=True, fuse_cuda_hbond=True)
     np.testing.assert_array_equal(requested.evaluate(xyz, centers, torsions), 0)
     assert requested.cuda_indexed_distance_provenance == {
         "status": "not_cuda",
@@ -152,8 +152,65 @@ def test_casp_auto_falls_back_to_numpy_without_cupy(monkeypatch):
         "fused_calls": 0,
         "dense_calls": 0,
     }
+    assert requested.cuda_hbond_provenance == {
+        "status": "not_cuda",
+        "order": None,
+        "fused_chunks": 0,
+        "dense_chunks": 0,
+    }
     with pytest.raises(RuntimeError, match="requires the optional CuPy runtime"):
         BatchEnergy("G", "cuda")
+
+
+def test_cuda_hbond_fusion_uses_independent_dense_fallback(monkeypatch):
+    try:
+        baseline = BatchEnergy(SEQUENCE, "cuda")
+    except RuntimeError as error:
+        if BatchEnergy(SEQUENCE).device == "cpu":
+            pytest.skip(str(error))
+        raise
+    xyz, centers, torsions = _batch(_backbones())
+    requested = BatchEnergy(SEQUENCE, "cuda", fuse_cuda_distances=True, fuse_cuda_hbond=True)
+    expected = baseline.evaluate(xyz, centers, torsions)
+    actual = requested.evaluate(xyz, centers, torsions)
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+    initial = requested.cuda_hbond_provenance
+    if initial["status"] != "ready":
+        assert initial["order"] is None
+        assert initial["fused_chunks"] == 0 and initial["dense_chunks"] > 0
+        return
+    assert initial["order"] == "xzy"
+    assert initial["fused_chunks"] == 1 and initial["dense_chunks"] == 0
+
+    # The scorer normally chunks at 64. Exercise the kernel's own width guard directly.
+    wide = requested._xp.asarray(np.tile(xyz, (33, 1, 1, 1)))
+    np.testing.assert_array_equal(
+        requested._hbond_score(wide).get(), baseline._hbond_score(wide).get()
+    )
+    out_of_envelope = requested.cuda_hbond_provenance
+    assert out_of_envelope["status"] == "ready"
+    assert out_of_envelope["fused_chunks"] == 1 and out_of_envelope["dense_chunks"] == 1
+
+    indexed = requested.cuda_indexed_distance_provenance
+    monkeypatch.setattr(type(requested._cuda_hbond), "_policy", lambda _: (-1, ()))
+    actual = requested.evaluate(xyz, centers, torsions)
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+    fallback = requested.cuda_hbond_provenance
+    assert fallback["status"] == "accelerator_or_device_changed"
+    assert fallback["fused_chunks"] == 1 and fallback["dense_chunks"] == 2
+    if indexed["status"] == "ready":
+        assert requested.cuda_indexed_distance_provenance["fused_calls"] > indexed["fused_calls"]
+
+    monkeypatch.setattr(type(requested._cuda_hbond), "_qualifies", lambda *_: False)
+    rejected = BatchEnergy(SEQUENCE, "cuda", fuse_cuda_hbond=True)
+    actual = rejected.evaluate(xyz, centers, torsions)
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+    assert rejected.cuda_hbond_provenance == {
+        "status": "qualification_failed",
+        "order": None,
+        "fused_chunks": 0,
+        "dense_chunks": 1,
+    }
 
 
 @pytest.mark.parametrize("pair_chunk", [29, 8192])

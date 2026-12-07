@@ -16,6 +16,7 @@ from proteinlab.engine.ramachandran import category_for
 
 if TYPE_CHECKING:
     from proteinlab.engine.casp.cuda_distances import CudaIndexedDistances
+    from proteinlab.engine.casp.cuda_hbond import CudaHbondPairs
 
 TERMS = ("steric", "mj", "electrostatic", "torsion", "hbond", "restraint")
 RAW_UNITS = dict.fromkeys(TERMS, SCORE_UNITS)
@@ -97,6 +98,7 @@ class BatchEnergy:
         *,
         steric: StericKernel = "auto",
         fuse_cuda_distances: bool = False,
+        fuse_cuda_hbond: bool = False,
     ) -> None:
         self.sequence = normalize_sequence(sequence)
         self._xp = xp = _array_backend(device)
@@ -167,6 +169,15 @@ class BatchEnergy:
             from proteinlab.engine.casp.cuda_distances import create_cuda_indexed_distances
 
             self._cuda_distances, self._cuda_distance_status = create_cuda_indexed_distances(xp)
+        self._cuda_hbond: CudaHbondPairs | None = None
+        self._cuda_hbond_status = "disabled"
+        self._fused_hbond_chunks = self._dense_hbond_chunks = 0
+        if fuse_cuda_hbond:
+            from proteinlab.engine.casp.cuda_hbond import create_cuda_hbond_pairs
+
+            self._cuda_hbond, self._cuda_hbond_status = create_cuda_hbond_pairs(
+                xp, self._parameters, self._hbond_pairs
+            )
 
     @property
     def cuda_indexed_distance_provenance(self) -> dict[str, str | int | None]:
@@ -176,6 +187,16 @@ class BatchEnergy:
             "order": kernel.order if kernel is not None else None,
             "fused_calls": self._fused_distance_calls,
             "dense_calls": self._dense_distance_calls,
+        }
+
+    @property
+    def cuda_hbond_provenance(self) -> dict[str, str | int | None]:
+        kernel = self._cuda_hbond
+        return {
+            "status": kernel.status if kernel is not None else self._cuda_hbond_status,
+            "order": "xzy" if kernel is not None else None,
+            "fused_chunks": self._fused_hbond_chunks,
+            "dense_chunks": self._dense_hbond_chunks,
         }
 
     def _pair_distances(self, xyz, i, j):
@@ -285,7 +306,7 @@ class BatchEnergy:
         xp = self._xp
         p = self._parameters
         count = len(self.sequence)
-        acceptors = xp.arange(count)
+        acceptors = xp.arange(count) if self._cuda_hbond is None else None
         donor_chunk = max(1, PAIR_CHUNK // count)
         total = xp.zeros(len(coordinates), dtype=xp.float64)
         limit = min(p["hbond_acceptors_per_donor"], count)
@@ -297,7 +318,6 @@ class BatchEnergy:
         ca, carbon, oxygen = (coordinates[:, None, :, i] for i in (1, 2, 3))
         for start in range(0, len(self._donors), donor_chunk):
             donors = xp.asarray(self._donors[start : start + donor_chunk])
-            donor_ca = coordinates[:, :, 1][:, donors, None]
             nitrogen = coordinates[:, :, 0][:, donors, None]
             direction = (coordinates[:, :, 2] - coordinates[:, :, 3])[:, donors - 1, None]
             norm = xp.linalg.norm(direction, axis=-1, keepdims=True)
@@ -305,6 +325,7 @@ class BatchEnergy:
                 p["hbond_virtual_nh_angstrom"] / xp.where(norm > 0, norm, 1)
             )
             if xp is np:
+                donor_ca = coordinates[:, :, 1][:, donors, None]
                 eligible = (abs(donors[:, None] - acceptors) >= 2) & (
                     _cpu_cartesian_distance(donor_ca[..., dim] - ca[..., dim] for dim in range(3))
                     < p["hbond_ca_cutoff_angstrom"]
@@ -325,12 +346,30 @@ class BatchEnergy:
                 invalid = singular | (norm[batch, donor, 0, 0] <= 0)
                 total[batch[invalid]] = np.inf
             else:
-                eligible = (abs(donors[:, None] - acceptors) >= 2) & (
-                    xp.linalg.norm(donor_ca - ca, axis=-1) < p["hbond_ca_cutoff_angstrom"]
+                fused = (
+                    self._cuda_hbond(coordinates, donors, hydrogen, norm, p, coupling)
+                    if self._cuda_hbond is not None
+                    else None
                 )
-                values, singular = self._hbond_pairs(oxygen, carbon, nitrogen, hydrogen, coupling)
-                scores = xp.where(eligible & (values < p["hbond_cutoff_kcal_per_mole"]), values, 0)
-                invalid = eligible & (singular | (norm[..., 0] <= 0))
+                if fused is not None:
+                    scores, invalid = fused
+                    self._fused_hbond_chunks += 1
+                else:
+                    if self._cuda_hbond_status != "disabled":
+                        self._dense_hbond_chunks += 1
+                    if acceptors is None:
+                        acceptors = xp.arange(count)
+                    donor_ca = coordinates[:, :, 1][:, donors, None]
+                    eligible = (abs(donors[:, None] - acceptors) >= 2) & (
+                        xp.linalg.norm(donor_ca - ca, axis=-1) < p["hbond_ca_cutoff_angstrom"]
+                    )
+                    values, singular = self._hbond_pairs(
+                        oxygen, carbon, nitrogen, hydrogen, coupling
+                    )
+                    scores = xp.where(
+                        eligible & (values < p["hbond_cutoff_kcal_per_mole"]), values, 0
+                    )
+                    invalid = eligible & (singular | (norm[..., 0] <= 0))
                 total = xp.where(invalid.any(axis=(1, 2)), xp.inf, total)
             # The pinned donor cap is two. A generic partition keeps that cap configurable.
             total += xp.partition(scores, limit - 1, axis=2)[:, :, :limit].sum(axis=(1, 2))

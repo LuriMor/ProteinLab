@@ -170,8 +170,15 @@ class CudaIndexedDistances:
         return result
 
 
-def create_cuda_indexed_distances(xp: ModuleType) -> tuple[CudaIndexedDistances | None, str]:
-    """Qualify an explicitly requested CUDA kernel, with a reason for declining it."""
+@dataclass(frozen=True, slots=True)
+class _CudaReductionPolicy:
+    device_id: int
+    active: tuple[int, ...]
+    read: Callable[[], Sequence[int]]
+    indexed_order: DistanceOrder
+
+
+def _verified_cuda_policy(xp: ModuleType) -> tuple[_CudaReductionPolicy | None, str]:
     if xp.__name__ != "cupy":
         return None, "not_cuda"
     try:
@@ -197,12 +204,20 @@ def create_cuda_indexed_distances(xp: ModuleType) -> tuple[CudaIndexedDistances 
         order = "xzy"
     else:
         return None, "unsupported_reduction"
+    return _CudaReductionPolicy(int(device.id), active, get_accelerators, order), "ready"
+
+
+def create_cuda_indexed_distances(xp: ModuleType) -> tuple[CudaIndexedDistances | None, str]:
+    """Qualify an explicitly requested CUDA kernel, with a reason for declining it."""
+    policy, status = _verified_cuda_policy(xp)
+    if policy is None:
+        return None, status
     try:
         kernel = xp.RawKernel(
             _INDEXED_DISTANCE_SOURCE, "indexed_distance", options=("--fmad=false",)
         )
         qualified = CudaIndexedDistances(
-            xp, kernel, get_accelerators, (int(device.id), active), order
+            xp, kernel, policy.read, (policy.device_id, policy.active), policy.indexed_order
         )
         if not qualified._qualifies():
             return None, "qualification_failed"
