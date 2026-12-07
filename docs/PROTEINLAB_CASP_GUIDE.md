@@ -71,6 +71,8 @@ The Classical donor row uses decamers for ubiquitin and villin and 20-mers for S
 
 AlphaFold 1 appears as the published CASP13 first-place A7D entry. AlphaFold 2 appears with its published CASP14 median domain GDT-TS of 92.4. These references use different target cohorts and selection protocols from the local experiments. No AlphaFold local run or relative improvement over AlphaFold is inferred from the figure. [DeepMind CASP13 and CASP14 account](https://deepmind.google/blog/alphafold-a-solution-to-a-50-year-old-grand-challenge-in-biology/) · [AlphaFold CASP14 paper](https://doi.org/10.1002/prot.26257)
 
+The landing page shows AlphaFold 1 at 58.90 GDT-TS, the median of A7D's model 1 results on 43 scored CASP13 free-modeling and FM/TBM domains. The AlphaFold 2 bar uses its published overall CASP14 median of 92.40. [CASP13 A7D model 1 scores](https://predictioncenter.org/casp13/results.cgi?view=tb_results&model=1&tb_group=142)
+
 Regenerate the PNG using Python with Matplotlib and NumPy installed, then run `python scripts/render_benchmark_overview.py`. The script contains the plotted data and points readers to the source tables. The optional chart packages are separate from application runtime dependencies.
 
 ## Median comparison graph

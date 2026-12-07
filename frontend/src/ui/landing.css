@@ -169,8 +169,6 @@
 }
 .landing-benchmarks-views button:hover, .landing-benchmark-target select:hover { background: #3a4043; }
 .landing-benchmarks-views button[aria-pressed="true"]:hover { background: #565d61; }
-.landing-benchmark-caption { margin: .55rem 0 .4rem; color: #c5d7d7; line-height: 1.4; }
-.landing-benchmark-note { display: block; margin: .45rem 0 0; font-size: .68rem; color: #adc3c6; line-height: 1.4; }
 .landing-benchmarks-chart { display: grid; gap: .14rem; margin: 0; padding: 0; list-style: none; }
 .landing-benchmark-row {
   --benchmark-color: #52a7b1;
@@ -183,7 +181,9 @@
 .landing-benchmark-row[data-color="casp"], .landing-benchmark-row[data-color="proteinlab"] { --benchmark-color: #6bd4bf; }
 .landing-benchmark-row[data-color="quark"] { --benchmark-color: #87b7ef; }
 .landing-benchmark-row[data-color="native"], .landing-benchmark-row[data-color="rosetta"] { --benchmark-color: #a1aeb9; }
+.landing-benchmark-row[data-color="published"] { --benchmark-color: #b5b4e7; }
 .landing-benchmark-method { line-height: 1.22; overflow-wrap: anywhere; }
+.landing a.landing-benchmark-method:hover, .landing a.landing-benchmark-method:focus-visible { text-decoration: underline; text-underline-offset: .15em; }
 .landing-benchmark-track { display: block; height: .52rem; background: #26383e; border-radius: .25rem; overflow: hidden; }
 .landing-benchmark-fill {
   display: block;
@@ -199,12 +199,6 @@
 .landing-benchmark-row[data-scored="false"] .landing-benchmark-value { color: #aec3c6; }
 .landing-benchmark-target { display: flex; align-items: center; gap: .6rem; margin: .8rem 0; color: #c5d7d7; }
 .landing-benchmark-target select { min-width: 0; color-scheme: dark; }
-.landing-benchmark-references { margin-top: .65rem; font-size: .7rem; }
-.landing-benchmark-references h4 { margin: 0 0 .38rem; font-size: .7rem; font-weight: 500; color: #adc3c6; }
-.landing-benchmark-references dl { display: grid; gap: .2rem; margin: 0; }
-.landing-benchmark-references dl > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .35rem .7rem; padding: .28rem .45rem; background: #202b30; border-radius: .3rem; line-height: 1.35; }
-.landing .landing-benchmark-references a { color: #b7c7cd; text-decoration: underline; text-underline-offset: .16em; margin-left: .25rem; }
-.landing-benchmark-references dd { margin: 0; color: #c9d8dc; text-align: end; }
 
 @media (max-width: 900px) {
   .landing-card--algorithms { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }

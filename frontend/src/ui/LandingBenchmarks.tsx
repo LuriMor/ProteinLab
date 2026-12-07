@@ -9,6 +9,7 @@ type BenchmarkRow = {
   score: number | null;
   color: string;
   missing?: string;
+  source?: { url: string; description: string };
 };
 
 const views: { id: View; label: string }[] = [
@@ -16,11 +17,19 @@ const views: { id: View; label: string }[] = [
   { id: "targets", label: "By target" },
 ];
 
-const methods: BenchmarkRow[] = benchmark.methods.map((method) => ({
-  label: method.label.replace("ProteinLab-CASP", "ProteinLab"),
-  score: method.median_gdt_ts,
-  color: method.id === "quark" ? "quark" : method.group,
-}));
+const methods: BenchmarkRow[] = [
+  ...benchmark.methods.map((method) => ({
+    label: method.label.replace("ProteinLab-CASP", "ProteinLab"),
+    score: method.median_gdt_ts,
+    color: method.id === "quark" ? "quark" : method.group,
+  })),
+  ...benchmark.published_references.map(({ method, event, score, description, source_url }) => ({
+    label: `${method} · ${event}`,
+    score,
+    color: "published",
+    source: { url: source_url, description },
+  })),
+];
 
 const targetMethods = [
   { id: "proteinlab", label: "ProteinLab" },
@@ -51,9 +60,11 @@ function BenchmarkBars({ label, rows }: { label: string; rows: BenchmarkRow[] })
 
   return (
     <ul ref={list} className="landing-benchmarks-chart" role="list" aria-label={label} data-visible={visible}>
-      {rows.map(({ label: method, score, color, missing }, index) => (
+      {rows.map(({ label: method, score, color, missing, source }, index) => (
         <li key={method} className="landing-benchmark-row" data-color={color} data-scored={score !== null}>
-          <span className="landing-benchmark-method">{method}</span>
+          {source ? (
+            <a className="landing-benchmark-method" href={source.url} title={source.description}>{method}</a>
+          ) : <span className="landing-benchmark-method">{method}</span>}
           <span className="landing-benchmark-track" aria-hidden="true">
             {score !== null && (
               <span className="landing-benchmark-fill" style={{
@@ -89,24 +100,7 @@ export function LandingBenchmarks() {
         ))}
       </div>
 
-      {view === "methods" && (
-        <>
-          <p className="landing-benchmark-caption">Median on SUMO1 and acylphosphatase</p>
-          <BenchmarkBars label="Median GDT-TS by method" rows={methods} />
-          <p className="landing-benchmark-note">Inputs and search budgets vary.</p>
-          <section className="landing-benchmark-references" aria-labelledby="landing-benchmark-references-title">
-            <h4 id="landing-benchmark-references-title">Published results on separate CASP cohorts</h4>
-            <dl>
-              {benchmark.published_references.map(({ method, event, result, source_url }) => (
-                <div key={method}>
-                  <dt>{method} <a href={source_url}>{event}</a></dt>
-                  <dd>{result}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        </>
-      )}
+      {view === "methods" && <BenchmarkBars label="Median GDT-TS by method" rows={methods} />}
 
       {view === "targets" && (
         <>
@@ -126,7 +120,6 @@ export function LandingBenchmarks() {
               missing: "No score",
             }))
           } />
-          <p className="landing-benchmark-note">Selected models scored against the same residue mask.</p>
         </>
       )}
     </section>
