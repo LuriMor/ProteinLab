@@ -397,7 +397,7 @@ def fold(
         if prepared_fragment_metric.sequence != sequence:
             raise ValueError("Prepared fragment metric must match the exact target sequence")
         if restraints or anchor_seed is not None or pair_geometry is not None:
-            raise ValueError("Prepared fragment metric requires a Classical CASP run")
+            raise ValueError("Prepared fragment metric must be the only geometry input to the fold")
         required = MAX_PLANE_BOOTSTRAP_EVALUATIONS + MIN_ANCHOR_EVALUATIONS + MIN_EVALUATIONS
         if budget.max_evaluations < required:
             raise ValueError("The evaluation budget cannot reserve fragment bootstrap and search")

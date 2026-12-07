@@ -16,6 +16,7 @@ _MAGIC = b"PLFM\x01"
 _MAX_RESIDUES = 128
 _MAX_ANGSTROM = 4.0 * _MAX_RESIDUES
 _MAX_COUNT = np.iinfo(np.uint32).max
+MAX_FRAGMENT_METRIC_WEIGHT = 4.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +55,7 @@ def _validate(
         or np.any(expected > _MAX_ANGSTROM)
         or not np.isfinite(weight).all()
         or np.any(weight < 0)
-        or np.any(weight > 4.0)
+        or np.any(weight > MAX_FRAGMENT_METRIC_WEIGHT)
     ):
         raise ValueError("Fragment metric distance or weight is outside its supported range")
     if (
