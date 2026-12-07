@@ -110,6 +110,20 @@ Enable **Select by learned distances** with **Learned pair geometry** in Hybrid 
 
 Migration 0020 registers v8 in the managed catalogue. The browser verification completed a CUDA FABP1 run at 512 evaluations, checked the default-off control and learned-distance selection stage, rendered the saved Mol* canvas and verified the PDB, mmCIF, JSON and PDF. An isolated test downgraded to v7, loaded the saved v8 result, and re-upgraded to v8. [Managed browser verification](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-broad-edge-transfer-v1/passive/live-browser.json) · [Isolated migration and worker verification](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-broad-edge-transfer-v1/passive/worker-cuda-verification.json)
 
+The rollback across the first CASP catalogue revision now removes the disabled versions left by later migrations in an empty database. A separate schema with a saved v8 run verified that the foreign key blocks this deep rollback and preserves the record. The saved run remained accessible after a one-version rollback and re-upgrade. [Disposable PostgreSQL verification](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-legacy-rollback-v1/receipt.json)
+
+### Geometry packet and initialization audit
+
+| Target | Native Cβ contacts in top L/5 pairs at separation ≥24 | Raw inferred Cα GDT-TS | Best physical initializer GDT-TS | Mean v6 archive oracle GDT-TS |
+| --- | ---: | ---: | ---: | ---: |
+| ACBP | 17/17 | 77.03 | 69.48 | 70.74 |
+| FABP1 | 25/25 | 73.02 | 76.19 | 76.19 |
+| eIF1 | 19/21 | 53.70 | 53.01 | 25.85 |
+
+The eIF1 packet supported many correct contacts, but its long-range broad distances had 5.30 Å mean absolute error on the exact NMR model 1, compared with 1.22 Å for ACBP and 1.62 Å for FABP1. The 53.01 eIF1 initializer passed independent fixed-valence and hard-steric checks, with a minimum hard margin of just 0.031 Å. Its WCA subtotal was 45,889 in full precision. Ordinary cleanup moved the Cα trace 15.81 Å from its inferred source. Applying the existing broad-distance ranker to the archive plus eligible starts selected the high-repulsion eIF1 initializer and lowered FABP1 from 76.19 to 72.82. The control regression ruled out unconditionally adding starts at selection. [Frozen geometry and archive attribution](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/assessment.json) · [Initializer nomination sensitivity](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/initializers-verified/assessment.json)
+
+Two 60-call shape-constrained eIF1 repairs lowered WCA to 2,924 and 2,837 reduced units. The latter used a log-compressed WCA objective and retained 52.55 GDT-TS. Both exceeded the preregistered comparison limit of 627.48 from ordinary cleanup. Across the 20 deposited NMR backbones, the separate evaluation-only WCA control ranged from 26.76 to 44.15. The repaired models remain research diagnostics. [Stock repair screen](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/repair-screen/assessment.json) · [Alternative repair](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/log-wca/assessment.json) · [NMR steric controls](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/native-sterics/assessment.json)
+
 ## Time and space
 
 For N residues and I stress iterations, the bootstrap's distance embedding costs O(N³ + I·N²) time and O(N²) memory. For K active backbone clearance entries, the reused projection solver takes O(N³ + K·N²) time per trial and O(N² + K·N) working memory. Its worst case is O(N⁴) time and O(N³) memory per trial. That case occurs when K scales quadratically. For P retained learned pairs, the torsion cleanup evaluates O(N² + P) interactions per trial with O(N² + P) memory, including the dense hard-steric check. The cumulative torque pass is O(N). The local optimizer limits its history to six steps. Runtime and memory measurements apply to the specified hardware, budgets and inputs.
