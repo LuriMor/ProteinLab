@@ -50,6 +50,7 @@ from proteinlab.engine.structural_metrics import kabsch_ca
 from proteinlab.engine.structure import export_pdb
 
 if TYPE_CHECKING:
+    from proteinlab.engine.backbone_cdl import BackboneCDL
     from proteinlab.research.fragment_metric_packet import PreparedFragmentMetric
 
 SEARCH_VERSION = "casp-fragment-population-v1"
@@ -379,6 +380,7 @@ def fold(
     repair_drifted_projection: bool = False,
     targeted_atomic_cleanup: bool = False,
     prepared_fragment_metric: "PreparedFragmentMetric | None" = None,
+    fragment_outlier_cdl: "BackboneCDL | None" = None,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -387,6 +389,8 @@ def fold(
         raise ValueError("ProteinLab-CASP supports 4 to 128 standard residues")
     if budget.max_evaluations < MIN_EVALUATIONS:
         raise ValueError("ProteinLab-CASP requires at least 16 evaluations")
+    if fragment_outlier_cdl is not None and prepared_fragment_metric is None:
+        raise ValueError("Peptide-plane outlier priority requires a prepared fragment metric")
     if prepared_fragment_metric is not None:
         from proteinlab.research.fragment_bootstrap import MAX_PLANE_BOOTSTRAP_EVALUATIONS
 
@@ -446,6 +450,7 @@ def fold(
             bootstrap = bootstrap_prepared_fragment_metric(
                 prepared_fragment_metric,
                 context=ExecutionContext(checkpoint=checkpoint, remaining_seconds=remaining),
+                outlier_cdl=fragment_outlier_cdl,
             )
         except ModuleNotFoundError as error:
             if error.name != "scipy":

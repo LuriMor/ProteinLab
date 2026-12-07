@@ -132,8 +132,31 @@ def classify(category: Category, score: float) -> ContourRegion:
         raise ValueError("A contour score must be within [0, 1]")
     if score >= FAVORED_CONTOUR:
         return ContourRegion.FAVORED
-    allowed = {Category.GENERAL: 0.0005, Category.CISPRO: 0.002}.get(category, 0.001)
-    return ContourRegion.ALLOWED if score >= allowed else ContourRegion.OUTLIER
+    return ContourRegion.ALLOWED if score >= _allowed_cutoff(category) else ContourRegion.OUTLIER
+
+
+def _allowed_cutoff(category: Category) -> float:
+    return {Category.GENERAL: 0.0005, Category.CISPRO: 0.002}.get(category, 0.001)
+
+
+def contour_outliers(
+    category: Category, phi: NDArray[np.float64], psi: NDArray[np.float64]
+) -> NDArray[np.bool_]:
+    """Check a batch of matched torsions using the same periodic contour as classify."""
+    x, y = (
+        (np.rad2deg((value + pi) % (2 * pi) - pi) - GRID_FIRST_CENTER_DEG) / GRID_STEP_DEG
+        for value in (phi, psi)
+    )
+    i, j = np.floor(x).astype(np.intp), np.floor(y).astype(np.intp)
+    dx, dy = x - i, y - j
+    grid = _tables()[category]
+    scores = (
+        (1 - dx) * (1 - dy) * grid[i % GRID_BINS, j % GRID_BINS]
+        + dx * (1 - dy) * grid[(i + 1) % GRID_BINS, j % GRID_BINS]
+        + (1 - dx) * dy * grid[i % GRID_BINS, (j + 1) % GRID_BINS]
+        + dx * dy * grid[(i + 1) % GRID_BINS, (j + 1) % GRID_BINS]
+    )
+    return scores < _allowed_cutoff(category)
 
 
 def observe(model: BackboneModel) -> tuple[Observation | None, ...]:

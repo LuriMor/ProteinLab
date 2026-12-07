@@ -3,11 +3,19 @@
 import numpy as np
 import pytest
 
+from proteinlab.engine.backbone_cdl import CDL_SOURCE_SHA256, GROUPS, BackboneCDL, CDLRow
 from proteinlab.engine.casp.anchor_fit import CoordinateAnchors
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.casp.steric import StericTopology
 from proteinlab.engine.contracts import ExecutionContext
 from proteinlab.engine.energy_data import score_data
+from proteinlab.engine.ramachandran import (
+    Category,
+    ContourRegion,
+    classify,
+    contour_at,
+    contour_outliers,
+)
 from proteinlab.research import fragment_bootstrap
 from proteinlab.research.peptide_plane_initializer import (
     PeptidePlaneProjectionError,
@@ -53,6 +61,30 @@ def test_plane_proposal_preserves_canonical_bridge_geometry():
     overlaps = np.linalg.norm(flat[first] - flat[second], axis=1) < hard_limits
     assert proposal.hard_overlaps == int(overlaps.sum())
     assert proposal.pair_comparisons > 0
+
+
+def test_outlier_priority_preserves_bridge_geometry():
+    source, canonical, topology = fixture()
+    measured = CDLRow("B", 50, (1.0,) * 12, (3.0,) * 12)
+    cdl = BackboneCDL(CDL_SOURCE_SHA256, dict.fromkeys(GROUPS, (measured,)))
+    default = place_trans_peptide_planes(source, canonical, topology)
+    trial = place_trans_peptide_planes(source, canonical, topology, outlier_cdl=cdl)
+    np.testing.assert_allclose(trial.coordinates[:, 1], default.coordinates[:, 1], atol=1e-12)
+    np.testing.assert_allclose(
+        bridge_lengths(trial.coordinates), bridge_lengths(canonical.coordinates), atol=1e-8
+    )
+    assert trial.pair_comparisons == default.pair_comparisons
+
+
+def test_batched_contour_outliers_match_scalar_periodic_lookup():
+    phi = np.deg2rad([-179.5, 180.0, 62.0, -57.0, -54.3, -123.4, 0.0, 803.8])
+    psi = np.deg2rad([179.9, -180.0, 42.6, -47.9, 118.6, 130.3, 0.0, -947.1])
+    for category in Category:
+        expected = [
+            classify(category, contour_at(category, a, b)) == ContourRegion.OUTLIER
+            for a, b in zip(phi, psi, strict=True)
+        ]
+        np.testing.assert_array_equal(contour_outliers(category, phi, psi), expected)
 
 
 def test_plane_proposal_is_equivariant_under_proper_rotation_and_translation():

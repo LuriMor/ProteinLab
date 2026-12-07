@@ -28,6 +28,13 @@ GROUPS = tuple(
 COLUMN = {name: i for i, name in enumerate(COLUMNS)}
 
 
+def residue_group(sequence: str, index: int) -> str:
+    code = sequence[index]
+    kind = {"G": "Gly", "P": "Pro", "I": "IleVal", "V": "IleVal"}.get(code, "NonPGIV")
+    context = "xpro" if index + 1 < len(sequence) and sequence[index + 1] == "P" else "nonxpro"
+    return f"{kind}_{context}"
+
+
 @dataclass(frozen=True, slots=True)
 class CDLRow:
     method: str
@@ -82,17 +89,8 @@ class BackboneCDL:
 
     def observations(self, sequence: str, angles: Torsions) -> tuple[CDLObservation, ...]:
         output = []
-        for i, code in enumerate(sequence):
-            kind = (
-                "Gly"
-                if code == "G"
-                else "Pro"
-                if code == "P"
-                else "IleVal"
-                if code in "IV"
-                else "NonPGIV"
-            )
-            group = f"{kind}_{'xpro' if i + 1 < len(sequence) and sequence[i + 1] == 'P' else 'nonxpro'}"
+        for i in range(len(sequence)):
+            group = residue_group(sequence, i)
             phi, psi = angles.phi[i], angles.psi[i]
             if phi is None or psi is None:
                 output.append(CDLObservation(i, group, "fixed_terminal", (), None))

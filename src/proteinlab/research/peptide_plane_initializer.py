@@ -6,8 +6,10 @@ from math import isfinite, pi
 import numpy as np
 from numpy.typing import NDArray
 
+from proteinlab.engine.backbone_cdl import CDL_SOURCE_SHA256, COLUMN, BackboneCDL, residue_group
 from proteinlab.engine.casp.steric import StericTopology, _nearby_pairs
 from proteinlab.engine.geometry import BackboneModel, backbone_parameters, wrap_angle
+from proteinlab.engine.ramachandran import category_for, contour_outliers
 from proteinlab.engine.structural_metrics import kabsch_ca
 
 _PHASE_COUNT = 36
@@ -119,6 +121,40 @@ def _bend(n: np.ndarray, c: np.ndarray, center: np.ndarray, mean: float) -> np.n
     return (np.arccos(np.clip(dot, -1, 1)) - mean) ** 2
 
 
+def _angle_limits(sequence: str, cdl: BackboneCDL) -> tuple[float, ...]:
+    if not isinstance(cdl, BackboneCDL) or cdl.source_sha256 != CDL_SOURCE_SHA256:
+        raise ValueError("Peptide-plane outlier priority requires the pinned author CDL")
+    groups = [residue_group(sequence, i) for i in range(len(sequence))]
+    thresholds = {}
+    for group in set(groups):
+        column = COLUMN["NAC"]
+        deviations = [
+            row.deviations[column]
+            for row in cdl.rows.get(group, ())
+            if row.method == "B" and row.count > 0 and row.deviations[column] > 0
+        ]
+        if not deviations:
+            raise ValueError(f"Missing measured CDL angle deviations for {group}")
+        thresholds[group] = float(np.deg2rad(2 * np.median(deviations)) ** 2)
+    return tuple(thresholds[group] for group in groups)
+
+
+def _dihedral(a: np.ndarray, b: np.ndarray, c: np.ndarray, d: np.ndarray) -> np.ndarray:
+    axis = _unit(c - b)
+    left, right = a - b, d - c
+    sine = (np.cross(axis, left) * right).sum(axis=-1)
+    cosine = (left * right).sum(axis=-1) - (axis * left).sum(axis=-1) * (axis * right).sum(axis=-1)
+    return np.arctan2(sine, cosine)
+
+
+def _adjacent_outliers(
+    sequence: str, index: int, previous: np.ndarray, following: np.ndarray, ca: np.ndarray
+) -> np.ndarray:
+    phi = _dihedral(previous[:, None, 0], previous[:, None, 2], ca, following[None, :, 0])
+    psi = _dihedral(previous[:, None, 2], ca, following[None, :, 0], following[None, :, 2])
+    return contour_outliers(category_for(sequence, index, pi), phi, psi)
+
+
 def count_hard_overlaps(coordinates: np.ndarray, topology: StericTopology) -> int:
     flattened = coordinates.reshape(-1, 3)
     first, second = _nearby_pairs(flattened, topology)
@@ -132,6 +168,7 @@ def place_trans_peptide_planes(
     topology: StericTopology,
     *,
     phase_offset: float = 0.0,
+    outlier_cdl: BackboneCDL | None = None,
 ) -> PeptidePlaneProposal:
     """Rank adjacent moving planes by collision count, then intra-residue angle error.
 
@@ -139,7 +176,8 @@ def place_trans_peptide_planes(
     inter-residue length and angle, but their relative rolls leave the
     intra-residue N–Cα–C angles approximate. Count all hard overlaps after
     selecting the rolls. Rebuild and validate the extracted torsions before
-    treating the proposal as a finished backbone.
+    treating the proposal as a finished backbone. An optional CDL adds the
+    angle-tolerance and Ramachandran outlier counts as intermediate priorities.
     """
     source = np.asarray(source, dtype=np.float64)
     size = len(canonical.sequence)
@@ -152,6 +190,7 @@ def place_trans_peptide_planes(
         for angle in canonical.torsions.omega[1:]
     ):
         raise ValueError("Peptide-plane proposals require a canonical planar trans backbone")
+    limits = _angle_limits(canonical.sequence, outlier_cdl) if outlier_cdl is not None else None
     coordinates = canonical.coordinates
     spans = np.linalg.norm(np.diff(coordinates[:, 1], axis=0), axis=-1)
     ca, span_errors = _project_spans(source, spans)
@@ -165,6 +204,8 @@ def place_trans_peptide_planes(
     predecessors = []
     columns = np.arange(_PHASE_COUNT)
     conflicts = np.zeros(_PHASE_COUNT, dtype=int)
+    excess = np.zeros(_PHASE_COUNT, dtype=int)
+    rare = np.zeros(_PHASE_COUNT, dtype=int)
     bend = _bend(n0, bridge[0, :, 0], ca[0], theta[0])
     for i in range(1, size - 1):
         local = np.zeros((_PHASE_COUNT, _PHASE_COUNT), dtype=int)
@@ -179,12 +220,22 @@ def place_trans_peptide_planes(
         angle_error = _bend(bridge[i - 1, :, None, 2], bridge[i, None, :, 0], ca[i], theta[i])
         total_conflicts = conflicts[:, None] + local
         conflicts = total_conflicts.min(axis=0)
+        eligible = total_conflicts == conflicts
+        if limits is not None:
+            total_excess = excess[:, None] + (angle_error > limits[i])
+            eligible &= total_excess == np.where(eligible, total_excess, np.inf).min(axis=0)
+            local_rare = _adjacent_outliers(canonical.sequence, i, bridge[i - 1], bridge[i], ca[i])
+            total_rare = rare[:, None] + local_rare
+            eligible &= total_rare == np.where(eligible, total_rare, np.inf).min(axis=0)
         accumulated = bend[:, None] + angle_error
-        parent = np.argmin(np.where(total_conflicts == conflicts, accumulated, np.inf), axis=0)
+        parent = np.argmin(np.where(eligible, accumulated, np.inf), axis=0)
+        if limits is not None:
+            excess = total_excess[parent, columns]
+            rare = total_rare[parent, columns]
         predecessors.append(parent)
         bend = accumulated[parent, columns]
     bend += _bend(bridge[-1, :, 2], c_end, ca[-1], theta[-1])
-    last = int(np.argmin(np.where(conflicts == conflicts.min(), bend, np.inf)))
+    last = int(np.lexsort((bend, rare, excess, conflicts))[0])
     path = [last]
     for parent in reversed(predecessors):
         path.append(int(parent[path[-1]]))

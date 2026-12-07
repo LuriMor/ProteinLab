@@ -6,6 +6,7 @@ import sys
 import numpy as np
 import pytest
 
+from proteinlab.engine.backbone_cdl import CDL_SOURCE_SHA256, BackboneCDL
 from proteinlab.engine.casp.anchor_fit import AnchorFitResult, project_backbone_anchors
 from proteinlab.engine.casp.inputs import PreparedInput
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
@@ -58,15 +59,19 @@ def test_fragment_packet_rejects_an_unsupported_nonlocal_restraint():
         pack_fragment_metric(SEQUENCE, expected, weight, support, signs)
 
 
-def test_fold_reserves_the_measured_fragment_budget_and_preserves_its_continuation(monkeypatch):
+@pytest.mark.parametrize("cdl", [None, BackboneCDL(CDL_SOURCE_SHA256, {})])
+def test_fold_reserves_the_measured_fragment_budget_and_preserves_its_continuation(
+    monkeypatch, cdl
+):
     metric = read_fragment_metric(SEQUENCE, pack_fragment_metric(SEQUENCE, *fixture_arrays()))
     builder = ParallelBackbone(SEQUENCE)
     model = builder.model(builder.extended)
     charged = 306
     progress = []
 
-    def bootstrap(packet, *, context):
+    def bootstrap(packet, *, context, outlier_cdl):
         assert packet is metric
+        assert outlier_cdl is cdl
         context.checkpoint()
         return fragment_bootstrap.FragmentBootstrap(model, charged, {"policy": "test"})
 
@@ -81,6 +86,7 @@ def test_fold_reserves_the_measured_fragment_budget_and_preserves_its_continuati
     actual = fold(
         SEQUENCE,
         prepared_fragment_metric=metric,
+        fragment_outlier_cdl=cdl,
         budget=ExecutionBudget(max_evaluations=512, max_wall_ms=30_000),
         context=ExecutionContext(progress=progress.append),
         **options,
@@ -111,6 +117,16 @@ def test_fold_rejects_a_packet_without_a_reserved_search_budget():
             SEQUENCE,
             prepared_fragment_metric=metric,
             budget=ExecutionBudget(max_evaluations=341, max_wall_ms=10_000),
+            seed=164297,
+        )
+
+
+def test_fold_rejects_outlier_priority_without_a_packet():
+    with pytest.raises(ValueError, match="requires a prepared fragment metric"):
+        fold(
+            SEQUENCE,
+            fragment_outlier_cdl=BackboneCDL(CDL_SOURCE_SHA256, {}),
+            budget=ExecutionBudget(max_evaluations=512, max_wall_ms=10_000),
             seed=164297,
         )
 

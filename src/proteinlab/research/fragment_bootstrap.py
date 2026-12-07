@@ -5,6 +5,7 @@ from dataclasses import dataclass, fields
 
 import numpy as np
 
+from proteinlab.engine.backbone_cdl import BackboneCDL
 from proteinlab.engine.casp.anchor_fit import CoordinateAnchors, fit_coordinate_anchors
 from proteinlab.engine.casp.energy import BatchEnergy
 from proteinlab.engine.casp.pair_embedding import torsions_from_local_shape
@@ -175,6 +176,7 @@ def _bootstrap_peptide_planes(
     evaluations: int,
     provenance: dict,
     context: ExecutionContext,
+    outlier_cdl: BackboneCDL | None = None,
 ) -> FragmentBootstrap:
     sequence = canonical.sequence
     topology = StericTopology.from_parameters(score_data().parameters, len(sequence))
@@ -187,7 +189,11 @@ def _bootstrap_peptide_planes(
             break
         try:
             proposal = place_trans_peptide_planes(
-                anchors.coordinates, canonical, topology, phase_offset=offset
+                anchors.coordinates,
+                canonical,
+                topology,
+                phase_offset=offset,
+                outlier_cdl=outlier_cdl,
             )
         except PeptidePlaneProjectionError as exc:
             return FragmentBootstrap(
@@ -295,7 +301,10 @@ def bootstrap_fragment_metric(
 
 
 def bootstrap_prepared_fragment_metric(
-    metric: PreparedFragmentMetric, *, context: ExecutionContext | None = None
+    metric: PreparedFragmentMetric,
+    *,
+    context: ExecutionContext | None = None,
+    outlier_cdl: BackboneCDL | None = None,
 ) -> FragmentBootstrap:
     """Consume screened donor statistics without revisiting the source fragment bank."""
     return _bootstrap_metric(
@@ -306,6 +315,7 @@ def bootstrap_prepared_fragment_metric(
         metric.signs,
         context=context or ExecutionContext(),
         joint_peptide_planes=True,
+        outlier_cdl=outlier_cdl,
     )
 
 
@@ -318,6 +328,7 @@ def _bootstrap_metric(
     *,
     context: ExecutionContext,
     joint_peptide_planes: bool,
+    outlier_cdl: BackboneCDL | None = None,
 ) -> FragmentBootstrap:
     trace, stress, alignment = embed_fragment_distances(expected, weights, handedness)
     regularized = regularize_ca_trace(trace, context)
@@ -325,13 +336,19 @@ def _bootstrap_metric(
     backbone = ParallelBackbone(sequence)
     initial = backbone.model(backbone.extended)
     if joint_peptide_planes:
+        policy = {"policy": "same-donor-fragment-peptide-planes-v1"}
+        if outlier_cdl is not None:
+            policy = {
+                "policy": "same-donor-fragment-peptide-planes-cdl-outliers-v1",
+                "outlier_angle_cdl_sha256": outlier_cdl.source_sha256,
+            }
         return _bootstrap_peptide_planes(
             backbone,
             initial,
             anchors,
             len(stress) + len(regularized.costs) + 1,
             {
-                "policy": "same-donor-fragment-peptide-planes-v1",
+                **policy,
                 "pair_count": int(np.count_nonzero(np.triu(support, 1))),
                 "unreflected_handedness_alignment": alignment,
                 "metric_initial_stress": stress[0],
@@ -340,6 +357,7 @@ def _bootstrap_metric(
                 "regularization_termination": regularized.termination,
             },
             context,
+            outlier_cdl,
         )
     candidates = initialize_ca_target(
         initial,
