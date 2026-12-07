@@ -105,7 +105,7 @@ def test_hbond_singular_neighbor_is_rejected_only_inside_strict_cutoff(strided):
     np.testing.assert_array_equal(scorer._hbond_score(coordinates), [0, 0, np.inf, np.inf])
 
 
-def test_casp_cuda_backend_when_available():
+def test_casp_cuda_backend_when_available(monkeypatch):
     try:
         cuda = BatchEnergy(SEQUENCE, "cuda")
     except RuntimeError as error:
@@ -119,6 +119,21 @@ def test_casp_cuda_backend_when_available():
     np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
     assert (cuda.peak_vram_bytes or 0) > 0
 
+    fused = BatchEnergy(SEQUENCE, "cuda", fuse_cuda_distances=True)
+    np.testing.assert_array_equal(fused.evaluate(xyz, centers, torsions, (restraint,)), actual)
+    details = fused.cuda_indexed_distance_provenance
+    if details["status"] == "ready":
+        assert details["order"] in ("xyz", "xzy")
+        assert details["fused_calls"] > 0 and details["dense_calls"] == 0
+        monkeypatch.setattr(type(fused._cuda_distances), "_policy", lambda _: (-1, ()))
+        np.testing.assert_array_equal(fused.evaluate(xyz, centers, torsions, (restraint,)), actual)
+        fallback = fused.cuda_indexed_distance_provenance
+        assert fallback["status"] == "accelerator_or_device_changed"
+        assert fallback["fused_calls"] == details["fused_calls"] and fallback["dense_calls"] > 0
+    else:
+        assert details["order"] is None
+        assert details["fused_calls"] == 0 and details["dense_calls"] > 0
+
 
 def test_casp_auto_falls_back_to_numpy_without_cupy(monkeypatch):
     import sys
@@ -129,6 +144,14 @@ def test_casp_auto_falls_back_to_numpy_without_cupy(monkeypatch):
     assert engine.peak_vram_bytes is None
     xyz, centers, torsions = _batch((build_backbone("G"),))
     np.testing.assert_array_equal(engine.evaluate(xyz, centers, torsions), 0)
+    requested = BatchEnergy("G", "auto", fuse_cuda_distances=True)
+    np.testing.assert_array_equal(requested.evaluate(xyz, centers, torsions), 0)
+    assert requested.cuda_indexed_distance_provenance == {
+        "status": "not_cuda",
+        "order": None,
+        "fused_calls": 0,
+        "dense_calls": 0,
+    }
     with pytest.raises(RuntimeError, match="requires the optional CuPy runtime"):
         BatchEnergy("G", "cuda")
 

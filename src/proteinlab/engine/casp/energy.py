@@ -3,7 +3,7 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
 from math import isfinite, pi
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -13,6 +13,9 @@ from proteinlab.engine.contracts import normalize_sequence
 from proteinlab.engine.energy import SCORE_UNITS, electrostatic_constants
 from proteinlab.engine.energy_data import score_data
 from proteinlab.engine.ramachandran import category_for
+
+if TYPE_CHECKING:
+    from proteinlab.engine.casp.cuda_distances import CudaIndexedDistances
 
 TERMS = ("steric", "mj", "electrostatic", "torsion", "hbond", "restraint")
 RAW_UNITS = dict.fromkeys(TERMS, SCORE_UNITS)
@@ -88,7 +91,12 @@ class BatchEnergy:
     """
 
     def __init__(
-        self, sequence: str, device: Device = "auto", *, steric: StericKernel = "auto"
+        self,
+        sequence: str,
+        device: Device = "auto",
+        *,
+        steric: StericKernel = "auto",
+        fuse_cuda_distances: bool = False,
     ) -> None:
         self.sequence = normalize_sequence(sequence)
         self._xp = xp = _array_backend(device)
@@ -152,11 +160,35 @@ class BatchEnergy:
         )
         self._pool = None if xp is np else xp.cuda.MemoryPool()
         self.peak_vram_bytes: int | None = None if xp is np else 0
+        self._cuda_distances: CudaIndexedDistances | None = None
+        self._cuda_distance_status = "disabled"
+        self._fused_distance_calls = self._dense_distance_calls = 0
+        if fuse_cuda_distances:
+            from proteinlab.engine.casp.cuda_distances import create_cuda_indexed_distances
+
+            self._cuda_distances, self._cuda_distance_status = create_cuda_indexed_distances(xp)
+
+    @property
+    def cuda_indexed_distance_provenance(self) -> dict[str, str | int | None]:
+        kernel = self._cuda_distances
+        return {
+            "status": kernel.status if kernel is not None else self._cuda_distance_status,
+            "order": kernel.order if kernel is not None else None,
+            "fused_calls": self._fused_distance_calls,
+            "dense_calls": self._dense_distance_calls,
+        }
 
     def _pair_distances(self, xyz, i, j):
         if self._xp is np:
             # Component gathers preserve the pair-major strides of the dense distance array.
             return _cpu_cartesian_distance(xyz[:, i, dim] - xyz[:, j, dim] for dim in range(3))
+        if self._cuda_distances is not None:
+            distances = self._cuda_distances(xyz, i, j)
+            if distances is not None:
+                self._fused_distance_calls += 1
+                return distances
+        if self._cuda_distance_status != "disabled":
+            self._dense_distance_calls += 1
         delta = xyz[:, i] - xyz[:, j]
         return self._xp.sqrt((delta * delta).sum(axis=-1))
 

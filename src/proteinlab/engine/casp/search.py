@@ -386,6 +386,7 @@ def fold(
     prepared_fragment_metric: "PreparedFragmentMetric | None" = None,
     fragment_outlier_cdl: "BackboneCDL | None" = None,
     retry_fragment_plane_roll: bool = False,
+    fuse_cuda_distances: bool = False,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -492,7 +493,11 @@ def fold(
             "evaluations": fragment_evaluations,
             "elapsed_ms": elapsed() - fragment_started,
         }
-    scorer = BatchEnergy(sequence, device=config.device)
+    scorer = (
+        BatchEnergy(sequence, device=config.device, fuse_cuda_distances=True)
+        if fuse_cuda_distances
+        else BatchEnergy(sequence, device=config.device)
+    )
     if coordinate_method == "sequential":
         backbone = BatchBackbone(sequence)
         coordinate_xp = np
@@ -845,6 +850,8 @@ def fold(
         "guidance": guide_provenance,
         "restraints": len(restraints),
     }
+    if fuse_cuda_distances:
+        provenance["cuda_indexed_distances"] = scorer.cuda_indexed_distance_provenance
     if broad_selection is not None:
         provenance["archive_selection"] = broad_selection
     if targeted_packing is not None:
