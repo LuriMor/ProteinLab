@@ -1,5 +1,6 @@
 """Render the documented benchmark summary with Matplotlib (optional tooling)."""
 
+import json
 from pathlib import Path
 
 import matplotlib
@@ -10,7 +11,13 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/assets/benchmark-overview.png"
-# Selected GDT-TS, copied from the exact-mask tables in the linked guide.
+SHARED = {
+    method["id"]: method["scores"]
+    for method in json.loads((ROOT / "docs/benchmarks/shared-target-results-v1.json").read_text())[
+        "methods"
+    ]
+}
+# Ubiquitin and villin scores come from the exact-mask tables in the guide.
 METHODS = [
     "CASP Classical · profile",
     "CASP Classical · donor packet¹",
@@ -19,21 +26,23 @@ METHODS = [
     "Rosetta Abinitio",
     "QUARK QE",
     "RosettaCM",
-    "Simulated annealing",
-    "Genetic algorithm",
-    "Replica exchange",
-    "GA → REMC → SA",
+    "Simulated annealing²",
+    "Genetic algorithm²",
+    "Replica exchange²",
+    "Staged hybrid²",
 ]
 DATA = np.array(
     [
-        [20.94, 43.33, 22.01, 17.18],
+        [20.94, 43.33, *SHARED["casp-classical"]],
         [61.18, 53.57, 63.78, np.nan],
-        [85.86, 73.57, 64.10, 68.20],
-        [np.nan, np.nan, 65.06, 65.82],
-        [34.54, 45.71, 29.81, 26.02],
-        [np.nan, 72.86, 63.78, 53.32],
-        *[[np.nan] * 4 for _ in range(5)],
-    ]
+        [85.86, 73.57, *SHARED["casp-hybrid"]],
+        [np.nan, np.nan, *SHARED["casp-hybrid-fusion"]],
+        [34.54, 45.71, *SHARED["rosetta"]],
+        [np.nan, 72.86, *SHARED["quark"]],
+        [np.nan, np.nan, *SHARED["rosetta-cm"]],
+        *[[np.nan, np.nan, *SHARED[method]] for method in ("sa", "ga", "remc", "hybrid")],
+    ],
+    dtype=float,
 )
 BG, PANEL, TEXT, MUTED = "#0d141c", "#15212c", "#edf5fa", "#a6bac8"
 plt.rcParams.update(
@@ -91,7 +100,7 @@ fig.text(
 fig.text(
     0.055,
     0.403,
-    "— Comparable selected result absent. Includes methods awaiting this exact-mask benchmark.",
+    "² Research runs with a length override. — No selected result for this target and protocol.",
     fontsize=11,
     color=MUTED,
 )

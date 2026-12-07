@@ -1,0 +1,474 @@
+{
+  "metric": "selected backbone GDT-TS, 0–100",
+  "protocol": {
+    "code_revision": "12d8325cb75e2f96d7c3154ee44be99d1881a4e5",
+    "harness_sha256": "a508287588f4e8121fcff98ff92c0362e9902b5ac6295526d19d0f9d16d23bec",
+    "python": "3.12.3",
+    "thread_limits": {
+      "OMP_NUM_THREADS": "1",
+      "OPENBLAS_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1"
+    },
+    "cpu_workers": 4,
+    "fold_inputs_sha256": "ae2b21cd75372414f312247c17048bb7075a0a7013b3e9bfe14ed450dc1de393",
+    "assessment_panel_sha256": "3422b10ad7243dac3af914dad9357376fad12b99ab1269258af848d524e8e3a6",
+    "validation_tool_sha256": {
+      "USalign": "2b84e2cc95eb7b40ec35e3594128acf79585d92056c07c61b87f3a8afc5b3f68",
+      "TMscore": "dca15bba916a57791a4ef19a7fcb2e0ed007c5508337b09a0d09171e1daaa187"
+    },
+    "research_guard": {
+      "original": 64,
+      "benchmark_only": 98
+    },
+    "cpu": "Intel Core i7-1370P",
+    "seeded_search_versions": {
+      "rosetta-cm": "rosetta-3.15-cm-hhsuite-3.3-v1",
+      "hybrid": "hybrid-backbone-heavy-v1",
+      "remc": "remc-backbone-v1",
+      "ga": "ga-backbone-v1",
+      "sa": "sa-backbone-v1"
+    },
+    "search_budget": {
+      "evaluations": 512,
+      "wall_ms": 120000
+    },
+    "hybrid_stage_evaluations": {
+      "ga": 153,
+      "remc": 153,
+      "sa": 103,
+      "atomic_packing": 103
+    },
+    "rosetta_cm": {
+      "library": "rcsb-small-domain-demo-v1",
+      "templates": 7,
+      "manifest_sha256": "ce44d59cf4adc89136b1569b7bfa5f122e5ce06b6aa8b2fdb1e90521928f4e62",
+      "max_wall_ms": 600000
+    }
+  },
+  "shared_targets": [
+    {
+      "id": "SUMO1-1A5R-native",
+      "name": "SUMO1",
+      "pdb_id": "1A5R",
+      "model": 1,
+      "chain": "A",
+      "first_residue": 20,
+      "last_residue": 97,
+      "query_sha256": "34796bca15ce19a9c4691a9d68b796eac4c0f6d1e13b5de0955cbf4f160a0dea",
+      "experimental_sha256": "50cc92dde069c33db2552151330bac230cd58487d9669c51c108785547d3e24a"
+    },
+    {
+      "id": "ACY-1APS-native",
+      "name": "Acylphosphatase",
+      "pdb_id": "1APS",
+      "model": 1,
+      "chain": "A",
+      "first_residue": 1,
+      "last_residue": 98,
+      "query_sha256": "dea20306d49d08b68e4101f8bc59a7495cb3bab2b24af1dc6a2dd3596174bbda",
+      "experimental_sha256": "5d9e17a1441c4f36bec9a42e079fc11342929abe002922efc458bbca714fd97f"
+    }
+  ],
+  "methods": [
+    {
+      "id": "sa",
+      "label": "Simulated annealing (SA)",
+      "group": "search",
+      "runs": {
+        "SUMO1-1A5R-native": [
+          {
+            "seed": 164297,
+            "snapshot_sha256": "64e9ca9aaae9ee30ec9b3fdda0cad4cb9ef4ed808c8f861698e54932a0f0fb81",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "19727b8f3dcc992af1e3ae2b3ea2bd6e284d9f64a3babb79cfbe92e4c99052bb",
+            "seconds": 16.239,
+            "compared_ca": 78,
+            "gdt_ts": 14.42
+          },
+          {
+            "seed": 164298,
+            "snapshot_sha256": "f6326d3596764f0e0ed743c70744adbda8ff59b6188789f80960509425a1e486",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "7263ab6105d74b808b41c4f75b6a1a064d0f1c02738fbc0ab6852826d8de64f5",
+            "seconds": 16.16,
+            "compared_ca": 78,
+            "gdt_ts": 14.1
+          },
+          {
+            "seed": 164299,
+            "snapshot_sha256": "d55af752fc025e88fe948599d539d04ac2ff83a9719250837d896d7ff6075310",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "2c6b383227e67a4bdbe6cf3ea003bad210027ce60bdc730dcd5907abf2bff1c9",
+            "seconds": 15.866,
+            "compared_ca": 78,
+            "gdt_ts": 14.1
+          }
+        ],
+        "ACY-1APS-native": [
+          {
+            "seed": 164297,
+            "snapshot_sha256": "25deac3630cdbe6cbd431af4f845d85b026daf3d22d09d8100cbd4b76aed0531",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "cc10cea90cffe4f13ab3f15feddf1153387786a68808902160e53917d0a1537d",
+            "seconds": 18.432,
+            "compared_ca": 98,
+            "gdt_ts": 11.99
+          },
+          {
+            "seed": 164298,
+            "snapshot_sha256": "74d4a672d03c16b886fe6986c7e54c391ac5d07bd59a24da6d7e0fdc434c148d",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "a428fa35cebb805b7aa68586a2474feec2e4ad9ca2623a7982dfecd136a362df",
+            "seconds": 17.776,
+            "compared_ca": 98,
+            "gdt_ts": 11.99
+          },
+          {
+            "seed": 164299,
+            "snapshot_sha256": "d693026deae98bfba317f4457372ba1f07bb2491f6f70f600d8c1abc6d7a2a48",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "3be4c1dd8e999bb1d5d582b2e175692f1804d744386c5f2f48bddf7082512160",
+            "seconds": 17.096,
+            "compared_ca": 98,
+            "gdt_ts": 12.5
+          }
+        ]
+      },
+      "scores": [
+        14.206666666666667,
+        12.16
+      ]
+    },
+    {
+      "id": "ga",
+      "label": "Genetic algorithm (GA)",
+      "group": "search",
+      "runs": {
+        "SUMO1-1A5R-native": [
+          {
+            "seed": 164297,
+            "snapshot_sha256": "44eb062fac91316604bb12f6db4a95f0f660a68129e871e6d81c8714f77f3f23",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "2b46486f8c6c55a9150a73d5422407a7cec8861698feace176c27388013b0495",
+            "seconds": 14.934,
+            "compared_ca": 78,
+            "gdt_ts": 12.82
+          },
+          {
+            "seed": 164298,
+            "snapshot_sha256": "aef0280687370009a3417e9dd548523525b4d487f8f88fbef9e1d83c8df8a516",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "6d1598bd6e75e64d79a309fd6bc7a4e30011a260275c1e8a6c8dd74a3db97f22",
+            "seconds": 14.384,
+            "compared_ca": 78,
+            "gdt_ts": 14.42
+          },
+          {
+            "seed": 164299,
+            "snapshot_sha256": "2cd90145a61583c1b7297113dc6c30af79fc2948a2399832814ccefc6ea0a470",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "7eba2144797688ee944813893738fdc89a8c8525f16cca7dc2cb6a2415ab7272",
+            "seconds": 14.424,
+            "compared_ca": 78,
+            "gdt_ts": 14.74
+          }
+        ],
+        "ACY-1APS-native": [
+          {
+            "seed": 164297,
+            "snapshot_sha256": "1b195876b47fabb98a37dcab728d58b5b70d6310946893857a27c04dac70845b",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "ed027ebfa0d19b8d213e861b88d56634b8f5bbd0c18b16b69498504b0d9a8a73",
+            "seconds": 18.74,
+            "compared_ca": 98,
+            "gdt_ts": 11.99
+          },
+          {
+            "seed": 164298,
+            "snapshot_sha256": "73bcf2241dfba6884e3c46a92c755eaeaf7f0e9332238ff9eb87449f20d44cfa",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "12be7e2c8dcf3cbe43823442249f903878c8c607e31a4857dddb35bfa2feea69",
+            "seconds": 19.457,
+            "compared_ca": 98,
+            "gdt_ts": 11.48
+          },
+          {
+            "seed": 164299,
+            "snapshot_sha256": "c0e6043159818c268cc484069ce8ed7f28a57ea9e9c571ed6daadb7b566465c2",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "363ab34d36afde2bfe71b5dd3be147d80f1b4873cb631683a98054e5ccff250f",
+            "seconds": 20.096,
+            "compared_ca": 98,
+            "gdt_ts": 12.24
+          }
+        ]
+      },
+      "scores": [
+        13.993333333333334,
+        11.903333333333334
+      ]
+    },
+    {
+      "id": "remc",
+      "label": "Replica exchange (REMC)",
+      "group": "search",
+      "runs": {
+        "SUMO1-1A5R-native": [
+          {
+            "seed": 164297,
+            "snapshot_sha256": "747b1a5f53eea6205d9ce446adfaa593fdec49dfadee760d97bc5ebbaa55fed4",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "ccb6dcfdcd0bd3a418122aa1d76e3dd24db1a0c3eb27e1d384e065d4b8aa3627",
+            "seconds": 14.899,
+            "compared_ca": 78,
+            "gdt_ts": 13.14
+          },
+          {
+            "seed": 164298,
+            "snapshot_sha256": "68a061a5aebe238060d408fec2aeb5276806acae710f4105459dc946438c0e01",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "10a65fab1972ff8c859422dbefc009fe19c2c280e5e6515b0f08bdb67175355f",
+            "seconds": 14.754,
+            "compared_ca": 78,
+            "gdt_ts": 14.1
+          },
+          {
+            "seed": 164299,
+            "snapshot_sha256": "64f5bfca493c3d6d6167eeacc394e9805522255c09d85ddca9f8a18b51e8184c",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "c9228f23da1bb3d94e2d741f3ef2db008cbeabbb81b85f26c358e3cc6276bd3a",
+            "seconds": 15.129,
+            "compared_ca": 78,
+            "gdt_ts": 14.42
+          }
+        ],
+        "ACY-1APS-native": [
+          {
+            "seed": 164297,
+            "snapshot_sha256": "5615b83188ba11346d82ac1a605ff08a1205fe3ced4caf1f5c80a5a7925c5f9a",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "fcf3016233b9724d6d31b6202a559c4aec850356086929fb51c1c2d125b52861",
+            "seconds": 19.831,
+            "compared_ca": 98,
+            "gdt_ts": 12.24
+          },
+          {
+            "seed": 164298,
+            "snapshot_sha256": "652873f05774a8ba51b91140bfe1b9c18962832d5ea1f1bd01dbe7fa51b575a8",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "3db8e9a6b2cd1d1be0e8c3ca9012205c5074a36b5a6d634aba37a7159e2377ab",
+            "seconds": 19.881,
+            "compared_ca": 98,
+            "gdt_ts": 13.01
+          },
+          {
+            "seed": 164299,
+            "snapshot_sha256": "239d19abee1bbd5ff1eae77e6d8937e6d6daab20ad97ac19051286def04e1f52",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "87ad3ce1bc3c13ea7aec622fc51c0d3efd9501b4e2074e56197642c0ad7bf546",
+            "seconds": 19.912,
+            "compared_ca": 98,
+            "gdt_ts": 12.24
+          }
+        ]
+      },
+      "scores": [
+        13.886666666666667,
+        12.496666666666666
+      ]
+    },
+    {
+      "id": "hybrid",
+      "label": "Staged hybrid (GA → REMC → SA)",
+      "group": "search",
+      "runs": {
+        "SUMO1-1A5R-native": [
+          {
+            "seed": 164297,
+            "snapshot_sha256": "2e407fbdf031830d47d73c5f3ebcec0ebae101b805df078cf6360bf6b02da58e",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "c28c775f28b5ff7a6e8a63b8a66cbb216b0da7cee4356092edb8b46a37c38e1c",
+            "seconds": 15.01,
+            "compared_ca": 78,
+            "gdt_ts": 13.14
+          },
+          {
+            "seed": 164298,
+            "snapshot_sha256": "c58cc8712561bb35672bc1be6695d7c7fb93633f127f74bc06e622ebbf9c9a74",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "a471bc7fa644d220624fc09447aba04b0c2891490d5158f5ccd7a2e40c808d7d",
+            "seconds": 14.808,
+            "compared_ca": 78,
+            "gdt_ts": 13.14
+          },
+          {
+            "seed": 164299,
+            "snapshot_sha256": "e461c5de5b31bc2cac1b622e69ef32a94fddf6c4c0c0d6cd6b17ff1b98d5f618",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "a0e7294eefda7257263c97260072812eec9d91e9e71782051b4e06f194665e99",
+            "seconds": 14.875,
+            "compared_ca": 78,
+            "gdt_ts": 15.06
+          }
+        ],
+        "ACY-1APS-native": [
+          {
+            "seed": 164297,
+            "snapshot_sha256": "15cec6a1cf9ce6050784675ac6747b1d11cfec338dca6b171aad3239ae1f3102",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "3c44a9b942bf9722d0df84bea1b3adbf5d2c8c867536f794117288e74af3e183",
+            "seconds": 20.125,
+            "compared_ca": 98,
+            "gdt_ts": 11.73
+          },
+          {
+            "seed": 164298,
+            "snapshot_sha256": "7f7b77c51a92657a66c4b8345b5d248f9665df5f3b0d8d7db3b053f36dcfd8f7",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "e4072558ece776a8338873243e50db3cb34bb1578ff117aa993a96953cd492c6",
+            "seconds": 18.863,
+            "compared_ca": 98,
+            "gdt_ts": 12.24
+          },
+          {
+            "seed": 164299,
+            "snapshot_sha256": "4fb4a78673202cbfc5985473b2859c1c4f5b6c36431996fbd26ace1356cc769f",
+            "evaluations": 512,
+            "status": "selected_backbone",
+            "prediction_sha256": "018df55188ec7817ebad627a415b6ce26a93e21afacb71e1f1f83003b4b50a51",
+            "seconds": 19.348,
+            "compared_ca": 98,
+            "gdt_ts": 12.24
+          }
+        ]
+      },
+      "scores": [
+        13.78,
+        12.07
+      ]
+    },
+    {
+      "id": "rosetta",
+      "label": "Rosetta Abinitio",
+      "group": "native",
+      "scores": [
+        29.81,
+        26.02
+      ]
+    },
+    {
+      "id": "rosetta-cm",
+      "label": "RosettaCM",
+      "group": "native",
+      "runs": {
+        "SUMO1-1A5R-native": [
+          {
+            "seed": 164297,
+            "snapshot_sha256": "693f36d27d08527d526111e86d8d56a41ccbda56c44b13a71a3a2168d3269f53",
+            "fragment_deny_sha256": "e7d658ca1dc03ccd57fba90562dbf5cba195de2140cf868d4d332e475c91cfa4",
+            "status": "no_template_match",
+            "seconds": 0.219
+          }
+        ],
+        "ACY-1APS-native": [
+          {
+            "seed": 164297,
+            "snapshot_sha256": "c1b197d471b3047903ac54c991e55531d82d8cbe065669e7658238f83e328605",
+            "fragment_deny_sha256": "b386d4c3b5d7d9f3aa710ca13efda4b4fef47aec9617fbdc4171c2049f301bc1",
+            "status": "no_template_match",
+            "seconds": 0.268
+          }
+        ]
+      },
+      "scores": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "quark",
+      "label": "QUARK QE",
+      "group": "native",
+      "scores": [
+        63.78,
+        53.32
+      ]
+    },
+    {
+      "id": "casp-classical",
+      "label": "ProteinLab-CASP Classical · profile",
+      "group": "casp",
+      "scores": [
+        22.01,
+        17.18
+      ]
+    },
+    {
+      "id": "casp-hybrid",
+      "label": "ProteinLab-CASP Hybrid · direct v8",
+      "group": "casp",
+      "scores": [
+        64.1,
+        68.2
+      ]
+    },
+    {
+      "id": "casp-hybrid-fusion",
+      "label": "ProteinLab-CASP Hybrid · fusion",
+      "group": "casp",
+      "scores": [
+        65.06,
+        65.82
+      ]
+    }
+  ],
+  "grouped_comparison": [
+    {
+      "title": "Ubiquitin · Classical",
+      "proteinlab": 61.18,
+      "quark": null,
+      "rosetta": 34.54
+    },
+    {
+      "title": "Villin · Classical",
+      "proteinlab": 53.57,
+      "quark": 72.86,
+      "rosetta": 45.71
+    },
+    {
+      "title": "SUMO1 · Hybrid",
+      "proteinlab": 65.06,
+      "quark": 63.78,
+      "rosetta": 29.81
+    },
+    {
+      "title": "Acylphosphatase · Hybrid",
+      "proteinlab": 65.82,
+      "quark": 53.32,
+      "rosetta": 26.02
+    }
+  ]
+}

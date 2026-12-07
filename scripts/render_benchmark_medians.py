@@ -1,5 +1,6 @@
-"""Render medians over the shared SUMO1/acylphosphatase benchmark panel."""
+"""Render the README's shared-target medians and per-target native-engine comparisons."""
 
+import json
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -7,122 +8,162 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
+from matplotlib.patches import FancyBboxPatch
 
 ROOT = Path(__file__).resolve().parents[1]
-METHODS = [
-    "Simulated\nannealing",
-    "Genetic\nalgorithm",
-    "Replica\nexchange",
-    "GA → REMC\n→ SA",
-    "RosettaCM",
-    "Rosetta\nAbinitio",
-    "QUARK\nQE",
-    "CASP Classical\nprofile",
-    "CASP Hybrid\ndirect v8",
-    "CASP Hybrid\nfusion¹",
+DATA = ROOT / "docs/benchmarks/shared-target-results-v1.json"
+BG, TRACK, TEXT, MUTED = "#111b1f", "#1f3036", "#edf6f6", "#aac0c3"
+COLORS = {"search": "#4ca5b0", "native": "#59abc6", "casp": "#6bd4bf"}
+COMPARATORS = [
+    ("proteinlab", "ProteinLab", "#6bd4bf"),
+    ("quark", "QUARK QE", "#79a8ce"),
+    ("rosetta", "Rosetta Abinitio", "#a1aeb9"),
 ]
-# Two exact experimental masks. Each ProteinLab value is a three-seed mean.
-# Native-engine values are their single selected endpoints.
-VALUES = [None] * 5 + [
-    [29.81, 26.02],
-    [63.78, 53.32],
-    [22.01, 17.18],
-    [64.10, 68.20],
-    [65.06, 65.82],
-]
-BG, TEXT, MUTED = "#0d141c", "#edf5fa", "#a6bac8"
-plt.rcParams.update(
-    {
-        "font.family": "DejaVu Sans",
-        "text.color": TEXT,
-        "axes.labelcolor": TEXT,
-        "xtick.color": MUTED,
-        "ytick.color": MUTED,
-    }
-)
-fig, ax = plt.subplots(figsize=(17, 9), facecolor=BG)
-fig.subplots_adjust(left=0.075, right=0.97, bottom=0.28, top=0.81)
-ax.set_facecolor(BG)
-fig.text(0.075, 0.94, "ProteinLab | algorithm benchmark comparison", fontsize=25, weight="bold")
-fig.text(
-    0.075, 0.895, "Median selected-model GDT-TS across two shared targets", fontsize=16, color=MUTED
-)
-fig.text(
-    0.075,
-    0.855,
-    "SUMO1 1A5R A20–97 + acylphosphatase 1APS A1–98 · experimental model 1",
-    fontsize=12,
-    color=MUTED,
-)
-ax.set_ylim(0, 100)
-ax.set_xlim(-0.5, len(METHODS) - 0.5)
-ax.set_yticks(np.arange(0, 101, 20))
-ax.set_ylabel("Median GDT-TS · higher is better", fontsize=13, labelpad=14)
-ax.set_xticks(range(len(METHODS)), METHODS, fontsize=10)
-ax.tick_params(axis="x", length=0, pad=15)
-ax.grid(axis="y", color="#293743", linewidth=0.8)
-for side in ["top", "right", "bottom"]:
-    ax.spines[side].set_visible(False)
-ax.spines["left"].set_color("#435361")
-medians = []
-for i, values in enumerate(VALUES):
-    if values is None:
-        ax.axvspan(i - 0.43, i + 0.43, ymin=0, ymax=0.95, color="#15212c", alpha=0.5)
-        ax.text(
-            i,
-            45,
-            "Awaiting\nmatched\nbenchmark",
-            ha="center",
-            va="center",
-            fontsize=10,
-            color=MUTED,
+
+
+def progress_bar(ax, y, width, color):
+    ax.add_patch(
+        FancyBboxPatch(
+            (0, y - 0.21),
+            width,
+            0.42,
+            boxstyle="round,pad=0,rounding_size=0.9",
+            mutation_aspect=0.13,
+            linewidth=0,
+            facecolor=color,
         )
-        continue
-    median = float(np.median(values))
-    medians.append((METHODS[i].replace("\n", " "), median))
-    color = "#75dfc3" if i >= 7 else "#55afdc"
-    ax.plot([i, i], [min(values), max(values)], color=color, linewidth=3, alpha=0.5)
-    ax.scatter([i, i], values, facecolors=BG, edgecolors=color, s=42, zorder=4)
-    ax.scatter(i, median, color=color, s=160, marker="D", zorder=5)
-    ax.annotate(
-        str(
-            (sum(Decimal(str(v)) for v in values) / 2).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
-        ),
-        (i, median),
-        xytext=(0, 19),
-        textcoords="offset points",
-        ha="center",
-        fontsize=15,
-        weight="bold",
-        color=color,
     )
-fig.text(
-    0.075,
-    0.16,
-    "◆ Median     ○ Individual target scores     Horizontal position identifies methods.",
-    fontsize=12,
-    color=MUTED,
-)
-fig.text(
-    0.075,
-    0.12,
-    "¹ Fusion is an experimental prepared input. ProteinLab uses 3 seeds × 512 evaluations per target.",
-    fontsize=12,
-    color=MUTED,
-)
-fig.text(
-    0.075,
-    0.08,
-    "Rosetta and QUARK use their native budgets. Two-target medians provide limited accuracy evidence.",
-    fontsize=12,
-    color=MUTED,
-)
-fig.text(
-    0.075, 0.04, "Sources and limitations · docs/PROTEINLAB_CASP_GUIDE.md", fontsize=11, color=MUTED
-)
-fig.savefig(ROOT / "docs/assets/benchmark-medians.png", dpi=150, facecolor=BG)
-print(medians)
-assert np.allclose([m[1] for m in medians], [27.915, 58.55, 19.595, 66.15, 65.44])
+
+
+def render_medians(methods):
+    fig = plt.figure(figsize=(12, 6.65), dpi=150, facecolor=BG)
+    fig.text(
+        0.05, 0.907, "ProteinLab / shared-target benchmark", color=TEXT, fontsize=22, weight="bold"
+    )
+    fig.text(
+        0.05,
+        0.862,
+        "Median GDT-TS · SUMO1 and acylphosphatase · higher is better",
+        color=MUTED,
+        fontsize=12,
+    )
+
+    ax = fig.add_axes((0.365, 0.112, 0.582, 0.69), facecolor=BG)
+    ax.set_xlim(0, 100)
+    ax.set_ylim(len(methods) - 0.5, -0.5)
+    ax.set_xticks([0, 25, 50, 75, 100])
+    ax.set_yticks([])
+    ax.tick_params(axis="x", length=0, pad=12, labelsize=10, colors=MUTED)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.set_axisbelow(True)
+    ax.grid(axis="x", color="#2a3c40", linewidth=0.75)
+
+    row_transform = fig.transFigure + ax.transAxes.inverted()
+    label_x = row_transform.transform((0.05, 0))[0]
+    for y, method in enumerate(methods):
+        ax.text(
+            label_x,
+            y,
+            method["label"],
+            transform=ax.get_yaxis_transform(),
+            va="center",
+            color=TEXT,
+            fontsize=12,
+        )
+        progress_bar(ax, y, 100, TRACK)
+        scores = method["scores"]
+        if any(score is None for score in scores):
+            ax.text(1.6, y, "No model", va="center", fontsize=10, color=MUTED)
+            continue
+        assert len(scores) == 2 and all(0 <= score <= 100 for score in scores)
+        midpoint = (sum(scores, Decimal(0)) / 2).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        progress_bar(ax, y, float(midpoint), COLORS[method["group"]])
+        ax.text(
+            float(midpoint) + 1.6,
+            y,
+            f"{midpoint:.2f}",
+            va="center",
+            fontsize=11,
+            weight="bold",
+            color=TEXT,
+        )
+
+    fig.savefig(ROOT / "docs/assets/benchmark-medians.png", facecolor=BG)
+    plt.close(fig)
+
+
+def render_targets(targets):
+    fig = plt.figure(figsize=(12, 7.6), dpi=150, facecolor=BG)
+    fig.text(0.05, 0.92, "ProteinLab, QUARK and Rosetta", fontsize=22, weight="bold", color=TEXT)
+    fig.text(
+        0.05,
+        0.878,
+        "Selected-model GDT-TS · matching residue masks, different inputs and search budgets",
+        fontsize=12,
+        color=MUTED,
+    )
+    for index, (_, label, color) in enumerate(COMPARATORS):
+        x = 0.05 + 0.16 * index
+        fig.text(x, 0.831, "●", color=color, fontsize=10)
+        fig.text(x + 0.017, 0.831, label, color=TEXT, fontsize=10)
+
+    ax = fig.add_axes((0.238, 0.07, 0.71, 0.72), facecolor=BG)
+    ax.set_xlim(0, 111)
+    ax.set_ylim(4.2 * len(targets) - 0.1, -0.4)
+    ax.set_axis_off()
+    label_x = (fig.transFigure + ax.transAxes.inverted()).transform((0.05, 0))[0]
+    label_transform = ax.get_yaxis_transform()
+    for index, target in enumerate(targets):
+        top = 4.2 * index
+        ax.text(
+            label_x,
+            top,
+            target["title"],
+            transform=label_transform,
+            va="center",
+            color=TEXT,
+            fontsize=13,
+            weight="bold",
+        )
+        for row, (key, label, color) in enumerate(COMPARATORS):
+            y = top + 1 + 0.84 * row
+            ax.text(
+                label_x,
+                y,
+                label,
+                transform=label_transform,
+                va="center",
+                color=MUTED,
+                fontsize=10.5,
+            )
+            score = target[key]
+            progress_bar(ax, y, 100, TRACK)
+            if score is None:
+                ax.text(1.6, y, "Unavailable", va="center", color=MUTED, fontsize=10)
+            else:
+                progress_bar(ax, y, float(score), color)
+            ax.text(
+                111,
+                y,
+                "—" if score is None else f"{score:.2f}",
+                ha="right",
+                va="center",
+                color=TEXT,
+                fontsize=11,
+                weight="bold",
+            )
+
+    fig.savefig(ROOT / "docs/assets/benchmark-targets.png", facecolor=BG)
+    plt.close(fig)
+
+
+def main():
+    data = json.loads(DATA.read_text(), parse_float=Decimal)
+    plt.rcParams["font.family"] = "DejaVu Sans"
+    render_medians(data["methods"])
+    render_targets(data["grouped_comparison"])
+
+
+if __name__ == "__main__":
+    main()

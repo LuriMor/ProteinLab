@@ -63,7 +63,9 @@ The interrupted ubiquitin Hybrid fusion experiment lost its saved raw assessment
 
 ## Benchmark overview image
 
-The README figure combines the exact native-mask results above with the recorded CASP target panel. It includes every currently selectable method. A dash means a comparable selected-model measurement is absent from that panel. It does not mean zero accuracy. The legacy SA, GA, REMC and staged hybrid require their own matched exact-mask evaluation before a numeric comparison can be added.
+The overview combines the exact native-mask results above with the historical CASP target panel. A dash means the protocol has no selected-model measurement for that cell.
+
+![Per-target GDT-TS on native controls and historical CASP domains, with separate published AlphaFold reference results](assets/benchmark-overview.png)
 
 The Classical donor row uses decamers for ubiquitin and villin and 20-mers for SUMO1. Each cell identifies an experimental configuration rather than a single uniform predictor. The separate CASP panel uses Classical v4 selected means from the compact-move experiment and original local native-engine results. RosettaCM admitted a template on T1006, while its other two searches returned no model. QUARK has a recorded selected CASP endpoint on T1152 in this summary. [Classical v4 comparison](PROTEINLAB_CASP_ACCURACY.md#compacting-local-moves-in-classical-v4) · [Native CASP results](CASP_BENCHMARK.md)
 
@@ -73,14 +75,25 @@ Regenerate the PNG using Python with Matplotlib and NumPy installed, then run `p
 
 ## Median comparison graph
 
-The second README image uses the same two targets for every numeric entry, SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. It takes the median of the two selected target scores after averaging each ProteinLab target over its three seeds. With two targets, this median equals their arithmetic mean. Diamond markers show the median and open circles show the target scores. The vertical spans describe the target range.
+The README chart shows selected-model GDT-TS on SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. Every numeric bar is the median of the two target scores. Each ProteinLab target score is the mean of three seeds. Experimental model 1 and fixed Cα correspondence were used for both masks. [SUMO1 structure](https://www.rcsb.org/structure/1A5R) · [Acylphosphatase structure](https://www.rcsb.org/structure/1APS)
 
-| Method | Median GDT-TS | Targets |
-| --- | ---: | ---: |
-| CASP Classical with profiles | 19.60 | 2 |
-| Rosetta Abinitio | 27.92 | 2 |
-| QUARK QE | 58.55 | 2 |
-| CASP Hybrid direct v8 | 66.15 | 2 |
-| CASP Hybrid fusion research input | 65.44 | 2 |
+| Method | SUMO1 | Acylphosphatase | Median GDT-TS |
+| --- | ---: | ---: | ---: |
+| Simulated annealing (SA) | 14.21 | 12.16 | 13.18 |
+| Genetic algorithm (GA) | 13.99 | 11.90 | 12.95 |
+| Replica exchange (REMC) | 13.89 | 12.50 | 13.19 |
+| Staged hybrid (GA → REMC → SA) | 13.78 | 12.07 | 12.93 |
+| Rosetta Abinitio | 29.81 | 26.02 | 27.92 |
+| RosettaCM | No model | No model | — |
+| QUARK QE | 63.78 | 53.32 | 58.55 |
+| ProteinLab-CASP Classical · profile | 22.01 | 17.18 | 19.60 |
+| ProteinLab-CASP Hybrid · direct v8 | 64.10 | 68.20 | 66.15 |
+| ProteinLab-CASP Hybrid · fusion | 65.06 | 65.82 | 65.44 |
 
-Every selectable method appears along the horizontal axis. SA, GA, REMC, the staged hybrid and RosettaCM lack comparable endpoints on this two-target panel and receive an explicit missing-benchmark label. The horizontal axis identifies methods rather than calendar years or measured development stages. AlphaFold reference cohorts appear in the overview image. Their published statistics are outside this shared local target panel. Regenerate with `python scripts/render_benchmark_medians.py` using Matplotlib and NumPy.
+The SA, GA, REMC and GA → REMC → SA runs used the installed methods' defaults and sequence alone. The CPU benchmark used seeds 164297–164299, four concurrent single-threaded workers, 512 evaluations per run and a 120-second cap. The harness raised the registry, molecular evaluator and atomic packing length limits from 64 to 98 within the benchmark process. The staged hybrid used 153 GA, 153 REMC, 103 SA and 103 packing evaluations per run. Its GDT-TS measures the selected backbone.
+
+RosettaCM 3.15 ran HHsearch 3.3.0 against the pinned seven-chain `rcsb-small-domain-demo-v1` library. The installed gates were at least 90% hit probability, at most 0.01 E-value and at least 65% query coverage. Both searches ended with `no_template_match` before modeling. Each would have allowed three decoys and up to three qualifying templates.
+
+ProteinLab prediction PDBs and result receipts were sealed before reading the experimental coordinates. All new scores used the pinned TM-score executable after checking the full sequence and Cα residue mask. Rosetta Abinitio and QUARK report single selected endpoints, and the CASP configurations include profile or learned preparation. The two-target medians compare structural agreement under these specific conditions. [Machine-readable scores and run receipts](benchmarks/shared-target-results-v1.json)
+
+Regenerate the horizontal chart with `python scripts/render_benchmark_medians.py` using Matplotlib.

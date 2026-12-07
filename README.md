@@ -81,22 +81,15 @@ For native methods, **m** is fragment length, **Fₘ** donor windows, **K** reta
 
 ## Benchmark
 
-![Median GDT-TS across the shared SUMO1 and acylphosphatase targets for each measured algorithm, with missing benchmarks labeled](docs/assets/benchmark-medians.png)
+![Horizontal bars showing median GDT-TS for each method on SUMO1 and acylphosphatase](docs/assets/benchmark-medians.png)
 
-![ProteinLab algorithm benchmark overview with exact-target GDT-TS results, missing measurements and published AlphaFold references](docs/assets/benchmark-overview.png)
+The chart compares selected backbones on the same experimental residue masks, SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. GDT-TS ranges from 0 to 100. ProteinLab scores are averaged over three seeds for each target before taking the two-target median. Native engines used their own search budgets.
 
-The image includes every selectable method. Dashes mark missing comparable measurements. AlphaFold 1 and 2 use published CASP reference results on different cohorts.
+SA, GA, REMC and the staged hybrid used a benchmark-only override of the installed 64-residue limit. RosettaCM searched both targets and found no qualifying template in its installed seven-chain library.
 
-Selected-model GDT-TS compares the predicted Cα backbone with an experimental structure on a 0–100 scale. These retrospective local tests used exact residue masks and different search budgets across engines.
+The full results include ubiquitin, villin and retrospective CASP domains. Published reference results come from separate cohorts. AlphaFold 1 placed first at CASP13, and AlphaFold 2 reported a 92.4 median GDT-TS at CASP14. [Per-target results, run settings and broader comparisons](docs/PROTEINLAB_CASP_GUIDE.md#benchmark-results) · [Published AlphaFold results](https://deepmind.google/blog/alphafold-a-solution-to-a-50-year-old-grand-challenge-in-biology/)
 
-| Experimental target | ProteinLab-CASP result | Rosetta Abinitio | QUARK |
-|:---|---:|---:|---:|
-| Ubiquitin 1UBQ A1–76 | 61.18 · Classical fragment research input | 34.54 | — |
-| Villin 1VII A42–76 | 53.57 · Classical fragment research input | 45.71 | 72.86 |
-| SUMO1 1A5R A20–97 | 65.06 · Hybrid fusion research input | 29.81 | 63.78 |
-| Acylphosphatase 1APS A1–98 | 65.82 · Hybrid fusion research input | 26.02 | 53.32 |
-
-The ProteinLab entries above are experimental prepared-input configurations. Three seeded CUDA runs used 512 evaluations each. Rosetta and QUARK used their own preparation and search settings. The direct selectable Hybrid v8 scored 64.10 on SUMO1 and 68.20 on acylphosphatase. These small retrospective controls do not establish general superiority or matched end-to-end speed. [Benchmark methods, results and limitations](docs/PROTEINLAB_CASP_GUIDE.md#benchmark-results)
+![Grouped GDT-TS bars comparing ProteinLab Classical or Hybrid, QUARK QE, and Rosetta Abinitio on ubiquitin, villin, SUMO1, and acylphosphatase](docs/assets/benchmark-targets.png)
 
 ## Get started
 
