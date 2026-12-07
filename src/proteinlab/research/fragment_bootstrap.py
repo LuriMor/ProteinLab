@@ -1,0 +1,245 @@
+"""Build a physically screened seed from an experimental fragment Cα metric."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+import numpy as np
+
+from proteinlab.engine.casp.anchor_fit import CoordinateAnchors, fit_coordinate_anchors
+from proteinlab.engine.casp.energy import BatchEnergy
+from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
+from proteinlab.engine.casp.soft_clearance import repair_soft_clearance
+from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
+from proteinlab.engine.geometry import BackboneModel
+from proteinlab.engine.structure import validate_geometry
+from proteinlab.research.ca_initializer import CAInitializerConfig, initialize_ca_target
+from proteinlab.research.fragment_metric import (
+    embed_fragment_distances,
+    estimate_fragment_distances,
+)
+
+REGULARIZATION_CALLS = 64
+FIT_CALLS = 60
+BEAM = CAInitializerConfig(keep_candidates=8)
+
+
+@dataclass(frozen=True, slots=True)
+class RegularizedTrace:
+    coordinates: np.ndarray
+    costs: tuple[float, ...]
+    termination: str
+
+
+@dataclass(frozen=True, slots=True)
+class FragmentBootstrap:
+    model: BackboneModel | None
+    evaluations: int
+    provenance: dict
+
+
+class _RegularizationLimit(Exception):
+    pass
+
+
+def _norm(rows: np.ndarray) -> np.ndarray:
+    return np.maximum(np.linalg.norm(rows, axis=1), 1e-12)
+
+
+def _regularization_objective(
+    flat_coordinates: np.ndarray,
+    original: np.ndarray,
+    nonadjacent: tuple[np.ndarray, np.ndarray],
+) -> tuple[float, np.ndarray]:
+    """PULCHRA Eq. 1 with the intact-chain trans geometry policy."""
+    coordinates = flat_coordinates.reshape(original.shape)
+    gradient = np.zeros_like(coordinates)
+    forward = coordinates[1:] - coordinates[:-1]
+    distance = _norm(forward)
+    adjacent_residual = distance - 3.8
+    adjacent_gradient = 2 * adjacent_residual[:, None] * (forward / distance[:, None])
+    gradient[1:] += adjacent_gradient
+    gradient[:-1] -= adjacent_gradient
+
+    left = -forward[:-1] / distance[:-1, None]
+    right = forward[1:] / distance[1:, None]
+    cosine = np.clip(np.sum(left * right, axis=1), -1 + 1e-13, 1 - 1e-13)
+    angle = np.arccos(cosine)
+    angle_residual = angle - np.clip(angle, np.deg2rad(70), np.deg2rad(150))
+    sine = np.sqrt(1 - cosine**2)
+    left_derivative = (left * cosine[:, None] - right) / (distance[:-1] * sine)[:, None]
+    right_derivative = (right * cosine[:, None] - left) / (distance[1:] * sine)[:, None]
+    left_gradient = 4.0 * angle_residual[:, None] * left_derivative
+    right_gradient = 4.0 * angle_residual[:, None] * right_derivative
+    gradient[:-2] += left_gradient
+    gradient[1:-1] -= left_gradient + right_gradient
+    gradient[2:] += right_gradient
+
+    first, second = nonadjacent
+    edges = coordinates[second] - coordinates[first]
+    separation = _norm(edges)
+    overlap = np.minimum(separation - 4.0, 0.0)
+    overlap_gradient = 20.0 * (overlap / separation)[:, None] * edges
+    np.add.at(gradient, second, overlap_gradient)
+    np.add.at(gradient, first, -overlap_gradient)
+
+    displacement = coordinates - original
+    shift = _norm(displacement)
+    excess = np.maximum(shift - 0.5, 0.0)
+    gradient += (excess / shift)[:, None] * displacement
+    cost = (
+        adjacent_residual @ adjacent_residual
+        + 2.0 * (angle_residual @ angle_residual)
+        + 10.0 * (overlap @ overlap)
+        + 0.5 * (excess @ excess)
+    )
+    return float(cost), gradient.ravel()
+
+
+def regularize_ca_trace(coordinates: np.ndarray, context: ExecutionContext) -> RegularizedTrace:
+    """Limit L-BFGS-B to 64 charged objective/gradient evaluations."""
+    from scipy.optimize import minimize
+
+    coordinates = np.asarray(coordinates, dtype=np.float64)
+    if coordinates.ndim != 2 or coordinates.shape[1] != 3 or len(coordinates) < 4:
+        raise ValueError("Expected at least four Cartesian Cα coordinates")
+    if not np.isfinite(coordinates).all():
+        raise ValueError("Cα coordinates must be finite")
+    pairs = np.triu_indices(len(coordinates), 2)
+    costs = []
+    best_cost = np.inf
+    best = coordinates.copy()
+
+    def evaluate(flat):
+        nonlocal best, best_cost
+        context.checkpoint()
+        if len(costs) >= REGULARIZATION_CALLS:
+            raise _RegularizationLimit
+        cost, gradient = _regularization_objective(flat, coordinates, pairs)
+        if not np.isfinite(cost) or not np.isfinite(gradient).all():
+            raise ValueError("Nonfinite Cα regularization objective")
+        costs.append(cost)
+        if cost < best_cost:
+            best_cost = cost
+            best = flat.reshape(coordinates.shape).copy()
+        return cost, gradient
+
+    try:
+        result = minimize(
+            evaluate,
+            coordinates.ravel(),
+            jac=True,
+            method="L-BFGS-B",
+            options={"ftol": 1e-10, "maxfun": REGULARIZATION_CALLS},
+        )
+        termination = str(result.message)
+    except _RegularizationLimit:
+        termination = "evaluation cap"
+    return RegularizedTrace(best, tuple(costs), termination)
+
+
+def _torsions(model: BackboneModel) -> np.ndarray:
+    return np.column_stack(
+        (
+            [x if x is not None else 0.0 for x in model.torsions.phi],
+            [x if x is not None else 0.0 for x in model.torsions.psi],
+        )
+    )
+
+
+def bootstrap_fragment_metric(
+    sequence: str,
+    placements: Mapping[str, Mapping[int, tuple[int, int, int]]],
+    coordinates: Mapping[str, Mapping[int, np.ndarray]],
+    *,
+    context: ExecutionContext | None = None,
+) -> FragmentBootstrap:
+    """Run the bounded four-roll protocol using only donor-coordinate evidence."""
+    context = context or ExecutionContext()
+    expected, weights, support, handedness = estimate_fragment_distances(
+        len(sequence),
+        placements,
+        coordinates,
+    )
+    trace, stress, alignment = embed_fragment_distances(expected, weights, handedness)
+    regularized = regularize_ca_trace(trace, context)
+    anchors = CoordinateAnchors(tuple(range(len(sequence))), regularized.coordinates)
+    backbone = ParallelBackbone(sequence)
+    initial = backbone.model(backbone.extended)
+    candidates = initialize_ca_target(
+        initial,
+        regularized.coordinates,
+        config=BEAM,
+        budget=ExecutionBudget(max_evaluations=8, max_wall_ms=15_000),
+        context=context,
+    )
+    evaluations = len(stress) + len(regularized.costs) + 1 + candidates.full_builds
+    by_roll = {}
+    for candidate in candidates.candidates:
+        by_roll.setdefault(candidate.initial_roll, candidate)
+
+    scorer = BatchEnergy(sequence, device="cpu")
+    valid = []
+    fits = []
+    for candidate in by_roll.values():
+        fit = fit_coordinate_anchors(
+            sequence,
+            _torsions(candidate.model),
+            anchors,
+            budget=ExecutionBudget(max_evaluations=FIT_CALLS, max_wall_ms=15_000),
+            clearance_continuation=True,
+            context=context,
+        )
+        diagnostics = {
+            "starting_roll": candidate.initial_roll,
+            "fitted_source_rmsd_angstrom": fit.best_clear_rmsd_angstrom,
+            "fit_evaluations": fit.evaluations,
+            "termination": fit.termination,
+        }
+        evaluations += fit.evaluations
+        if fit.angles is not None and fit.best_clear_rmsd_angstrom is not None:
+            fitted_coordinates, centers = backbone.coordinates(fit.angles[None])
+            total = float(
+                scorer.evaluate(fitted_coordinates, centers, fit.angles[None], ())[0].sum()
+            )
+            evaluations += 1
+            if np.isfinite(total):
+                diagnostics["stock_score"] = total
+                valid.append(
+                    (fit.best_clear_rmsd_angstrom, len(fits), fit.angles, fitted_coordinates)
+                )
+        fits.append(diagnostics)
+
+    selected = model = repair = None
+    if valid:
+        _, selected, angles, fitted_coordinates = min(valid, key=lambda entry: entry[:2])
+        repaired = repair_soft_clearance(
+            sequence,
+            angles,
+            fitted_coordinates[0, :, 1],
+            checkpoint=context.checkpoint,
+            remaining_seconds=context.remaining_seconds,
+        )
+        evaluations += repaired.evaluations
+        repair = {**repaired.provenance, "evaluations": repaired.evaluations}
+        if repaired.angles is not None and repair["best_total"] < repair["initial_total"]:
+            angles = repaired.angles
+        candidate = backbone.model(angles)
+        model = candidate if validate_geometry(candidate).valid else None
+
+    return FragmentBootstrap(
+        model,
+        evaluations,
+        {
+            "policy": "same-donor-fragment-metric-v1",
+            "pair_count": int(np.count_nonzero(np.triu(support, 1))),
+            "unreflected_handedness_alignment": alignment,
+            "metric_initial_stress": stress[0],
+            "metric_final_stress": stress[-1],
+            "regularization_evaluations": len(regularized.costs),
+            "regularization_termination": regularized.termination,
+            "partial_atom_placements": candidates.partial_atom_placements,
+            "fit_branches": fits,
+            "selected_fit": selected,
+            "repair": repair,
+        },
+    )

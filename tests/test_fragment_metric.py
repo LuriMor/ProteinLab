@@ -2,10 +2,25 @@ import numpy as np
 
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.structural_metrics import kabsch_ca
+from proteinlab.research.fragment_bootstrap import _regularization_objective
 from proteinlab.research.fragment_metric import (
     embed_fragment_distances,
     estimate_fragment_distances,
 )
+
+
+def test_ca_regularization_gradient_matches_a_directional_difference():
+    rng = np.random.default_rng(172)
+    original = 3.5 * rng.normal(size=(9, 3))
+    coordinates = original.ravel() + rng.normal(size=27)
+    direction = rng.normal(size=27)
+    direction /= np.linalg.norm(direction)
+    pairs = np.triu_indices(len(original), 2)
+    _, gradient = _regularization_objective(coordinates, original, pairs)
+    step = 1e-5
+    above, _ = _regularization_objective(coordinates + step * direction, original, pairs)
+    below, _ = _regularization_objective(coordinates - step * direction, original, pairs)
+    np.testing.assert_allclose(gradient @ direction, (above - below) / (2 * step), atol=1e-6)
 
 
 def test_fragment_metric_counts_each_donor_once_and_recovers_the_donor_hand():
