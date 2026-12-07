@@ -62,5 +62,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute(versions.delete().where(versions.c.id.in_([item[2] for item in CONFIGURATIONS])))
-    op.execute(algorithms.delete().where(algorithms.c.id.in_([item[0] for item in CONFIGURATIONS])))
+    algorithm_ids = [item[0] for item in CONFIGURATIONS]
+    # Later CASP rollbacks retain disabled versions for history. Removing CASP
+    # entirely still requires the run foreign key to allow removal of every version.
+    op.execute(versions.delete().where(versions.c.algorithm_id.in_(algorithm_ids)))
+    op.execute(algorithms.delete().where(algorithms.c.id.in_(algorithm_ids)))
