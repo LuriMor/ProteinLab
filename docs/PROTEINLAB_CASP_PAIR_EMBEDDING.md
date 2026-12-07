@@ -142,6 +142,8 @@ Each eIF1 repair lowered the fitted seed's WCA from 45,889 to 371 while staying 
 
 On the same prepared eIF1 seed and a single CPU thread, the median repair-only time across three repetitions was 1.08 seconds for the earlier method and 0.48 seconds for the guarded method. The earlier method spent 60 calls and reached 2,924 WCA. Separate traced Python allocation peaks were 17.9 and 32.6 MiB, respectively. These values exclude native BLAS allocations and describe the measured stage on one protein. [Matched repair costs](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-passive-guidance-attribution-v1/cartesian-cost.json)
 
+A direct CPU replay of the active eIF1 case at seed 164297 reproduced the selected and all 24 retained CUDA PDBs byte for byte at 512 evaluations. [CPU replay receipt](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-cartesian-clearance-fold-v1/cpu-replay.json)
+
 ## Time and space
 
 For D free torsions and K nearby atom pairs, the Cartesian repair uses O(N² + N·D + K·D + D²) working memory for pair geometry, derivatives and the dense trust subproblem. Building its local model costs O(N² + (N+K)·D² + D³) using the dense Cα metric and pair Jacobian. Each inner solve adds dense constrained numerical work. The 60-call cap covers full backbone evaluations. The inner solver has a separate iteration bound and its work is included in wall time.
