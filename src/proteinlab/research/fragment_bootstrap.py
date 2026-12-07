@@ -1,21 +1,29 @@
 """Build a physically screened seed from an experimental fragment Cα metric."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 import numpy as np
 
 from proteinlab.engine.casp.anchor_fit import CoordinateAnchors, fit_coordinate_anchors
 from proteinlab.engine.casp.energy import BatchEnergy
+from proteinlab.engine.casp.pair_embedding import torsions_from_local_shape
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.casp.soft_clearance import repair_soft_clearance
+from proteinlab.engine.casp.steric import StericTopology
 from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
+from proteinlab.engine.energy_data import score_data
 from proteinlab.engine.geometry import BackboneModel
 from proteinlab.engine.structure import validate_geometry
 from proteinlab.research.ca_initializer import CAInitializerConfig, initialize_ca_target
 from proteinlab.research.fragment_metric import (
     embed_fragment_distances,
     estimate_fragment_distances,
+)
+from proteinlab.research.peptide_plane_initializer import (
+    PeptidePlaneProjectionError,
+    count_hard_overlaps,
+    place_trans_peptide_planes,
 )
 
 REGULARIZATION_CALLS = 64
@@ -146,14 +154,116 @@ def _torsions(model: BackboneModel) -> np.ndarray:
     )
 
 
+def _bootstrap_peptide_planes(
+    backbone: ParallelBackbone,
+    canonical: BackboneModel,
+    anchors: CoordinateAnchors,
+    evaluations: int,
+    provenance: dict,
+    context: ExecutionContext,
+) -> FragmentBootstrap:
+    sequence = canonical.sequence
+    topology = StericTopology.from_parameters(score_data().parameters, len(sequence))
+    branches = []
+    candidates = []
+    for offset in (0.0, 0.5):
+        context.checkpoint()
+        remaining = context.remaining_seconds()
+        if remaining is not None and remaining <= 0:
+            break
+        try:
+            proposal = place_trans_peptide_planes(
+                anchors.coordinates, canonical, topology, phase_offset=offset
+            )
+        except PeptidePlaneProjectionError as exc:
+            return FragmentBootstrap(
+                None,
+                evaluations + len(exc.span_errors_angstrom),
+                {
+                    **provenance,
+                    "projection_failure": str(exc),
+                    "span_errors_angstrom": exc.span_errors_angstrom,
+                    "fit_branches": branches,
+                },
+            )
+        evaluations += len(proposal.span_errors_angstrom) + 1
+        remaining = context.remaining_seconds()
+        if remaining is not None and remaining <= 0:
+            break
+        angles = torsions_from_local_shape(sequence, proposal.coordinates)
+        fit = fit_coordinate_anchors(
+            sequence,
+            angles,
+            anchors,
+            budget=ExecutionBudget(max_evaluations=FIT_CALLS, max_wall_ms=15_000),
+            clearance_continuation=True,
+            context=context,
+        )
+        evaluations += fit.evaluations
+        branches.append(
+            {
+                "phase_offset": offset,
+                "fit_evaluations": fit.evaluations,
+                "termination": fit.termination,
+                "fitted_source_rmsd_angstrom": fit.best_clear_rmsd_angstrom,
+                **{
+                    field.name: getattr(proposal, field.name)
+                    for field in fields(proposal)
+                    if field.name != "coordinates"
+                },
+            }
+        )
+        if fit.angles is not None and fit.best_clear_rmsd_angstrom is not None:
+            candidates.append((fit.best_clear_rmsd_angstrom, offset, fit.angles))
+
+    selected = model = repair = None
+    if candidates:
+        _, selected, angles = min(candidates, key=lambda item: item[:2])
+        repaired = repair_soft_clearance(
+            sequence,
+            angles,
+            anchors.coordinates,
+            checkpoint=context.checkpoint,
+            remaining_seconds=context.remaining_seconds,
+        )
+        # Soft clearance also rebuilds once to validate any initialized fit.
+        validation_builds = 1 + int(repaired.provenance["initial_total"] is not None)
+        evaluations += repaired.evaluations + validation_builds
+        repair = {
+            **repaired.provenance,
+            "evaluations": repaired.evaluations,
+            "validation_builds": validation_builds,
+        }
+        if repaired.angles is not None and repair["best_total"] < repair["initial_total"]:
+            angles = repaired.angles
+        candidate = backbone.model(angles)
+        if (
+            validate_geometry(candidate).valid
+            and count_hard_overlaps(candidate.coordinates, topology) == 0
+        ):
+            model = candidate
+
+    return FragmentBootstrap(
+        model,
+        evaluations,
+        {
+            **provenance,
+            "fit_branches": branches,
+            "selected_phase_offset": selected,
+            "repair": repair,
+        },
+    )
+
+
 def bootstrap_fragment_metric(
     sequence: str,
     placements: Mapping[str, Mapping[int, tuple[int, int, int]]],
     coordinates: Mapping[str, Mapping[int, np.ndarray]],
     *,
     context: ExecutionContext | None = None,
+    joint_peptide_planes: bool = False,
 ) -> FragmentBootstrap:
-    """Run the bounded four-roll protocol using only donor-coordinate evidence."""
+    """Reconstruct from the fragment metric, optionally searching joint trans-plane rolls."""
     context = context or ExecutionContext()
     expected, weights, support, handedness = estimate_fragment_distances(
         len(sequence),
@@ -165,6 +275,23 @@ def bootstrap_fragment_metric(
     anchors = CoordinateAnchors(tuple(range(len(sequence))), regularized.coordinates)
     backbone = ParallelBackbone(sequence)
     initial = backbone.model(backbone.extended)
+    if joint_peptide_planes:
+        return _bootstrap_peptide_planes(
+            backbone,
+            initial,
+            anchors,
+            len(stress) + len(regularized.costs) + 1,
+            {
+                "policy": "same-donor-fragment-peptide-planes-v1",
+                "pair_count": int(np.count_nonzero(np.triu(support, 1))),
+                "unreflected_handedness_alignment": alignment,
+                "metric_initial_stress": stress[0],
+                "metric_final_stress": stress[-1],
+                "regularization_evaluations": len(regularized.costs),
+                "regularization_termination": regularized.termination,
+            },
+            context,
+        )
     candidates = initialize_ca_target(
         initial,
         regularized.coordinates,
