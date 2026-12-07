@@ -89,7 +89,7 @@ SA, GA, REMC and the staged hybrid used a benchmark-only override of the install
 
 The full results include ubiquitin, villin and retrospective CASP domains. Published reference results come from separate cohorts. AlphaFold 1 placed first at CASP13, and AlphaFold 2 reported a 92.4 median GDT-TS at CASP14. [Per-target results, run settings and broader comparisons](docs/PROTEINLAB_CASP_GUIDE.md#benchmark-results) · [Published AlphaFold results](https://deepmind.google/blog/alphafold-a-solution-to-a-50-year-old-grand-challenge-in-biology/)
 
-![Grouped GDT-TS bars comparing ProteinLab Classical or Hybrid, QUARK QE, and Rosetta Abinitio on ubiquitin, villin, SUMO1, and acylphosphatase](docs/assets/benchmark-targets.png)
+![Grouped GDT-TS bars comparing ProteinLab, QUARK QE, and Rosetta Abinitio across four native controls and CASP15 target T1152-D1. QUARK scored 72.86 on villin, 63.78 on SUMO1, 53.32 on acylphosphatase, and 62.50 on T1152-D1.](docs/assets/benchmark-targets.png)
 
 ## Get started
 

@@ -469,6 +469,12 @@
       "proteinlab": 65.82,
       "quark": 53.32,
       "rosetta": 26.02
+    },
+    {
+      "title": "T1152-D1 · CASP15, Classical v4",
+      "proteinlab": 29.89,
+      "quark": 62.5,
+      "rosetta": 33.7
     }
   ]
 }

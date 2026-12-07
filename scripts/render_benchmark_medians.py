@@ -16,7 +16,7 @@ BG, TRACK, TEXT, MUTED = "#111b1f", "#1f3036", "#edf6f6", "#aac0c3"
 COLORS = {"search": "#4ca5b0", "native": "#59abc6", "casp": "#6bd4bf"}
 COMPARATORS = [
     ("proteinlab", "ProteinLab", "#6bd4bf"),
-    ("quark", "QUARK QE", "#79a8ce"),
+    ("quark", "QUARK QE", "#87b7ef"),
     ("rosetta", "Rosetta Abinitio", "#a1aeb9"),
 ]
 
@@ -94,21 +94,21 @@ def render_medians(methods):
 
 
 def render_targets(targets):
-    fig = plt.figure(figsize=(12, 7.6), dpi=150, facecolor=BG)
-    fig.text(0.05, 0.92, "ProteinLab, QUARK and Rosetta", fontsize=22, weight="bold", color=TEXT)
+    fig = plt.figure(figsize=(12, 9), dpi=150, facecolor=BG)
+    fig.text(0.05, 0.933, "ProteinLab, QUARK and Rosetta", fontsize=22, weight="bold", color=TEXT)
     fig.text(
         0.05,
-        0.878,
+        0.895,
         "Selected-model GDT-TS · matching residue masks, different inputs and search budgets",
         fontsize=12,
         color=MUTED,
     )
     for index, (_, label, color) in enumerate(COMPARATORS):
         x = 0.05 + 0.16 * index
-        fig.text(x, 0.831, "●", color=color, fontsize=10)
-        fig.text(x + 0.017, 0.831, label, color=TEXT, fontsize=10)
+        fig.text(x, 0.853, "●", color=color, fontsize=10)
+        fig.text(x + 0.017, 0.853, label, color=TEXT, fontsize=10)
 
-    ax = fig.add_axes((0.238, 0.07, 0.71, 0.72), facecolor=BG)
+    ax = fig.add_axes((0.238, 0.06, 0.71, 0.76), facecolor=BG)
     ax.set_xlim(0, 111)
     ax.set_ylim(4.2 * len(targets) - 0.1, -0.4)
     ax.set_axis_off()
@@ -140,7 +140,7 @@ def render_targets(targets):
             score = target[key]
             progress_bar(ax, y, 100, TRACK)
             if score is None:
-                ax.text(1.6, y, "Unavailable", va="center", color=MUTED, fontsize=10)
+                ax.text(1.6, y, "No scored run", va="center", color=MUTED, fontsize=10)
             else:
                 progress_bar(ax, y, float(score), color)
             ax.text(
@@ -149,7 +149,7 @@ def render_targets(targets):
                 "—" if score is None else f"{score:.2f}",
                 ha="right",
                 va="center",
-                color=TEXT,
+                color=color if score is not None else MUTED,
                 fontsize=11,
                 weight="bold",
             )
