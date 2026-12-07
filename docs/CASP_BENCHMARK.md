@@ -61,6 +61,8 @@ The two rejected searches returned no structures. The T1152 and T0815 runs ended
 
 The native 30% homology step finished before fragment selection for all three targets. Of the 29,079 distinct chain identifiers in the 29,156 compiled library entries, it excluded 15,549 for T1152-D1 (53.47%), 9,875 for T1006-D1 (33.96%) and 8,364 for T0815-D1 (28.76%). These are fractions of donor identifiers and quantify the benchmark's template exclusion step. Fragment windows and conformational proposals have separate counts. [T1152 exclusions](/mnt/proteinlab-ssd/.local/evidence/casp-classical-v1/T1152-D1/quark/work/bhomolisti.txt) · [T1006 exclusions](/mnt/proteinlab-ssd/.local/evidence/casp-classical-v1/T1006-D1/quark/work/bhomolisti.txt) · [T0815 exclusions](/mnt/proteinlab-ssd/.local/evidence/casp-classical-v1/T0815-D1/quark/work/bhomolisti.txt)
 
+T1006-D1 and T0815-D1 reached the 21,600-second QUARK wall ceiling during replica exchange. The supervisor recorded final wall times of 21,604.66 s and 21,604.00 s. Neither job produced a cluster-selected model eligible for experimental scoring. [T1006 terminal receipt](/mnt/proteinlab-ssd/.local/evidence/casp-classical-v1/T1006-D1/quark/result.json) · [T0815 terminal receipt](/mnt/proteinlab-ssd/.local/evidence/casp-classical-v1/T0815-D1/quark/result.json)
+
 ### Scored predictions
 
 | Target | Engine | Cα coverage | TM-score | GDT-TS | Cα RMSD (Å) | Wall (s) | CPU (s) | Peak RSS / PSS (GiB) |
