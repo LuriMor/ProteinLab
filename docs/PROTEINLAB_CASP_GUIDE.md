@@ -1,0 +1,62 @@
+# ProteinLab-CASP algorithm and benchmark guide
+
+ProteinLab-CASP is ProteinLab’s continuous 3D backbone folding engine. It provides selectable Classical and Hybrid methods through the same application workflow. The research results below use explicit prepared inputs and are identified separately from the app’s selectable defaults.
+
+## How the algorithm works
+
+1. The engine validates the sequence and prepares residue-aware fragment and secondary-structure inputs. A multiple sequence alignment can contribute sequence-profile information when available.
+2. Multiple trajectories propose backbone torsion changes and fragment moves. Backbone coordinates are reconstructed with fixed geometry, and candidates are evaluated for steric clashes, residue contacts, electrostatics, torsion preferences and hydrogen bonds. Adaptive proposals and a bounded candidate archive support exploration.
+3. Classical runs use sequence-derived information. Hybrid runs can use a learned pairwise geometry packet for distance-guided initialization and archive ranking. Both share the folding and scoring engine.
+4. The selected candidate is exported for visualization and analysis. Optional atomic reconstruction and refinement have separate geometry and steric checks and may be unavailable for a particular run.
+
+The approximate objective is a reduced score. A lower score describes the search objective and does not establish experimental accuracy. Experimental comparisons use the same residue correspondence and independently calculated structural metrics. [Engine entry point](../src/proteinlab/engine/casp/search.py) · [Structural accuracy experiments](PROTEINLAB_CASP_ACCURACY.md)
+
+### Research inputs
+
+A screened fragment-metric packet can provide distances, weights, independent donor counts and local handedness for an exact query. The bootstrap embeds these statistics, constructs peptide planes and fits a fixed-valence backbone before the ordinary fold continuation. This is a Python research input and requires separately prepared, screened donor banks.
+
+The experimental Hybrid fusion helper combines local donor statistics with calibrated learned nonlocal distance distributions. The learned input contains pair geometry probabilities. Its 20-mer results below used an optional conformation-dependent library for peptide-plane ranking. These prepared-input configurations are distinct from selecting the default Classical v4 or Hybrid v8 in the app. [Packet preparation](../src/proteinlab/research/quark_fragment_metric.py) · [Hybrid fusion](../src/proteinlab/research/nonlocal_fragment_fusion.py) · [Detailed methodology](PROTEINLAB_CASP_ACCURACY.md#local-donor-geometry-and-learned-nonlocal-distances)
+
+## Development roadmap
+
+The development recorded in this repository followed these steps.
+
+- Establish chemical geometry, reduced molecular scores, shared solver contracts and the original SA, GA, REMC and staged hybrid methods.
+- Add ProteinLab-CASP population search, fragment proposals, adaptive sampling, CPU/CUDA scoring and retrospective accuracy checks.
+- Investigate evolutionary profiles, contact prediction, donor screening, fragment-distance metrics and fixed-valence reconstruction. Preserve unfavorable results as well as improvements.
+- Add learned pair geometry to the shared CASP engine and evaluate distance-guided initialization and selection. Continue research on combining local donor geometry with nonlocal learned distributions.
+- Compare exact experimental masks with installed Rosetta and QUARK, independently validate structures, and measure selected accuracy and computational cost.
+
+Current work remains focused on stronger Classical tertiary structure generation and broader Hybrid transfer. Full equal-resource, end-to-end evaluation across more targets and a comprehensive comparison of every selectable algorithm remain open. [Detailed experiment history](PROTEINLAB_CASP_ACCURACY.md) · [Retrospective CASP panel](PROTEINLAB_CASP_BENCHMARK.md)
+
+## Benchmark results
+
+GDT-TS is reported on a 0–100 scale using fixed Cα correspondence to the listed experimental mask. These are retrospective local experiments, not official CASP submissions. ProteinLab research runs below used three seeds and 512 charged evaluations per fold. Rosetta and QUARK used their own inputs and native search budgets. The table compares structural agreement on the same masks and does not measure equal-budget speed.
+
+| Experimental target and mask | ProteinLab-CASP research input | Local Rosetta Abinitio | Local QUARK QE |
+| --- | ---: | ---: | ---: |
+| Ubiquitin 1UBQ A1–76 | 61.18, Classical 10-mer packet | 34.54 | No exact-mask result |
+| Villin 1VII A42–76 | 53.57, Classical 10-mer packet | 45.71 | 72.86 |
+| SUMO1 1A5R A20–97 | 65.06, Hybrid 20-mer fusion with CDL | 29.81 | 63.78 |
+| Acylphosphatase 1APS A1–98 | 65.82, Hybrid 20-mer fusion with CDL | 26.02 | 53.32 |
+
+The selectable direct Hybrid v8 scored 64.10 on SUMO1 and 68.20 on acylphosphatase under the matched three-seed, 512-evaluation protocol. Local QUARK used one 500-cycle run for villin and one 20-cycle run for each of the other two targets. Local Rosetta used one seed and three decoys on the SUMO1 and acylphosphatase controls. Preparation, hardware and total work differ. [Classical comparison](PROTEINLAB_CASP_ACCURACY.md#compact-donor-metric-and-the-ordinary-fold-entry-point) · [Hybrid comparison](PROTEINLAB_CASP_ACCURACY.md#local-donor-geometry-and-learned-nonlocal-distances)
+
+The 20-mer SUMO1 Classical packet reached 63.78 GDT-TS in three CUDA seeds. The same screened donor-only acylphosphatase raw trace scored 37.50 and stopped before the Classical fixed-valence transfer. A separate villin Hybrid fusion raw trace scored 52.14 and missed its transfer gate. Raw Cα traces are intermediate research measurements and are not completed fixed-valence fold results. [Screened fragments](PROTEINLAB_CASP_ACCURACY.md#screened-20-residue-donor-fragments) · [Villin fusion transfer](PROTEINLAB_CASP_ACCURACY.md#local-donor-geometry-and-learned-nonlocal-distances)
+
+The original sequence-only Classical retrospective hold-out panel averaged 21.82 selected GDT-TS over two targets and three seeds under the earlier frozen configuration. Later variants improved particular controls. These small panels and unknown learned-model training overlap do not establish generalization to unseen proteins. [Original panel and device comparison](PROTEINLAB_CASP_BENCHMARK.md#structural-accuracy)
+
+## Runtime, validation and limits
+
+The Hybrid fusion CUDA runs used eight trajectories. Median fold times after prepared inputs were 3.59 seconds for acylphosphatase and 2.10 seconds for SUMO1. Preparing the fused packet from existing inputs took 11.30 and 7.65 seconds on one CPU core. These measurements exclude original donor-bank generation and learned inference, so they are not full sequence-to-result timings. Independent fixed-geometry and hard-steric checks passed all 300 exported backbones across the two targets and both plane policies. [Work accounting and validation](PROTEINLAB_CASP_ACCURACY.md#local-donor-geometry-and-learned-nonlocal-distances)
+
+CPU and CUDA performance depends on workload. The earlier matched panel showed ratios in both directions, and small scoring batches were faster on CPU on the measured host. Dense pair scoring and stored pairwise metrics have quadratic worst-case space or work in sequence length. Screening, alignment generation, fragment preparation, atomic refinement and native-engine setup contribute additional costs. [Device comparison](PROTEINLAB_CASP_BENCHMARK.md#device-comparison) · [Fragment metric costs](PROTEINLAB_CASP_ACCURACY.md#fragment-metric-costs)
+
+The interrupted ubiquitin Hybrid fusion experiment lost its saved raw assessment and intermediate files during the scientific drive failure. Its reported raw score needs a reproducible rerun before inclusion. The existing scientific evidence and large data are stored on the configured E: volume, and their availability and integrity should be checked when reproducing results.
+
+## Further records
+
+- [Native Rosetta, RosettaCM and QUARK CASP benchmark](CASP_BENCHMARK.md)
+- [Trp-cage, villin and GB1 native controls](../codex/logs/scientific-folding/native-classical-integration.md)
+- [Scientific resource inventory](PROTEINLAB_CASP_RESOURCES.md)
+- [Complete accuracy and ablation history](PROTEINLAB_CASP_ACCURACY.md)

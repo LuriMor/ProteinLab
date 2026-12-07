@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { Dna, Plus, Search } from "lucide-react";
-import { useResource } from "../api";
+import { loadResource, useResource } from "../api";
 import { apiRoutes } from "../api.generated";
-import type { EntryCreate, EntrySource, EntryView } from "../api.generated";
+import type { ActiveRunView, EntryCreate, EntrySource, EntryView } from "../api.generated";
 import { AppLink } from "./primitives";
 import type { Navigate } from "./primitives";
 import { ProjectCard } from "./ProjectCard";
@@ -32,12 +32,39 @@ function Pagination({
 
 type ProjectListProps = {
   selectedId?: string;
-  onOpen: (entry: EntryView) => void;
+  onOpen: (entry: EntryView, runId?: string) => void;
   onEdit: (entry: EntryView) => void;
   onAction: (action: ProjectAction) => void;
   savedRevision?: EntryCreate;
   refreshRevision: number;
 };
+
+function useActiveRuns(enabled: boolean, search: string, revision: unknown) {
+  const [activeRuns, setActiveRuns] = useState<ActiveRunView[]>([]);
+  useEffect(() => {
+    if (!enabled) return;
+    const path = apiRoutes.listActiveRuns.path + (search ? "?" + new URLSearchParams({ search }) : "");
+    let current = true;
+    let controller: AbortController;
+    let timer: number | undefined;
+
+    async function read() {
+      controller = new AbortController();
+      const reply = await loadResource<ActiveRunView[]>(path, controller);
+      if (!current) return;
+      if (reply.status === "ready") setActiveRuns(reply.data);
+      timer = window.setTimeout(read, document.hidden ? 5000 : 2000);
+    }
+
+    void read();
+    return () => {
+      current = false;
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [enabled, search, revision]);
+  return activeRuns;
+}
 
 function EntryList({
   source, search, selectedId, onOpen, onEdit, onAction, savedRevision, refreshRevision,
@@ -49,25 +76,33 @@ function EntryList({
   const { resource, retry } = useResource<EntryView[]>(
     apiRoutes.listEntries.path + "?" + query, source === "user" ? revision : undefined,
   );
-
-  if (resource.status === "loading") return <p className="muted" role="status">Loading projects…</p>;
-  if (resource.status === "error") return <>
-    <p role="alert">Projects unavailable.</p>
-    <button className="text-action" type="button" onClick={retry}>Retry</button>
-  </>;
+  const activeRuns = useActiveRuns(source === "user", search, revision);
+  const activeProjects = new Set(activeRuns.map((run) => run.entry.id));
 
   return (
     <>
-      {!resource.data.length && <p className="muted">{search ? "No matching projects."
-        : source === "example" ? "No examples yet." : "No saved projects yet."}</p>}
-      {resource.data.map((entry) => (
-        <ProjectCard key={entry.id} entry={entry} selected={entry.id === selectedId}
-          thumbnail={entry.sequence ? <MolecularThumbnail sequence={entry.sequence} /> : undefined}
-          onOpen={() => onOpen(entry)} onEdit={() => onEdit(entry)}
-          onRename={entry.source === "user" ? () => onAction({ kind: "rename", entry, trigger: document.activeElement as HTMLElement }) : undefined}
-          onDelete={entry.source === "user" ? () => onAction({ kind: "delete", entry, trigger: document.activeElement as HTMLElement }) : undefined} />
+      {activeRuns.map((run) => (
+        <ProjectCard key={run.id} entry={run.entry} selected={run.entry.id === selectedId} activeRun={run}
+          thumbnail={<MolecularThumbnail sequence={run.entry.sequence} />}
+          onOpen={() => onOpen(run.entry, run.id)} />
       ))}
-      <Pagination length={resource.data.length} offset={offset} setOffset={setOffset} />
+      {resource.status === "loading" && <p className="muted" role="status">Loading projects…</p>}
+      {resource.status === "error" && <>
+        <p role="alert">Projects unavailable.</p>
+        <button className="text-action" type="button" onClick={retry}>Retry</button>
+      </>}
+      {resource.status === "ready" && <>
+        {!resource.data.length && !activeRuns.length && <p className="muted">{search ? "No matching projects."
+          : source === "example" ? "No examples yet." : "No saved projects yet."}</p>}
+        {resource.data.filter((entry) => !activeProjects.has(entry.id)).map((entry) => (
+          <ProjectCard key={entry.id} entry={entry} selected={entry.id === selectedId}
+            thumbnail={entry.sequence ? <MolecularThumbnail sequence={entry.sequence} /> : undefined}
+            onOpen={() => onOpen(entry)} onEdit={() => onEdit(entry)}
+            onRename={entry.source === "user" ? () => onAction({ kind: "rename", entry, trigger: document.activeElement as HTMLElement }) : undefined}
+            onDelete={entry.source === "user" ? () => onAction({ kind: "delete", entry, trigger: document.activeElement as HTMLElement }) : undefined} />
+        ))}
+        <Pagination length={resource.data.length} offset={offset} setOffset={setOffset} />
+      </>}
     </>
   );
 }

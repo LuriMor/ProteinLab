@@ -166,6 +166,14 @@ class SubmissionView(BaseModel):
     disposition: Literal["created", "shared", "reused"]
 
 
+class ActiveRunView(BaseModel):
+    id: UUID
+    entry: EntryView
+    algorithm_name: str
+    status: Literal["queued", "running"]
+    cancel_requested: bool
+
+
 class ChemistryAtomView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

@@ -18,6 +18,7 @@ from proteinlab.backend.report_pdf import build_report_pdf
 from proteinlab.backend.run_analysis import run_analysis
 from proteinlab.backend.runs import Runs, missing
 from proteinlab.backend.schemas import (
+    ActiveRunView,
     AlgorithmView,
     ApiProblem,
     ChemistryCatalogueView,
@@ -219,6 +220,13 @@ def submit_run(payload: SubmitRun, runs: Service, response: Response) -> Envelop
     if result.disposition == "reused":
         response.status_code = 200
     return ok(result)
+
+
+@router.get("/runs/active", operation_id="listActiveRuns")
+def list_active_runs(
+    runs: Service, search: Annotated[str | None, Query(max_length=200)] = None
+) -> Envelope[list[ActiveRunView]]:
+    return ok(runs.active(search))
 
 
 @router.get("/runs/{run_id}", operation_id="getRun")

@@ -41,11 +41,17 @@ ProteinLab requests an exact-sequence **AlphaFold Database** reference when avai
 | **Genetic algorithm** | Evolves a population through selection, crossover and mutation. | Recombines promising candidate torsions. |
 | **Replica exchange Monte Carlo** | Runs replicas at different temperatures and swaps neighbors. | Higher-temperature replicas can escape local basins. |
 | **ProteinLab hybrid** | Runs GA → REMC → SA, then reconstructs and refines heavy atoms. | Combines population, temperature and local searches. |
+| **ProteinLab-CASP Classical** | Samples continuous backbone torsions with fragment and population-based proposals. | Uses sequence-derived inputs and a shared molecular scoring engine. |
+| **ProteinLab-CASP Hybrid** | Adds learned pairwise geometry to the shared CASP search. | Uses distance guidance to initialize and rank candidate folds. |
 | **Rosetta Abinitio** | Inserts short fragments, samples with Monte Carlo and relaxes selected structures. | Fragment libraries and staged scoring narrow the search. |
 | **RosettaCM** | Finds suitable templates with HH-suite, then assembles and refines a model. | Aligned template segments constrain assembly; no match can mean no model. |
 | **QUARK QE** | Uses sequence/profile-derived fragments, replica exchange, clustering and refinement. | Fragment selection and clustering reduce the candidates retained. |
 
-The first four are ProteinLab implementations; the last three use separately installed native tools. **Rosetta** was used on [CASP3 targets](https://pubmed.ncbi.nlm.nih.gov/10526365/); **QUARK** was used in [CASP9 and CASP10](https://seq2fun.dcmb.med.umich.edu/QUARK/). These are historical contexts, not claims that this project entered CASP or reproduces those original configurations. SA, GA and REMC are general search methods, not specific CASP editions.
+The ProteinLab methods use the project’s own engines. Rosetta, RosettaCM and QUARK use separately installed native tools. **Rosetta** was used on [CASP3 targets](https://pubmed.ncbi.nlm.nih.gov/10526365/); **QUARK** was used in [CASP9 and CASP10](https://seq2fun.dcmb.med.umich.edu/QUARK/). These are historical contexts, not claims that this project entered CASP or reproduces those original configurations. SA, GA and REMC are general search methods, not specific CASP editions.
+
+### ProteinLab-CASP
+
+ProteinLab-CASP folds a sequence by generating and scoring continuous 3D backbone candidates. Its Classical mode combines fragment proposals, molecular scoring and adaptive population search. Hybrid adds learned pairwise geometry to guide the same engine. The development path progressed through geometry and scoring checks, CPU/CUDA sampling, evolutionary profiles, fragment-based initialization and learned-distance experiments. Screened donor-metric fusion is an explicit research input, while Classical v4 and Hybrid v8 are selectable in the app. [How it works, development roadmap and benchmark details](docs/PROTEINLAB_CASP_GUIDE.md)
 
 ### Energy and scoring
 
@@ -75,11 +81,16 @@ For native methods, **m** is fragment length, **Fₘ** donor windows, **K** reta
 
 ## Benchmark
 
-Retrospective local runs use CASP target sequences and compare selected models to experimental structures. The chart shows **TM-score × 100**, not percentage of residues correct. Higher indicates better global agreement. The small panel, different native budgets and concurrent workloads do not establish a general ranking.
+Selected-model GDT-TS compares the predicted Cα backbone with an experimental structure on a 0–100 scale. These retrospective local tests used exact residue masks and different search budgets across engines.
 
-![Bar chart of selected-model TM scores for three CASP targets, including a template-supported RosettaCM result](docs/assets/casp-benchmark.png)
+| Experimental target | ProteinLab-CASP result | Rosetta Abinitio | QUARK |
+|:---|---:|---:|---:|
+| Ubiquitin 1UBQ A1–76 | 61.18 · Classical fragment research input | 34.54 | — |
+| Villin 1VII A42–76 | 53.57 · Classical fragment research input | 45.71 | 72.86 |
+| SUMO1 1A5R A20–97 | 65.06 · Hybrid fusion research input | 29.81 | 63.78 |
+| Acylphosphatase 1APS A1–98 | 65.82 · Hybrid fusion research input | 26.02 | 53.32 |
 
-T1152-D1, T1006-D1 and T0815-D1 are from **CASP15, CASP13 and CASP11**, respectively. RosettaCM's T1006 result used a suitable template; its other two searches produced no model. QUARK runs are in progress and are not plotted. These are retrospective tests using domain boundaries for T1152 and T1006, not official CASP submissions. [Protocol, metrics, run times and limitations](docs/CASP_BENCHMARK.md)
+The ProteinLab entries above are experimental prepared-input configurations. Three seeded CUDA runs used 512 evaluations each. Rosetta and QUARK used their own preparation and search settings. The direct selectable Hybrid v8 scored 64.10 on SUMO1 and 68.20 on acylphosphatase. These small retrospective controls do not establish general superiority or matched end-to-end speed. [Benchmark methods, results and limitations](docs/PROTEINLAB_CASP_GUIDE.md#benchmark-results)
 
 ## Get started
 

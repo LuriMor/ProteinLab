@@ -8,6 +8,11 @@ export function isActive(run: RunView) {
   return run.status === "queued" || run.status === "running";
 }
 
+export function requestRunCancellation(runId: string) {
+  const { path, method } = apiRoutes.cancelRun;
+  return sendJson<RunView>(resourcePath(path, "run_id", runId), method, {});
+}
+
 export async function findCompatibleRun(
   entry: Pick<EntryView, "id" | "sequence">,
   algorithm: string,
@@ -49,16 +54,21 @@ export function useRunStatus(runId: string) {
   const retry = () => setRevision((previous) => previous + 1);
 
   useEffect(() => {
-    const controller = new AbortController();
     const path = resourcePath(apiRoutes.getRun.path, "run_id", runId);
+    let controller: AbortController | undefined;
     let timer: number | undefined;
     let current = true;
 
     async function read() {
+      controller = new AbortController();
       const response = await loadResource<RunView>(path, controller);
       if (!current) return;
       if (response.status !== "ready") {
-        if (response.status === "error") setError(response.notFound ? "missing" : "unavailable");
+        if (response.status === "error") {
+          setError(response.notFound ? "missing" : "unavailable");
+          if (response.notFound) setRun(undefined);
+          else timer = window.setTimeout(read, 2500);
+        }
         return;
       }
       setRun(response.data);
@@ -73,10 +83,30 @@ export function useRunStatus(runId: string) {
     return () => {
       current = false;
       window.clearTimeout(timer);
-      controller.abort();
+      controller?.abort();
     };
   }, [runId, revision]);
   return { run: run?.id === runId ? run : undefined, error, retry };
+}
+
+export function useRunElapsedMs(run: RunView) {
+  const startedAt = run.status === "running" && run.started_at ? Date.parse(run.started_at) : NaN;
+  const [now, setNow] = useState<number>();
+
+  useEffect(() => {
+    if (!Number.isFinite(startedAt)) return;
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [run.id, startedAt]);
+
+  if (!Number.isFinite(startedAt)) return run.elapsed_ms;
+  return Math.floor(Math.max(0, (now ?? Date.now()) - startedAt) / 1000) * 1000;
 }
 
 export function useWorkspaceTitle(entry: EntryView, onTitleSaved: (entry: EntryView) => void) {
