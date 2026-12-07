@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from functools import cache
 from math import ceil, log, pi
 from time import monotonic
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 from pydantic import Field
@@ -16,6 +16,7 @@ from proteinlab.engine.casp.anchor_fit import (
     CoordinateAnchors,
     SeededAnchors,
     fit_coordinate_anchors,
+    project_backbone_anchors,
 )
 from proteinlab.engine.casp.broad_rank import BROAD_DISTANCE_RANK_POLICY, prepare_rank
 from proteinlab.engine.casp.compact import COMPACT_PIVOT_POLICY, TRIALS_PER_PIVOT, CompactPivots
@@ -43,8 +44,13 @@ from proteinlab.engine.energy import MAX_SCORE_RESIDUES
 from proteinlab.engine.energy_data import score_data
 from proteinlab.engine.geometry import BackboneModel
 from proteinlab.engine.moves import TRANS_PROLINE_PHI, TRANS_PROLINE_PSI
+from proteinlab.engine.native_output import read_native_backbone
 from proteinlab.engine.ramachandran import category_for
 from proteinlab.engine.structural_metrics import kabsch_ca
+from proteinlab.engine.structure import export_pdb
+
+if TYPE_CHECKING:
+    from proteinlab.research.fragment_metric_packet import PreparedFragmentMetric
 
 SEARCH_VERSION = "casp-fragment-population-v1"
 SCORE_VERSION = "casp-reduced-backbone-v1"
@@ -55,6 +61,7 @@ TRACE_INTERVALS = 64
 MIN_SEQUENCE_LENGTH = 4
 MAX_SEQUENCE_LENGTH = 128
 MIN_EVALUATIONS = 16
+MIN_ANCHOR_EVALUATIONS = 4
 CoordinateMethod = Literal["sequential", "prefix-cpu", "prefix-device"]
 
 
@@ -131,6 +138,7 @@ class CaspOutcome:
     termination: str
     refinement_status: str
     provenance: dict
+    fragment_bootstrap_evaluations: int = 0
 
     @property
     def evaluations(self) -> int:
@@ -139,6 +147,7 @@ class CaspOutcome:
             + self.statistics.atomic_evaluations
             + self.statistics.anchor_fit_evaluations
             + self.statistics.pair_seed_evaluations
+            + self.fragment_bootstrap_evaluations
         )
 
 
@@ -369,6 +378,7 @@ def fold(
     rank_broad_distances: bool = False,
     repair_drifted_projection: bool = False,
     targeted_atomic_cleanup: bool = False,
+    prepared_fragment_metric: "PreparedFragmentMetric | None" = None,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -377,6 +387,16 @@ def fold(
         raise ValueError("ProteinLab-CASP supports 4 to 128 standard residues")
     if budget.max_evaluations < MIN_EVALUATIONS:
         raise ValueError("ProteinLab-CASP requires at least 16 evaluations")
+    if prepared_fragment_metric is not None:
+        from proteinlab.research.fragment_bootstrap import MAX_PLANE_BOOTSTRAP_EVALUATIONS
+
+        if prepared_fragment_metric.sequence != sequence:
+            raise ValueError("Prepared fragment metric must match the exact target sequence")
+        if restraints or anchor_seed is not None or pair_geometry is not None:
+            raise ValueError("Prepared fragment metric requires a Classical CASP run")
+        required = MAX_PLANE_BOOTSTRAP_EVALUATIONS + MIN_ANCHOR_EVALUATIONS + MIN_EVALUATIONS
+        if budget.max_evaluations < required:
+            raise ValueError("The evaluation budget cannot reserve fragment bootstrap and search")
     config = config or CaspConfig()
     caller = context or ExecutionContext()
     deadline = started + budget.max_wall_ms / 1000
@@ -415,6 +435,42 @@ def fold(
         )
     if prepared.sequence != sequence:
         raise ValueError("Prepared inputs do not match the exact target sequence")
+    fragment_evaluations = 0
+    fragment_provenance = None
+    if prepared_fragment_metric is not None:
+        from proteinlab.research.fragment_bootstrap import bootstrap_prepared_fragment_metric
+
+        publish("casp_fragment_bootstrap", 0, 0)
+        fragment_started = elapsed()
+        try:
+            bootstrap = bootstrap_prepared_fragment_metric(
+                prepared_fragment_metric,
+                context=ExecutionContext(checkpoint=checkpoint, remaining_seconds=remaining),
+            )
+        except ModuleNotFoundError as error:
+            if error.name != "scipy":
+                raise
+            raise ValueError(
+                "Fragment metric bootstrap requires the fragment-metric extra"
+            ) from error
+        fragment_evaluations = bootstrap.evaluations
+        if fragment_evaluations > MAX_PLANE_BOOTSTRAP_EVALUATIONS:
+            raise RuntimeError("Fragment bootstrap exceeded its reserved evaluations")
+        publish("casp_fragment_bootstrap", 1, fragment_evaluations)
+        if bootstrap.model is None:
+            raise ValueError("Fragment metric bootstrap did not find a hard-clear seed")
+        rounded = read_native_backbone(
+            export_pdb(bootstrap.model, optimized=True).encode(), sequence
+        )
+        anchor_seed = project_backbone_anchors(
+            sequence, rounded, tuple((index, index) for index in range(len(sequence)))
+        )
+        fragment_provenance = {
+            **bootstrap.provenance,
+            "packet_sha256": prepared_fragment_metric.packet_sha256,
+            "evaluations": fragment_evaluations,
+            "elapsed_ms": elapsed() - fragment_started,
+        }
     scorer = BatchEnergy(sequence, device=config.device)
     if coordinate_method == "sequential":
         backbone = BatchBackbone(sequence)
@@ -432,10 +488,11 @@ def fold(
     preparation_ms = elapsed()
     anchor_fit = None
     anchor_provenance = None
-    anchor_cap = min(128, budget.max_evaluations // 4, budget.max_evaluations - MIN_EVALUATIONS)
+    remaining_evaluations = budget.max_evaluations - fragment_evaluations
+    anchor_cap = min(128, remaining_evaluations // 4, remaining_evaluations - MIN_EVALUATIONS)
     anchor_wall_ms = min(5000, int(remaining() * 250))
-    if anchor_seed is not None and anchor_cap >= 4 and anchor_wall_ms >= 50:
-        publish("casp_anchor_fit", 0, 0)
+    if anchor_seed is not None and anchor_cap >= MIN_ANCHOR_EVALUATIONS and anchor_wall_ms >= 50:
+        publish("casp_anchor_fit", 0, fragment_evaluations)
         anchor_fit = fit_coordinate_anchors(
             sequence,
             anchor_seed.angles,
@@ -458,6 +515,9 @@ def fold(
         anchor_provenance = {"method": ANCHOR_FIT_VERSION, "termination": "insufficient_budget"}
     fitted_angles = anchor_fit.angles if anchor_fit else None
     fit_evaluations = anchor_fit.evaluations if anchor_fit else 0
+    if fragment_provenance is not None and fitted_angles is None:
+        publish("casp_anchor_fit", 1, fragment_evaluations + fit_evaluations)
+        raise ValueError("Fragment metric requires an eligible continuation anchor fit")
     fit_ms = anchor_fit.elapsed_ms if anchor_fit else 0
     pair_seed = None
     pair_seed_provenance = None
@@ -479,7 +539,7 @@ def fold(
                 "status": "insufficient_budget",
             }
     seed_evaluations = pair_seed.evaluations if pair_seed else 0
-    pre_search_evaluations = fit_evaluations + seed_evaluations
+    pre_search_evaluations = fit_evaluations + seed_evaluations + fragment_evaluations
     selection_anchors = anchor_seed.anchors if fitted_angles is not None else None
     if pair_seed is not None and pair_seed.selection_anchors is not None:
         selection_anchors = pair_seed.selection_anchors
@@ -529,6 +589,9 @@ def fold(
     components, ca, pivot_xyz = evaluate(angles)
     total = components.sum(axis=1)
     valid = np.isfinite(total)
+    if fragment_provenance is not None and not valid[0]:
+        publish("casp_fragment_initialization", 1, pre_search_evaluations + count)
+        raise ValueError("Fragment anchor fit was ineligible for CASP sampling")
     if not np.any(valid):
         raise ValueError("No chemically admissible initial CASP backbone")
     for i in np.flatnonzero(valid):
@@ -765,6 +828,8 @@ def fold(
         provenance["archive_selection"] = broad_selection
     if targeted_packing is not None:
         provenance["targeted_packing"] = targeted_packing
+    if fragment_provenance is not None:
+        provenance["fragment_bootstrap"] = fragment_provenance
     if coordinate_method != "sequential":
         provenance["coordinate_build"] = {
             "method": coordinate_method,
@@ -803,4 +868,5 @@ def fold(
         "evaluation_budget" if evaluations == coarse_limit else "wall_budget",
         refinement_status,
         provenance,
+        fragment_evaluations,
     )

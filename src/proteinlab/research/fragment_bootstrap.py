@@ -9,6 +9,7 @@ from proteinlab.engine.casp.anchor_fit import CoordinateAnchors, fit_coordinate_
 from proteinlab.engine.casp.energy import BatchEnergy
 from proteinlab.engine.casp.pair_embedding import torsions_from_local_shape
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
+from proteinlab.engine.casp.soft_clearance import MAX_EVALUATIONS as REPAIR_CALLS
 from proteinlab.engine.casp.soft_clearance import repair_soft_clearance
 from proteinlab.engine.casp.steric import StericTopology
 from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
@@ -17,10 +18,13 @@ from proteinlab.engine.geometry import BackboneModel
 from proteinlab.engine.structure import validate_geometry
 from proteinlab.research.ca_initializer import CAInitializerConfig, initialize_ca_target
 from proteinlab.research.fragment_metric import (
+    ROUNDS,
     embed_fragment_distances,
     estimate_fragment_distances,
 )
+from proteinlab.research.fragment_metric_packet import PreparedFragmentMetric
 from proteinlab.research.peptide_plane_initializer import (
+    MAX_SPAN_BUILDS,
     PeptidePlaneProjectionError,
     count_hard_overlaps,
     place_trans_peptide_planes,
@@ -28,6 +32,16 @@ from proteinlab.research.peptide_plane_initializer import (
 
 REGULARIZATION_CALLS = 64
 FIT_CALLS = 60
+PHASE_OFFSETS = (0.0, 0.5)
+MAX_PLANE_BOOTSTRAP_EVALUATIONS = (
+    ROUNDS
+    + 1
+    + REGULARIZATION_CALLS
+    + 1
+    + len(PHASE_OFFSETS) * (MAX_SPAN_BUILDS + 1 + FIT_CALLS)
+    + REPAIR_CALLS
+    + 2
+)
 BEAM = CAInitializerConfig(keep_candidates=8)
 
 
@@ -166,7 +180,7 @@ def _bootstrap_peptide_planes(
     topology = StericTopology.from_parameters(score_data().parameters, len(sequence))
     branches = []
     candidates = []
-    for offset in (0.0, 0.5):
+    for offset in PHASE_OFFSETS:
         context.checkpoint()
         remaining = context.remaining_seconds()
         if remaining is not None and remaining <= 0:
@@ -264,12 +278,47 @@ def bootstrap_fragment_metric(
     joint_peptide_planes: bool = False,
 ) -> FragmentBootstrap:
     """Reconstruct from the fragment metric, optionally searching joint trans-plane rolls."""
-    context = context or ExecutionContext()
     expected, weights, support, handedness = estimate_fragment_distances(
         len(sequence),
         placements,
         coordinates,
     )
+    return _bootstrap_metric(
+        sequence,
+        expected,
+        weights,
+        support,
+        handedness,
+        context=context or ExecutionContext(),
+        joint_peptide_planes=joint_peptide_planes,
+    )
+
+
+def bootstrap_prepared_fragment_metric(
+    metric: PreparedFragmentMetric, *, context: ExecutionContext | None = None
+) -> FragmentBootstrap:
+    """Consume screened donor statistics without revisiting the source fragment bank."""
+    return _bootstrap_metric(
+        metric.sequence,
+        metric.expected,
+        metric.weight,
+        metric.support,
+        metric.signs,
+        context=context or ExecutionContext(),
+        joint_peptide_planes=True,
+    )
+
+
+def _bootstrap_metric(
+    sequence: str,
+    expected: np.ndarray,
+    weights: np.ndarray,
+    support: np.ndarray,
+    handedness: np.ndarray,
+    *,
+    context: ExecutionContext,
+    joint_peptide_planes: bool,
+) -> FragmentBootstrap:
     trace, stress, alignment = embed_fragment_distances(expected, weights, handedness)
     regularized = regularize_ca_trace(trace, context)
     anchors = CoordinateAnchors(tuple(range(len(sequence))), regularized.coordinates)

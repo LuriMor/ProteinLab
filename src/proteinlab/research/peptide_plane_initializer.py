@@ -11,7 +11,7 @@ from proteinlab.engine.geometry import BackboneModel, backbone_parameters, wrap_
 from proteinlab.engine.structural_metrics import kabsch_ca
 
 _PHASE_COUNT = 36
-_MAX_SPAN_BUILDS = 12
+MAX_SPAN_BUILDS = 12
 _SPAN_TOLERANCE = 1e-8
 
 
@@ -44,7 +44,7 @@ def _project_spans(source: np.ndarray, spans: np.ndarray) -> tuple[np.ndarray, t
     """Apply minimum-motion Newton steps using the tridiagonal edge Gram matrix."""
     coordinates = source.copy()
     errors = []
-    for _ in range(_MAX_SPAN_BUILDS):
+    for _ in range(MAX_SPAN_BUILDS):
         difference = np.diff(coordinates, axis=0)
         observed = np.linalg.norm(difference, axis=-1)
         residual = observed - spans
