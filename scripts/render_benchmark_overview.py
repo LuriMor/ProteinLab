@@ -11,12 +11,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "docs/assets/benchmark-overview.png"
-SHARED = {
-    method["id"]: method["scores"]
-    for method in json.loads((ROOT / "docs/benchmarks/shared-target-results-v1.json").read_text())[
-        "methods"
-    ]
-}
+BENCHMARK = json.loads((ROOT / "docs/benchmarks/shared-target-results-v1.json").read_text())
+SHARED = {method["id"]: method["scores"] for method in BENCHMARK["methods"]}
+BY_TARGET = {row["target"]: row for row in BENCHMARK["grouped_comparison"]}
 # Ubiquitin and villin scores come from the exact-mask tables in the guide.
 METHODS = [
     "CASP Classical · profile",
@@ -38,7 +35,7 @@ DATA = np.array(
         [85.86, 73.57, *SHARED["casp-hybrid"]],
         [np.nan, np.nan, *SHARED["casp-hybrid-fusion"]],
         [34.54, 45.71, *SHARED["rosetta"]],
-        [np.nan, 72.86, *SHARED["quark"]],
+        [BY_TARGET["1UBQ"]["quark"], BY_TARGET["1VII"]["quark"], *SHARED["quark"]],
         [np.nan, np.nan, *SHARED["rosetta-cm"]],
         *[[np.nan, np.nan, *SHARED[method]] for method in ("sa", "ga", "remc", "hybrid")],
     ],
