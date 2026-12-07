@@ -30,4 +30,5 @@ build/
 !/tests/test_casp_inputs.py
 !/tests/test_casp_pair_geometry.py
 !/tests/test_casp_solver.py
+!/tests/test_fragment_metric.py
 /frontend/tests/

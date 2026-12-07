@@ -178,6 +178,11 @@ def test_soft_clearance_reuses_the_geometry_validated_by_anchor_fit(monkeypatch)
     assert point.wca == expected[0]
     assert point.total == expected.sum() + compiled(coordinates)[0]
     assert calls == 1
+    stock_point = _linearize(fitter, np.zeros(len(fitter.residues)), scorer, None)
+    assert stock_point is not None and stock_point.total == expected.sum()
+    assert stock_point.learned == 0.0
+    np.testing.assert_array_equal(stock_point.residual, point.residual)
+    assert calls == 2
 
 
 def test_pair_cache_rejects_coordinate_payloads_wrong_queries_and_changed_packets(

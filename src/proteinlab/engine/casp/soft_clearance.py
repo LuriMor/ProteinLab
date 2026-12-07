@@ -43,7 +43,7 @@ def _linearize(fitter, shift, scorer, compiled):
     if geometry is None or not geometry.hard_clear or geometry.rmsd > MAX_SOURCE_RMSD:
         return None
     cols = scorer.evaluate(geometry.coordinates, geometry.centers, angles[None])[0]
-    learned = float(compiled(geometry.coordinates)[0])
+    learned = float(compiled(geometry.coordinates)[0]) if compiled is not None else 0.0
     total = float(cols.sum() + learned)
     if not np.isfinite(total):
         return None
@@ -75,7 +75,7 @@ def _linearize(fitter, shift, scorer, compiled):
 
 
 def repair_soft_clearance(
-    guide: PairGeometryGuide,
+    guide: PairGeometryGuide | str,
     seed_angles: np.ndarray,
     inferred_ca: np.ndarray,
     *,
@@ -83,6 +83,9 @@ def repair_soft_clearance(
     remaining_seconds: Callable[[], float | None] | None = None,
 ) -> SoftClearanceResult:
     """Return the lowest-total hard-clear state within 1 Å of the inferred Cαs.
+
+    A sequence alone selects the stock coarse objective. A pair guide adds its
+    compiled learned term to that objective.
 
     The input seed is charged as one evaluation. An ineligible seed ends the
     stage. A deadline returns the best eligible completed state, if available.
@@ -111,9 +114,9 @@ def repair_soft_clearance(
 
     if expired():
         return result("wall_budget", 0)
-    sequence = guide.sequence
+    sequence = guide if isinstance(guide, str) else guide.sequence
     scorer = BatchEnergy(sequence, "cpu", steric="dense")
-    compiled = guide.compile()
+    compiled = None if isinstance(guide, str) else guide.compile()
     anchors = CoordinateAnchors(tuple(range(len(sequence))), inferred_ca)
     fitter = _AnchorFit(sequence, seed_angles, anchors)
     shift = np.zeros(len(fitter.residues))
