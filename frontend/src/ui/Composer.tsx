@@ -68,6 +68,18 @@ export function Composer({ draftState, library, setLibrary, navigate }: {
     setSubmissionError("");
     const path = resourcePath(apiRoutes.listEntryRuns.path, "entry_id", entry.id);
     let runId = options.runId;
+    if (!runId && !options.editorOnly && entry.source === "example") {
+      const preferred = entry.provenance?.preferred_run_id;
+      if (typeof preferred === "string") {
+        const saved = await loadResource<RunView>(
+          resourcePath(apiRoutes.getRun.path, "run_id", preferred), controller,
+        );
+        if (routeRequest.current !== controller || controller.signal.aborted) return;
+        if (saved.status === "ready" && saved.data.entry_id === entry.id && saved.data.status === "completed") {
+          runId = saved.data.id;
+        }
+      }
+    }
     if (!runId && !options.editorOnly) {
       const history = await loadResource<RunView[]>(path + "?limit=1", controller);
       if (routeRequest.current !== controller) return;
