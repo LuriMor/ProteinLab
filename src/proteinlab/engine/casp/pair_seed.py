@@ -6,12 +6,19 @@ from time import monotonic
 import numpy as np
 
 from proteinlab.engine.casp.anchor_fit import CoordinateAnchors, fit_coordinate_anchors
-from proteinlab.engine.casp.pair_embedding import MAX_ROUNDS, assemble
+from proteinlab.engine.casp.pair_embedding import (
+    MAX_ROUNDS,
+    assemble,
+    torsions_from_local_shape,
+    trans_bridge_shape,
+)
 from proteinlab.engine.casp.pair_geometry import PairGeometryGuide
 from proteinlab.engine.casp.pair_relax import TorsionRelax, relax_pair_geometry
+from proteinlab.engine.casp.soft_clearance import MAX_SOURCE_RMSD, repair_soft_clearance
 from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
 
 PAIR_SEED_POLICY = "learned-metric-frame-seed-v1"
+PAIR_BRIDGE_POLICY = "learned-metric-bridge-clearance-v1"
 _FIT_CAP = 94
 _RELAX_CAP = 100
 PAIR_SEED_CAP = MAX_ROUNDS + 1 + 2 + _FIT_CAP + _RELAX_CAP
@@ -23,6 +30,7 @@ class PairSeed:
     evaluations: int
     elapsed_ms: int
     provenance: dict
+    selection_anchors: CoordinateAnchors | None = None
 
 
 class _BootstrapTimeout(Exception):
@@ -30,13 +38,21 @@ class _BootstrapTimeout(Exception):
 
 
 def build_pair_seed(
-    guide: PairGeometryGuide, *, max_wall_ms: int, context: ExecutionContext
+    guide: PairGeometryGuide,
+    *,
+    max_wall_ms: int,
+    context: ExecutionContext,
+    bridge_rescue: bool = False,
 ) -> PairSeed:
     started = monotonic()
     deadline = started + max_wall_ms / 1000
-    provenance = {"policy": PAIR_SEED_POLICY, "status": "unusable_frames"}
+    provenance = {
+        "policy": PAIR_BRIDGE_POLICY if bridge_rescue else PAIR_SEED_POLICY,
+        "status": "unusable_frames",
+    }
     evaluations = 0
     starts = ()
+    selection_anchors = None
 
     def remaining() -> float:
         local = deadline - monotonic()
@@ -74,22 +90,78 @@ def build_pair_seed(
                 local, projected, mirror = hands[selected]
                 provenance["mirrored"] = mirror
                 checkpoint()
+                anchors = CoordinateAnchors(tuple(range(len(guide.sequence))), local[:, 1])
+                fit_context = ExecutionContext(
+                    checkpoint=context.checkpoint, remaining_seconds=remaining
+                )
                 fitted = fit_coordinate_anchors(
                     guide.sequence,
                     projected,
-                    CoordinateAnchors(tuple(range(len(guide.sequence))), local[:, 1]),
+                    anchors,
                     budget=ExecutionBudget(
                         max_evaluations=_FIT_CAP, max_wall_ms=max(1, int(remaining() * 1000))
                     ),
-                    context=ExecutionContext(
-                        checkpoint=context.checkpoint, remaining_seconds=remaining
-                    ),
+                    context=fit_context,
                 )
                 evaluations += fitted.evaluations
                 provenance["projection_evaluations"] = fitted.evaluations
                 if fitted.angles is not None:
                     starts = (fitted.angles,)
-                if remaining() > 0:
+                if bridge_rescue and not starts and remaining() >= 9:
+                    checkpoint()
+                    canonical, _ = relaxer.builder.coordinates(relaxer.builder.extended[None])
+                    evaluations += 1
+                    try:
+                        shape = trans_bridge_shape(local, canonical[0])
+                        bridge = torsions_from_local_shape(guide.sequence, shape)
+                    except ValueError:
+                        provenance["bridge_rescue"] = {"status": "degenerate", "evaluations": 1}
+                    else:
+                        checkpoint()
+                        alternative = fit_coordinate_anchors(
+                            guide.sequence,
+                            bridge,
+                            anchors,
+                            budget=ExecutionBudget(
+                                max_evaluations=_FIT_CAP,
+                                max_wall_ms=max(1, int(remaining() * 1000)),
+                            ),
+                            context=fit_context,
+                            clearance_continuation=True,
+                        )
+                        evaluations += alternative.evaluations
+                        source_rmsd = alternative.best_clear_rmsd_angstrom
+                        rescue = {
+                            "status": "projection_failed" if source_rmsd is None else "projected",
+                            "bridge_evaluations": 1 + alternative.evaluations,
+                            "source_rmsd_angstrom": source_rmsd,
+                        }
+                        provenance["bridge_rescue"] = rescue
+                        if (
+                            alternative.angles is not None
+                            and source_rmsd is not None
+                            and source_rmsd <= MAX_SOURCE_RMSD
+                        ):
+                            repair = repair_soft_clearance(
+                                guide,
+                                alternative.angles,
+                                anchors.coordinates,
+                                checkpoint=context.checkpoint,
+                                remaining_seconds=remaining,
+                            )
+                            evaluations += repair.evaluations
+                            rescue["repair_evaluations"] = repair.evaluations
+                            rescue["repair"] = repair.provenance
+                            if repair.angles is not None and (
+                                repair.provenance["best_total"] < repair.provenance["initial_total"]
+                            ):
+                                starts = (repair.angles,)
+                                selection_anchors = anchors
+                                rescue["status"] = "seeded"
+                                rescue["selection"] = "inferred_shape"
+                            else:
+                                rescue["status"] = "repair_failed"
+                if selection_anchors is None and remaining() > 0:
                     relaxed, _, calls = relax_pair_geometry(
                         relaxer,
                         fitted.angles if fitted.angles is not None else projected,
@@ -109,4 +181,6 @@ def build_pair_seed(
     except (np.linalg.LinAlgError, ValueError) as exc:
         provenance.update(status="unusable_geometry", detail=str(exc))
     provenance["starts"] = len(starts)
-    return PairSeed(starts, evaluations, round((monotonic() - started) * 1000), provenance)
+    return PairSeed(
+        starts, evaluations, round((monotonic() - started) * 1000), provenance, selection_anchors
+    )

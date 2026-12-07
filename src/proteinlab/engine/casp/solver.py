@@ -25,7 +25,7 @@ from proteinlab.engine.casp.guidance import (
 )
 from proteinlab.engine.casp.pair_geometry import PAIR_GEOMETRY_POLICY
 from proteinlab.engine.casp.pair_geometry_cache import cached_pair_geometry
-from proteinlab.engine.casp.pair_seed import PAIR_SEED_POLICY
+from proteinlab.engine.casp.pair_seed import PAIR_BRIDGE_POLICY, PAIR_SEED_POLICY
 from proteinlab.engine.casp.search import (
     MAX_SEQUENCE_LENGTH,
     MIN_EVALUATIONS,
@@ -60,6 +60,7 @@ CASP_ANCHORED_VERSION = "casp-backbone-v3"
 CASP_COMPACT_VERSION = "casp-backbone-v4"
 CASP_GEOMETRY_VERSION = "casp-backbone-v5"
 CASP_EMBEDDING_VERSION = "casp-backbone-v6"
+CASP_BRIDGE_VERSION = "casp-backbone-v7"
 CASP_SUMMARY_SCHEMA = "casp-summary-v1"
 CASP_REFINED_SCHEMAS = ("casp-refined-heavy-pdb-v1", "casp-refined-heavy-mmcif-v1")
 
@@ -80,12 +81,21 @@ class CaspGeometryConfig(CaspAnchoredConfig):
     )
 
 
+class CaspBridgeConfig(CaspGeometryConfig):
+    use_bridge_repair: bool = Field(
+        default=False,
+        title="Experimental peptide repair",
+        description="With learned pair geometry, try trans-peptide and steric repair when the initial projection clashes.",
+    )
+
+
 def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResult:
     started = monotonic()
     controls = {
         CASP_ANCHORED_VERSION: CaspAnchoredConfig,
         CASP_GEOMETRY_VERSION: CaspGeometryConfig,
         CASP_EMBEDDING_VERSION: CaspGeometryConfig,
+        CASP_BRIDGE_VERSION: CaspBridgeConfig,
     }.get(snapshot.implementation_version, CaspConfig)
     config = controls.model_validate(snapshot.parameters)
     restraints = ()
@@ -147,7 +157,9 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         compact_pivots=snapshot.implementation_version == CASP_COMPACT_VERSION
         or learned_geometry is not None,
         pair_geometry=learned_geometry,
-        embed_pair_geometry=snapshot.implementation_version == CASP_EMBEDDING_VERSION,
+        embed_pair_geometry=snapshot.implementation_version
+        in (CASP_EMBEDDING_VERSION, CASP_BRIDGE_VERSION),
+        bridge_pair_geometry=isinstance(config, CaspBridgeConfig) and config.use_bridge_repair,
     )
     anchor_fit = outcome.provenance.get("anchor_fit")
     if guide is not None and anchor_fit is not None:
@@ -159,7 +171,8 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
                 "reason": "No chemically valid anchor fit was available within the run budget",
             }
     stats = asdict(outcome.statistics)
-    if snapshot.implementation_version != CASP_EMBEDDING_VERSION:
+    embedded = snapshot.implementation_version in (CASP_EMBEDDING_VERSION, CASP_BRIDGE_VERSION)
+    if not embedded:
         stats.pop("pair_seed_evaluations")
         stats.pop("pair_seed_ms")
     summary = {
@@ -240,14 +253,25 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
             units="count",
             value=len(learned_geometry.pairs),
         )
-    if snapshot.implementation_version == CASP_EMBEDDING_VERSION:
+    if embedded:
+        seed_provenance = outcome.provenance.get("pair_seed", {})
         for name, units in (("pair_seed_evaluations", "count"), ("pair_seed_ms", "ms")):
             metrics[name] = Metric(
                 method="casp_search",
-                method_version=PAIR_SEED_POLICY,
+                method_version=seed_provenance.get("policy", PAIR_SEED_POLICY),
                 units=units,
                 value=stats[name],
             )
+        if snapshot.implementation_version == CASP_BRIDGE_VERSION:
+            rescue = seed_provenance.get("bridge_rescue", {})
+            inferred_rmsd = rescue.get("selected_source_rmsd_angstrom")
+            if inferred_rmsd is not None:
+                metrics["selected_inferred_shape_rmsd"] = Metric(
+                    method="casp_search",
+                    method_version=PAIR_BRIDGE_POLICY,
+                    units="angstrom",
+                    value=inferred_rmsd,
+                )
     metrics["anchor_positions"] = Metric(
         method="casp_search",
         method_version=SEARCH_VERSION,
@@ -300,12 +324,14 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
         CASP_COMPACT_VERSION: COMPACT_PIVOT_POLICY,
         CASP_GEOMETRY_VERSION: PAIR_GEOMETRY_POLICY,
         CASP_EMBEDDING_VERSION: PAIR_SEED_POLICY,
+        CASP_BRIDGE_VERSION: PAIR_BRIDGE_POLICY,
     }
     version_algorithms = {
         CASP_ANCHORED_VERSION: HYBRID_ID,
         CASP_COMPACT_VERSION: CLASSICAL_ID,
         CASP_GEOMETRY_VERSION: HYBRID_ID,
         CASP_EMBEDDING_VERSION: HYBRID_ID,
+        CASP_BRIDGE_VERSION: HYBRID_ID,
     }
     if version not in policies or version_algorithms.get(version, algorithm_id) != algorithm_id:
         raise ValueError("Unknown ProteinLab-CASP implementation version")
@@ -326,19 +352,28 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
                 **(
                     {"anchor_fit": ANCHOR_FIT_VERSION, "anchor_guidance": ANCHOR_GUIDE_POLICY}
                     if version
-                    in (CASP_ANCHORED_VERSION, CASP_GEOMETRY_VERSION, CASP_EMBEDDING_VERSION)
+                    in (
+                        CASP_ANCHORED_VERSION,
+                        CASP_GEOMETRY_VERSION,
+                        CASP_EMBEDDING_VERSION,
+                        CASP_BRIDGE_VERSION,
+                    )
                     else {}
                 ),
                 **({"local_move": COMPACT_PIVOT_POLICY} if version == CASP_COMPACT_VERSION else {}),
                 **(
                     {"pair_geometry": PAIR_GEOMETRY_POLICY}
-                    if version in (CASP_GEOMETRY_VERSION, CASP_EMBEDDING_VERSION)
+                    if version
+                    in (CASP_GEOMETRY_VERSION, CASP_EMBEDDING_VERSION, CASP_BRIDGE_VERSION)
                     else {}
                 ),
                 **(
                     {"pair_embedding": PAIR_SEED_POLICY}
-                    if version == CASP_EMBEDDING_VERSION
+                    if version in (CASP_EMBEDDING_VERSION, CASP_BRIDGE_VERSION)
                     else {}
+                ),
+                **(
+                    {"peptide_repair": PAIR_BRIDGE_POLICY} if version == CASP_BRIDGE_VERSION else {}
                 ),
             },
         },
@@ -350,6 +385,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             CASP_ANCHORED_VERSION: "casp-hybrid-anchor-controls-v1",
             CASP_GEOMETRY_VERSION: "casp-hybrid-geometry-controls-v1",
             CASP_EMBEDDING_VERSION: "casp-hybrid-geometry-controls-v1",
+            CASP_BRIDGE_VERSION: "casp-hybrid-bridge-controls-v1",
         }.get(version, "casp-assembly-controls-v1"),
         default_policy_version=policies[version],
         science=science,
@@ -357,6 +393,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             CASP_ANCHORED_VERSION: CaspAnchoredConfig,
             CASP_GEOMETRY_VERSION: CaspGeometryConfig,
             CASP_EMBEDDING_VERSION: CaspGeometryConfig,
+            CASP_BRIDGE_VERSION: CaspBridgeConfig,
         }.get(version, CaspConfig),
         representations=(Representation.BACKBONE,),
         default_representation=Representation.BACKBONE,

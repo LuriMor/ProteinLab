@@ -95,12 +95,13 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
   const anchorFitCalls = countMetric(run, "anchor_fit_evaluations") ?? 0;
   const anchorPositions = countMetric(run, "anchor_positions") ?? 0;
   const pairSeedCalls = countMetric(run, "pair_seed_evaluations") ?? 0;
+  const inferredShapeRmsd = countMetric(run, "selected_inferred_shape_rmsd");
   const stages = casp ? [
     { label: "Input preparation", elapsed: countMetric(run, "preparation_ms"), evaluations: 0 },
     ...(anchorFitCalls > 0 ? [{ label: "Anchor fit", elapsed: countMetric(run, "anchor_fit_ms"), evaluations: anchorFitCalls }] : []),
     ...(pairSeedCalls > 0 ? [{ label: "Pair-geometry initialization", elapsed: countMetric(run, "pair_seed_ms"), evaluations: pairSeedCalls }] : []),
     { label: "Fragment search", elapsed: countMetric(run, "sampling_ms"), evaluations: countMetric(run, "coarse_evaluations") },
-    { label: "Consensus selection", elapsed: countMetric(run, "selection_ms"), evaluations: 0 },
+    { label: inferredShapeRmsd == null ? "Consensus selection" : "Inferred-shape selection", elapsed: countMetric(run, "selection_ms"), evaluations: 0 },
     { label: "Heavy-atom refinement", elapsed: countMetric(run, "refinement_ms"), evaluations: countMetric(run, "atomic_evaluations") },
   ] : [{ label: genetic ? "Genetic algorithm" : replicaExchange ? "Replica exchange" : "Simulated annealing", elapsed, evaluations }];
   const liveScore = genetic ? population?.mean_objective ?? progress?.current_objective
@@ -116,7 +117,9 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
       <MetricGrid items={[
         { label: "Execution time", value: elapsed == null ? "Unavailable" : <>{number(elapsed / 1000)} <small>s</small></> },
         { label: "Total evaluations", value: number(evaluations) },
-        { label: casp ? "Selected backbone" : "Best backbone", value: number(casp ? score?.total : score?.total ?? progress?.best_objective), hint: casp ? "The saved model is selected by score and trajectory consensus." : "Lower reduced score is better for this objective; it is not structural accuracy." },
+        { label: casp ? "Selected backbone" : "Best backbone", value: number(casp ? score?.total : score?.total ?? progress?.best_objective), hint: inferredShapeRmsd != null
+          ? `The saved backbone matches the shape inferred from pair distributions to ${number(inferredShapeRmsd)} Å Cα RMSD.`
+          : casp ? "The saved model is selected by score and trajectory consensus." : "Lower reduced score is better for this objective; it is not structural accuracy." },
         { label: "Score reduction", value: <Reduction initial={initial?.total} best={score?.total} />,
           hint: "100 × (initial − best) / |initial|. Unavailable for a zero initial score; negative means the objective increased. Not an accuracy percentage." },
       ]} />

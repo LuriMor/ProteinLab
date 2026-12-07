@@ -7,6 +7,7 @@ import pytest
 
 from proteinlab.engine.casp import pair_geometry_cache
 from proteinlab.engine.casp.inputs import PreparedInput
+from proteinlab.engine.casp.pair_embedding import trans_bridge_shape
 from proteinlab.engine.casp.pair_geometry import (
     OUTPUT_BINS,
     TRROSETTA_MODEL_SHA256,
@@ -20,6 +21,23 @@ from proteinlab.engine.contracts import ExecutionBudget, ExecutionContext
 from proteinlab.engine.structure import validate_geometry
 
 SEQUENCE = "AGTGAALVAGAT"
+
+
+def test_trans_bridge_preserves_calpha_and_recovers_ideal_junction_lengths():
+    builder = ParallelBackbone(SEQUENCE)
+    canonical = builder.coordinates(builder.extended[None])[0][0]
+    rotation = np.array([[0.0, 1, 0], [0, 0, 1], [1, 0, 0]])
+    local = canonical @ rotation + [5, 7, -8]
+    local[1:, 0, 1] += 0.7
+    local[:-1, 2, 2] += 0.4
+    restored = trans_bridge_shape(local, canonical)
+    np.testing.assert_array_equal(restored[:, 1], local[:, 1])
+    np.testing.assert_allclose(
+        np.linalg.norm(restored[1:, 0] - restored[:-1, 2], axis=1),
+        np.linalg.norm(canonical[1:, 0] - canonical[:-1, 2], axis=1),
+        atol=1e-12,
+        rtol=0,
+    )
 
 
 def _packet(*, polar_support=True, **extra):

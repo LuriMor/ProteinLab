@@ -20,6 +20,8 @@ ANCHOR_FIT_VERSION = "masked-ca-damped-least-squares-v1"
 CLEARANCE_MARGIN_ANGSTROM = 0.08
 TORSION_BOUND = pi / 2
 MAX_STEP = pi / 9
+CLEARANCE_CONTINUATION_CALLS = 24
+CLEARANCE_RESIDUAL_MULTIPLIER = 10.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,6 +184,18 @@ class _AnchorFit:
         )
 
 
+def _emphasize_clearance(value, sites: int):
+    _, rmsd, clear, angles, jacobian, residual = value
+    if jacobian is None:
+        return value
+    jacobian = jacobian.copy()
+    residual = residual.copy()
+    # Three positional residuals per anchor precede the contact clearance rows.
+    jacobian[3 * sites :] *= CLEARANCE_RESIDUAL_MULTIPLIER
+    residual[3 * sites :] *= CLEARANCE_RESIDUAL_MULTIPLIER
+    return float(residual @ residual), rmsd, clear, angles, jacobian, residual
+
+
 def fit_coordinate_anchors(
     sequence: str,
     seed: np.ndarray,
@@ -189,6 +203,7 @@ def fit_coordinate_anchors(
     *,
     budget: ExecutionBudget,
     context: ExecutionContext | None = None,
+    clearance_continuation: bool = False,
 ) -> AnchorFitResult:
     """Fit only the supplied observations and retain the best hard-clear backbone.
 
@@ -208,6 +223,7 @@ def fit_coordinate_anchors(
     clear = best[3] if best[2] else None
     best_rmsd = best[1] if best[2] else None
     damping = 1.0
+    switch_after = budget.max_evaluations - CLEARANCE_CONTINUATION_CALLS
     termination = "evaluation_budget"
     while evaluations < budget.max_evaluations:
         context.checkpoint()
@@ -215,6 +231,11 @@ def fit_coordinate_anchors(
         if monotonic() >= deadline or (remaining is not None and remaining <= 0):
             termination = "wall_budget"
             break
+        emphasize_clearance = clearance_continuation and switch_after > 0
+        if emphasize_clearance and evaluations == switch_after:
+            # Reweight the retained derivatives without charging another geometry evaluation.
+            best = _emphasize_clearance(best, len(fitter.sites))
+            damping = 1.0
         jacobian, residual = best[4:]
         if jacobian is None:
             termination = "degenerate_fit"
@@ -234,6 +255,8 @@ def fit_coordinate_anchors(
         evaluations += 1
         if candidate[2] and (best_rmsd is None or candidate[1] < best_rmsd):
             clear, best_rmsd = candidate[3], candidate[1]
+        if emphasize_clearance and evaluations > switch_after:
+            candidate = _emphasize_clearance(candidate, len(fitter.sites))
         if candidate[0] < best[0]:
             shift, best = proposed, candidate
             damping = max(damping * 0.5, 1e-6)

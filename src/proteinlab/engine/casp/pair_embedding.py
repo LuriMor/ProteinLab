@@ -117,6 +117,34 @@ def torsions_from_local_shape(sequence, points):
     return result
 
 
+def trans_bridge_shape(local: np.ndarray, canonical: np.ndarray) -> np.ndarray:
+    """Place ideal trans peptide planes along the inferred adjacent Cα directions."""
+    canonical_axes = unit(canonical[1:, 1] - canonical[:-1, 1])
+    canonical_midpoints = (canonical[1:, 1] + canonical[:-1, 1]) / 2
+    canonical_c = canonical[:-1, 2] - canonical_midpoints
+    canonical_n = canonical[1:, 0] - canonical_midpoints
+    c_axial = np.sum(canonical_c * canonical_axes, axis=-1, keepdims=True)
+    n_axial = np.sum(canonical_n * canonical_axes, axis=-1, keepdims=True)
+    canonical_radial = unit(canonical_c - c_axial * canonical_axes)
+    c_radial = np.sum(canonical_c * canonical_radial, axis=-1, keepdims=True)
+    n_radial = np.sum(canonical_n * canonical_radial, axis=-1, keepdims=True)
+
+    displacement = local[1:, 1] - local[:-1, 1]
+    axes = unit(displacement)
+    midpoints = (local[1:, 1] + local[:-1, 1]) / 2
+    # Both learned endpoints vote for a single rotation around the new peptide axis.
+    radial = c_radial * (local[:-1, 2] - midpoints) + n_radial * (local[1:, 0] - midpoints)
+    radial -= np.sum(radial * axes, axis=-1, keepdims=True) * axes
+    valid = (np.linalg.norm(radial, axis=-1) > 1e-10) & (
+        np.linalg.norm(displacement, axis=-1) > 1e-10
+    )
+    radial = unit(radial)
+    result = local.copy()
+    result[:-1, 2][valid] = (midpoints + c_axial * axes + c_radial * radial)[valid]
+    result[1:, 0][valid] = (midpoints + n_axial * axes + n_radial * radial)[valid]
+    return result
+
+
 def assemble(guide, checkpoint, charge_stress):
     builder = ParallelBackbone(guide.sequence)
     plane = SparseOrientation(guide.sequence, guide.pairs, **guide.angular_distributions)

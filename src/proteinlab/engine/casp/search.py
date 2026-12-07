@@ -22,7 +22,12 @@ from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.energy import TERMS, BatchEnergy, DistanceRestraint
 from proteinlab.engine.casp.inputs import PreparedInput, prepare
 from proteinlab.engine.casp.pair_geometry import PairGeometryGuide
-from proteinlab.engine.casp.pair_seed import PAIR_SEED_CAP, PAIR_SEED_POLICY, build_pair_seed
+from proteinlab.engine.casp.pair_seed import (
+    PAIR_BRIDGE_POLICY,
+    PAIR_SEED_CAP,
+    PAIR_SEED_POLICY,
+    build_pair_seed,
+)
 from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.contracts import (
     Contract,
@@ -351,6 +356,7 @@ def fold(
     compact_pivots: bool = False,
     pair_geometry: PairGeometryGuide | None = None,
     embed_pair_geometry: bool = False,
+    bridge_pair_geometry: bool = False,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -451,13 +457,20 @@ def fold(
                 pair_geometry,
                 max_wall_ms=seed_wall_ms,
                 context=ExecutionContext(checkpoint=checkpoint, remaining_seconds=remaining),
+                bridge_rescue=bridge_pair_geometry,
             )
             pair_seed_provenance = pair_seed.provenance
         else:
-            pair_seed_provenance = {"policy": PAIR_SEED_POLICY, "status": "insufficient_budget"}
+            pair_seed_provenance = {
+                "policy": PAIR_BRIDGE_POLICY if bridge_pair_geometry else PAIR_SEED_POLICY,
+                "status": "insufficient_budget",
+            }
     seed_evaluations = pair_seed.evaluations if pair_seed else 0
     pre_search_evaluations = fit_evaluations + seed_evaluations
-    archive = _Archive(len(sequence), anchor_seed.anchors if fitted_angles is not None else None)
+    selection_anchors = anchor_seed.anchors if fitted_angles is not None else None
+    if pair_seed is not None and pair_seed.selection_anchors is not None:
+        selection_anchors = pair_seed.selection_anchors
+    archive = _Archive(len(sequence), selection_anchors)
     sampling_started = elapsed()
     search_budget = budget.max_evaluations - pre_search_evaluations
     count = min(config.trajectories, max(4, search_budget // 4))
@@ -711,6 +724,14 @@ def fold(
         )
         provenance["anchor_fit"] = anchor_provenance
     if pair_seed_provenance is not None:
+        if (
+            pair_seed is not None
+            and pair_seed.selection_anchors is not None
+            and archive.anchor_best is not None
+        ):
+            pair_seed_provenance["bridge_rescue"]["selected_source_rmsd_angstrom"] = (
+                archive.anchor_best[0]
+            )
         provenance["pair_seed"] = pair_seed_provenance
     if pivots is not None:
         provenance["local_move"] = {

@@ -79,6 +79,19 @@ Four additional ordinary soluble proteins or domains were selected and mapped be
 
 The selected models remained overextended on all four targets. Independent Classical accuracy is below the 40 GDT-TS milestone. The masked-coordinate gains depend on declared structural observations and are evaluated separately.
 
+## Matched native fragment supply in Classical v4
+
+A sequence-only comparison replaced the three 3-mer and three 9-mer proposals at each query position with rank-preserving candidates from the local 2011 VALL banks. It screened exact targets and high-overlap donors, and kept the original proposal counts, all other widths, secondary-state information, molecular score and search schedule. The picker logs identify Rosetta 2025.37 as the fragment producer. All 18 CUDA folds used eight trajectories and 512 scoring evaluations. [Bank provenance and validation](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-native-fragment-inputs-v1/REPORT.md)
+
+| Fixed target mask | Empirical fragments | Position-matched fragments |
+| --- | ---: | ---: |
+| T1152-D1 | 29.89 | 30.44 |
+| T1006-D1 | 28.57 | 28.25 |
+| T0815-D1 | 16.91 | 16.75 |
+| Equal-target hold-out mean | 22.74 | 22.50 |
+
+All selected and retained models passed independent backbone geometry and hard-steric checks. The hold-out mean of each seed's best retained candidate rose from 23.87 to 24.16, while selected accuracy fell 0.24 points. The precomputed native fragment picker required 281–593 wall seconds per target. The study measures conditional folding from cached data, with differing input preparation costs. [Independent assessment and reproduction](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-native-fragment-folds-v1/independent-assessment/REPORT.md)
+
 ## Other verification
 
 The managed API and CUDA worker completed an opt-in Hybrid v3 run for T1152-D1, fitted 46 ESMFold anchors in 78 evaluations and returned a valid backbone within the 512-evaluation total. The receipt records the PDB, mmCIF and JSON artifact hashes. The temporary test run was removed afterward.
