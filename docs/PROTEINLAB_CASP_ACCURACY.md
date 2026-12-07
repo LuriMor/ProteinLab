@@ -79,6 +79,17 @@ Four additional ordinary soluble proteins or domains were selected and mapped be
 
 The selected models remained overextended on all four targets. Independent Classical accuracy is below the 40 GDT-TS milestone. The masked-coordinate gains depend on declared structural observations and are evaluated separately.
 
+### Pseudolikelihood couplings on matched alignments
+
+A contact-only screen compared official PLMC pseudolikelihood couplings with the existing mean-field and mutual-information ranks. Each method used the same rows, high-coverage variable columns and exact identity weights. Before experimental scoring, the screen fixed the primary outcome as precision among the top L/5 ranked pairs at least 24 positions apart, counting Cα distances below 8 Å. [Official PLMC source and protein options](https://github.com/debbiemarkslab/plmc/blob/18c9e55e3bd2f14f4968be19a807b401996c929a/README.md) · [Sealed ranking and assessment](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-plmc-contacts-v1/REPORT.md)
+
+| Target | PLMC | Mean-field | Mutual information |
+| --- | ---: | ---: | ---: |
+| ACBP-2ABD | 9/17 | 11/17 | 10/17 |
+| T0816-D1 | 1/13 | 0/13 | 1/13 |
+
+On ACBP, PLMC recovered 27 of the top 43 contacts at separation at least 12 versus 21 for mean-field. It reached the frozen 100-iteration cap at 71.4 seconds with one effective OpenMP thread. T0816 converged in 2.3 seconds, with seven effective rows and limited inference depth. PLMC missed the prespecified long-range gate on both targets, and the screen stopped before folding. [Full assessment](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-plmc-contacts-v1/assessment.json)
+
 ## Matched native fragment supply in Classical v4
 
 A sequence-only comparison replaced the three 3-mer and three 9-mer proposals at each query position with rank-preserving candidates from the local 2011 VALL banks. It screened exact targets and high-overlap donors, and kept the original proposal counts, all other widths, secondary-state information, molecular score and search schedule. The picker logs identify Rosetta 2025.37 as the fragment producer. All 18 CUDA folds used eight trajectories and 512 scoring evaluations. [Bank provenance and validation](/mnt/proteinlab-ssd/.local/evidence/proteinlab-casp-native-fragment-inputs-v1/REPORT.md)

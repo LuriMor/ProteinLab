@@ -17,6 +17,7 @@ from proteinlab.engine.casp.anchor_fit import (
     SeededAnchors,
     fit_coordinate_anchors,
 )
+from proteinlab.engine.casp.broad_rank import BROAD_DISTANCE_RANK_POLICY, prepare_rank
 from proteinlab.engine.casp.compact import COMPACT_PIVOT_POLICY, TRIALS_PER_PIVOT, CompactPivots
 from proteinlab.engine.casp.coordinates import BatchBackbone
 from proteinlab.engine.casp.energy import TERMS, BatchEnergy, DistanceRestraint
@@ -357,6 +358,7 @@ def fold(
     pair_geometry: PairGeometryGuide | None = None,
     embed_pair_geometry: bool = False,
     bridge_pair_geometry: bool = False,
+    rank_broad_distances: bool = False,
 ) -> CaspOutcome:
     """Fold with no database, HTTP, or user-interface dependency."""
     started = monotonic()
@@ -638,6 +640,31 @@ def fold(
     selection_started = elapsed()
     publish("casp_selection", sweeps, evaluations + pre_search_evaluations)
     chosen = archive.select()
+    broad_selection = None
+    if (
+        rank_broad_distances
+        and embed_pair_geometry
+        and pair_geometry is not None
+        and anchor_seed is None
+        and archive.anchor_best is None
+    ):
+        ranker = prepare_rank(pair_geometry)
+        if ranker is not None:
+            checkpoint()
+            records = [chosen, *archive.retained()]
+            coordinates, _ = backbone.coordinates(np.stack([record.angles for record in records]))
+            if coordinate_xp is not np:
+                coordinates = coordinate_xp.asnumpy(coordinates)
+            stress = ranker.score(coordinates)
+            winner = int(np.argmin(stress))
+            chosen = records[winner]
+            broad_selection = {
+                "policy": BROAD_DISTANCE_RANK_POLICY,
+                "edges": len(ranker.first),
+                "models": len(records),
+                "consensus_stress_angstrom": float(stress[0]),
+                "selected_stress_angstrom": float(stress[winner]),
+            }
     selected = backbone.model(chosen.angles)
     selection_ms = elapsed() - selection_started
     refinement_started = elapsed()
@@ -713,6 +740,8 @@ def fold(
         "guidance": guide_provenance,
         "restraints": len(restraints),
     }
+    if broad_selection is not None:
+        provenance["archive_selection"] = broad_selection
     if coordinate_method != "sequential":
         provenance["coordinate_build"] = {
             "method": coordinate_method,

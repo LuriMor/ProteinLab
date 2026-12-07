@@ -61,6 +61,26 @@ def _knots(angular_probabilities):
     return -np.log((p + SOURCE_EPSILON) / (p[:, -1:] + SOURCE_EPSILON))
 
 
+def local_beta_offsets(sequence):
+    """Use CCD Cβ offsets, with alanine as the virtual glycine proxy."""
+    return np.stack([_template_proxies("A" if code == "G" else code)[1] for code in sequence])
+
+
+def beta_coordinates(xp, xyz, offsets):
+    """Place the Cβ offsets in a batch of N/Cα/C backbone frames."""
+    n, ca, c = (xyz[:, :, index] for index in range(3))
+    along, ok_along = _unit(xp, c - ca)
+    normal, ok_normal = _unit(xp, xp.cross(along, n - ca))
+    across = xp.cross(normal, along)
+    cb = (
+        ca
+        + along * offsets[:, 0, None]
+        + across * offsets[:, 1, None]
+        + normal * offsets[:, 2, None]
+    )
+    return cb, ok_along & ok_normal & xp.isfinite(cb).all(axis=-1)
+
+
 class SparseOrientation:
     """Compile unordered sparse pairs and bind a NumPy or CuPy backend.
 
@@ -119,23 +139,14 @@ class SparseOrientation:
         self.table = xp.asarray(table)
         self.seconds = xp.asarray(_spline_seconds(table))
         self.origins = xp.asarray(ORIGIN)
-        # Existing CCD local Cβ offsets, with the same replacement as a temporary Ala for Gly.
-        cb = np.stack([_template_proxies("A" if code == "G" else code)[1] for code in sequence])
-        self.local_cb = xp.asarray(cb)
+        self.local_cb = xp.asarray(local_beta_offsets(sequence))
         self.first, self.second = xp.asarray(i), xp.asarray(j)
         self.pair_rows = xp.arange(len(i))[None, :, None]
         self.channel_rows = xp.arange(len(CHANNELS))[None, None, :]
 
     def beta_coordinates(self, xyz):
         """Place CCD Cβ and virtual glycine Cβ in the supplied prefix backbone frame."""
-        xp = self.xp
-        n, ca, c = (xyz[:, :, index] for index in range(3))
-        along, ok_along = _unit(xp, c - ca)
-        normal, ok_normal = _unit(xp, xp.cross(along, n - ca))
-        across = xp.cross(normal, along)
-        off = self.local_cb
-        cb = ca + along * off[:, 0, None] + across * off[:, 1, None] + normal * off[:, 2, None]
-        return cb, ok_along & ok_normal & xp.isfinite(cb).all(axis=-1)
+        return beta_coordinates(self.xp, xyz, self.local_cb)
 
     def evaluate_angles(self, angles, valid=None):
         """Interpolate angular likelihoods in [B,P,5] channel order."""

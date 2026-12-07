@@ -27,6 +27,7 @@ from proteinlab.engine.casp.solver import (
     CASP_ANCHORED_VERSION,
     CASP_BRIDGE_VERSION,
     CASP_COMPACT_VERSION,
+    CASP_DISTANCE_RANK_VERSION,
     CASP_EMBEDDING_VERSION,
     CASP_GEOMETRY_VERSION,
     CASP_IDS,
@@ -212,14 +213,17 @@ def test_migration_manifest_matches_installed_solver():
         ("0017", CASP_GEOMETRY_VERSION),
         ("0018", CASP_EMBEDDING_VERSION),
         ("0019", CASP_BRIDGE_VERSION),
+        ("0020", CASP_DISTANCE_RANK_VERSION),
     ):
         geometry = installed_casp(HYBRID_ID, version=version)
         pin = json.loads((ROOT / f"migrations/data/casp-hybrid-{migration}.json").read_text())
         assert pin["version"] == geometry.implementation_version
         assert pin["specification"] == geometry.manifest()
         assert geometry.parameter_model().use_pair_geometry is False
-        if version == CASP_BRIDGE_VERSION:
+        if version in (CASP_BRIDGE_VERSION, CASP_DISTANCE_RANK_VERSION):
             assert geometry.parameter_model().use_bridge_repair is False
+        if version == CASP_DISTANCE_RANK_VERSION:
+            assert geometry.parameter_model().use_distance_rank is False
 
 
 def test_casp_sequence_limit_is_independent_of_reference_and_legacy_limits(app):
@@ -296,7 +300,9 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         path = f"/v1/runs/{run_id}"
         run = client.get(path).json()["data"]
         assert run["status"] == "completed", run
-        expected_version = CASP_BRIDGE_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
+        expected_version = (
+            CASP_DISTANCE_RANK_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
+        )
         assert run["snapshot"]["implementation_version"] == expected_version
         assert run["evaluations"] <= 128
         if algorithm == "casp-hybrid":

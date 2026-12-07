@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChartNoAxesCombined, FlaskConical, GitCompareArrows } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 import type { AnnealingTracePointView, GeneticTracePointView, HybridAnalysisView, Objective, RunAnalysisView, RunView } from "../api.generated";
-import { object } from "../parameters";
+import { numeric, object } from "../parameters";
 import { HeavyAtomChemistry, HybridOptimizer } from "./HybridResults";
 import { Help } from "./primitives";
 import { ReplicaExchangeResults } from "./ReplicaExchangeResults";
@@ -96,12 +96,15 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
   const anchorPositions = countMetric(run, "anchor_positions") ?? 0;
   const pairSeedCalls = countMetric(run, "pair_seed_evaluations") ?? 0;
   const inferredShapeRmsd = countMetric(run, "selected_inferred_shape_rmsd");
+  const distanceRank = numeric(object(object(run.result?.metrics?.archive_selection).value).selected_stress_angstrom);
+  const selectionLabel = distanceRank != null ? "Learned-distance selection"
+    : inferredShapeRmsd != null ? "Inferred-shape selection" : "Consensus selection";
   const stages = casp ? [
     { label: "Input preparation", elapsed: countMetric(run, "preparation_ms"), evaluations: 0 },
     ...(anchorFitCalls > 0 ? [{ label: "Anchor fit", elapsed: countMetric(run, "anchor_fit_ms"), evaluations: anchorFitCalls }] : []),
     ...(pairSeedCalls > 0 ? [{ label: "Pair-geometry initialization", elapsed: countMetric(run, "pair_seed_ms"), evaluations: pairSeedCalls }] : []),
     { label: "Fragment search", elapsed: countMetric(run, "sampling_ms"), evaluations: countMetric(run, "coarse_evaluations") },
-    { label: inferredShapeRmsd == null ? "Consensus selection" : "Inferred-shape selection", elapsed: countMetric(run, "selection_ms"), evaluations: 0 },
+    { label: selectionLabel, elapsed: countMetric(run, "selection_ms"), evaluations: 0 },
     { label: "Heavy-atom refinement", elapsed: countMetric(run, "refinement_ms"), evaluations: countMetric(run, "atomic_evaluations") },
   ] : [{ label: genetic ? "Genetic algorithm" : replicaExchange ? "Replica exchange" : "Simulated annealing", elapsed, evaluations }];
   const liveScore = genetic ? population?.mean_objective ?? progress?.current_objective
@@ -117,7 +120,9 @@ function Optimizer({ run, analysis, initial }: { run: RunView; analysis?: RunAna
       <MetricGrid items={[
         { label: "Execution time", value: elapsed == null ? "Unavailable" : <>{number(elapsed / 1000)} <small>s</small></> },
         { label: "Total evaluations", value: number(evaluations) },
-        { label: casp ? "Selected backbone" : "Best backbone", value: number(casp ? score?.total : score?.total ?? progress?.best_objective), hint: inferredShapeRmsd != null
+        { label: casp ? "Selected backbone" : "Best backbone", value: number(casp ? score?.total : score?.total ?? progress?.best_objective), hint: distanceRank != null
+          ? `The selected backbone has ${number(distanceRank)} Å weighted Cβ distance error against the learned map.`
+          : inferredShapeRmsd != null
           ? `The saved backbone matches the shape inferred from pair distributions to ${number(inferredShapeRmsd)} Å Cα RMSD.`
           : casp ? "The saved model is selected by score and trajectory consensus." : "Lower reduced score is better for this objective; it is not structural accuracy." },
         { label: "Score reduction", value: <Reduction initial={initial?.total} best={score?.total} />,

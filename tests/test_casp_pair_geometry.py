@@ -7,6 +7,7 @@ import pytest
 
 from proteinlab.engine.casp import pair_geometry_cache
 from proteinlab.engine.casp.anchor_fit import CoordinateAnchors, _AnchorFit
+from proteinlab.engine.casp.broad_rank import BROAD_DISTANCE_RANK_POLICY, prepare_rank
 from proteinlab.engine.casp.energy import BatchEnergy
 from proteinlab.engine.casp.inputs import PreparedInput
 from proteinlab.engine.casp.pair_embedding import trans_bridge_shape
@@ -84,6 +85,36 @@ def test_geometry_score_is_rigid_invariant_and_search_respects_budget():
     assert result.provenance["pair_seed"]["status"] == "insufficient_budget"
     assert validate_geometry(result.selected).valid
     assert np.isfinite(result.selected_objective.raw_components["restraint"])
+
+
+def test_broad_distances_select_from_the_same_retained_archive():
+    guide = read_pair_geometry(SEQUENCE, _packet())
+    options = {
+        "prepared": PreparedInput(SEQUENCE, (), {}),
+        "pair_geometry": guide,
+        "embed_pair_geometry": True,
+        "compact_pivots": True,
+        "coordinate_method": "prefix-cpu",
+        "seed": 8,
+        "config": CaspConfig(trajectories=4, refine=False, device="cpu"),
+        "budget": ExecutionBudget(max_evaluations=120, max_wall_ms=30_000),
+    }
+    stock = fold(SEQUENCE, **options)
+    ranked = fold(SEQUENCE, **options, rank_broad_distances=True)
+    assert stock.evaluations == ranked.evaluations == 120
+    np.testing.assert_array_equal(
+        [row.model.coordinates for row in stock.archive],
+        [row.model.coordinates for row in ranked.archive],
+    )
+    candidates = [stock.selected, *(row.model for row in stock.archive)]
+    rank = prepare_rank(guide)
+    assert rank is not None
+    scores = rank.score(np.stack([model.coordinates for model in candidates]))
+    np.testing.assert_array_equal(
+        ranked.selected.coordinates, candidates[np.argmin(scores)].coordinates
+    )
+    assert ranked.provenance["archive_selection"]["policy"] == BROAD_DISTANCE_RANK_POLICY
+    assert "archive_selection" not in stock.provenance
 
 
 def test_pair_bootstrap_falls_back_and_charges_for_unusable_frames():

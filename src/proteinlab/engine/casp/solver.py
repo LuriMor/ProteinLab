@@ -16,6 +16,7 @@ from proteinlab.engine.atomic import (
 from proteinlab.engine.atomic_packing import PACKING_VERSION
 from proteinlab.engine.backbone_result import backbone_artifacts, backbone_science
 from proteinlab.engine.casp.anchor_fit import ANCHOR_FIT_VERSION
+from proteinlab.engine.casp.broad_rank import BROAD_DISTANCE_RANK_POLICY
 from proteinlab.engine.casp.compact import COMPACT_PIVOT_POLICY
 from proteinlab.engine.casp.guidance import (
     ANCHOR_GUIDE_POLICY,
@@ -61,6 +62,8 @@ CASP_COMPACT_VERSION = "casp-backbone-v4"
 CASP_GEOMETRY_VERSION = "casp-backbone-v5"
 CASP_EMBEDDING_VERSION = "casp-backbone-v6"
 CASP_BRIDGE_VERSION = "casp-backbone-v7"
+CASP_DISTANCE_RANK_VERSION = "casp-backbone-v8"
+_EMBEDDING_VERSIONS = (CASP_EMBEDDING_VERSION, CASP_BRIDGE_VERSION, CASP_DISTANCE_RANK_VERSION)
 CASP_SUMMARY_SCHEMA = "casp-summary-v1"
 CASP_REFINED_SCHEMAS = ("casp-refined-heavy-pdb-v1", "casp-refined-heavy-mmcif-v1")
 
@@ -89,6 +92,14 @@ class CaspBridgeConfig(CaspGeometryConfig):
     )
 
 
+class CaspDistanceRankConfig(CaspBridgeConfig):
+    use_distance_rank: bool = Field(
+        default=False,
+        title="Select by learned distances",
+        description="With learned pair geometry, select the retained model that best matches the broad Cβ distance map.",
+    )
+
+
 def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResult:
     started = monotonic()
     controls = {
@@ -96,6 +107,7 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         CASP_GEOMETRY_VERSION: CaspGeometryConfig,
         CASP_EMBEDDING_VERSION: CaspGeometryConfig,
         CASP_BRIDGE_VERSION: CaspBridgeConfig,
+        CASP_DISTANCE_RANK_VERSION: CaspDistanceRankConfig,
     }.get(snapshot.implementation_version, CaspConfig)
     config = controls.model_validate(snapshot.parameters)
     restraints = ()
@@ -157,9 +169,10 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         compact_pivots=snapshot.implementation_version == CASP_COMPACT_VERSION
         or learned_geometry is not None,
         pair_geometry=learned_geometry,
-        embed_pair_geometry=snapshot.implementation_version
-        in (CASP_EMBEDDING_VERSION, CASP_BRIDGE_VERSION),
+        embed_pair_geometry=snapshot.implementation_version in _EMBEDDING_VERSIONS,
         bridge_pair_geometry=isinstance(config, CaspBridgeConfig) and config.use_bridge_repair,
+        rank_broad_distances=isinstance(config, CaspDistanceRankConfig)
+        and config.use_distance_rank,
     )
     anchor_fit = outcome.provenance.get("anchor_fit")
     if guide is not None and anchor_fit is not None:
@@ -171,7 +184,7 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
                 "reason": "No chemically valid anchor fit was available within the run budget",
             }
     stats = asdict(outcome.statistics)
-    embedded = snapshot.implementation_version in (CASP_EMBEDDING_VERSION, CASP_BRIDGE_VERSION)
+    embedded = snapshot.implementation_version in _EMBEDDING_VERSIONS
     if not embedded:
         stats.pop("pair_seed_evaluations")
         stats.pop("pair_seed_ms")
@@ -262,7 +275,7 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
                 units=units,
                 value=stats[name],
             )
-        if snapshot.implementation_version == CASP_BRIDGE_VERSION:
+        if snapshot.implementation_version in (CASP_BRIDGE_VERSION, CASP_DISTANCE_RANK_VERSION):
             rescue = seed_provenance.get("bridge_rescue", {})
             inferred_rmsd = rescue.get("selected_source_rmsd_angstrom")
             if inferred_rmsd is not None:
@@ -272,6 +285,13 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
                     units="angstrom",
                     value=inferred_rmsd,
                 )
+    if selection := outcome.provenance.get("archive_selection"):
+        metrics["archive_selection"] = Metric(
+            method="casp_search",
+            method_version=BROAD_DISTANCE_RANK_POLICY,
+            units="status",
+            value=selection,
+        )
     metrics["anchor_positions"] = Metric(
         method="casp_search",
         method_version=SEARCH_VERSION,
@@ -325,6 +345,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
         CASP_GEOMETRY_VERSION: PAIR_GEOMETRY_POLICY,
         CASP_EMBEDDING_VERSION: PAIR_SEED_POLICY,
         CASP_BRIDGE_VERSION: PAIR_BRIDGE_POLICY,
+        CASP_DISTANCE_RANK_VERSION: BROAD_DISTANCE_RANK_POLICY,
     }
     version_algorithms = {
         CASP_ANCHORED_VERSION: HYBRID_ID,
@@ -332,6 +353,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
         CASP_GEOMETRY_VERSION: HYBRID_ID,
         CASP_EMBEDDING_VERSION: HYBRID_ID,
         CASP_BRIDGE_VERSION: HYBRID_ID,
+        CASP_DISTANCE_RANK_VERSION: HYBRID_ID,
     }
     if version not in policies or version_algorithms.get(version, algorithm_id) != algorithm_id:
         raise ValueError("Unknown ProteinLab-CASP implementation version")
@@ -352,28 +374,25 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
                 **(
                     {"anchor_fit": ANCHOR_FIT_VERSION, "anchor_guidance": ANCHOR_GUIDE_POLICY}
                     if version
-                    in (
-                        CASP_ANCHORED_VERSION,
-                        CASP_GEOMETRY_VERSION,
-                        CASP_EMBEDDING_VERSION,
-                        CASP_BRIDGE_VERSION,
-                    )
+                    in (CASP_ANCHORED_VERSION, CASP_GEOMETRY_VERSION, *_EMBEDDING_VERSIONS)
                     else {}
                 ),
                 **({"local_move": COMPACT_PIVOT_POLICY} if version == CASP_COMPACT_VERSION else {}),
                 **(
                     {"pair_geometry": PAIR_GEOMETRY_POLICY}
-                    if version
-                    in (CASP_GEOMETRY_VERSION, CASP_EMBEDDING_VERSION, CASP_BRIDGE_VERSION)
+                    if version in (CASP_GEOMETRY_VERSION, *_EMBEDDING_VERSIONS)
+                    else {}
+                ),
+                **({"pair_embedding": PAIR_SEED_POLICY} if version in _EMBEDDING_VERSIONS else {}),
+                **(
+                    {"peptide_repair": PAIR_BRIDGE_POLICY}
+                    if version in (CASP_BRIDGE_VERSION, CASP_DISTANCE_RANK_VERSION)
                     else {}
                 ),
                 **(
-                    {"pair_embedding": PAIR_SEED_POLICY}
-                    if version in (CASP_EMBEDDING_VERSION, CASP_BRIDGE_VERSION)
+                    {"archive_selection": BROAD_DISTANCE_RANK_POLICY}
+                    if version == CASP_DISTANCE_RANK_VERSION
                     else {}
-                ),
-                **(
-                    {"peptide_repair": PAIR_BRIDGE_POLICY} if version == CASP_BRIDGE_VERSION else {}
                 ),
             },
         },
@@ -386,6 +405,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             CASP_GEOMETRY_VERSION: "casp-hybrid-geometry-controls-v1",
             CASP_EMBEDDING_VERSION: "casp-hybrid-geometry-controls-v1",
             CASP_BRIDGE_VERSION: "casp-hybrid-bridge-controls-v1",
+            CASP_DISTANCE_RANK_VERSION: "casp-hybrid-distance-rank-controls-v1",
         }.get(version, "casp-assembly-controls-v1"),
         default_policy_version=policies[version],
         science=science,
@@ -394,6 +414,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             CASP_GEOMETRY_VERSION: CaspGeometryConfig,
             CASP_EMBEDDING_VERSION: CaspGeometryConfig,
             CASP_BRIDGE_VERSION: CaspBridgeConfig,
+            CASP_DISTANCE_RANK_VERSION: CaspDistanceRankConfig,
         }.get(version, CaspConfig),
         representations=(Representation.BACKBONE,),
         default_representation=Representation.BACKBONE,

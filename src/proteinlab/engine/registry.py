@@ -149,6 +149,7 @@ def _installed_solvers() -> SolverRegistry:
         CASP_ANCHORED_VERSION,
         CASP_BRIDGE_VERSION,
         CASP_COMPACT_VERSION,
+        CASP_DISTANCE_RANK_VERSION,
         CASP_EMBEDDING_VERSION,
         CASP_GEOMETRY_VERSION,
         CASP_IDS,
@@ -188,6 +189,7 @@ def _installed_solvers() -> SolverRegistry:
         installed_casp(HYBRID_ID, version=CASP_GEOMETRY_VERSION),
         installed_casp(HYBRID_ID, version=CASP_EMBEDDING_VERSION),
         installed_casp(HYBRID_ID, version=CASP_BRIDGE_VERSION),
+        installed_casp(HYBRID_ID, version=CASP_DISTANCE_RANK_VERSION),
     )
     try:
         solvers += (installed_hybrid(),)

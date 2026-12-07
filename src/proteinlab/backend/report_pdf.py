@@ -389,6 +389,11 @@ def optimizer(report: Report, run: RunView, analysis: RunAnalysisView) -> None:
             objective_table(report, objective)
     else:
         report.paragraph("The saved result has no objective decomposition.")
+    selection = run.result.metrics.get("archive_selection")
+    if selection is not None and isinstance(selection.value, dict):
+        stress = selection.value.get("selected_stress_angstrom")
+        if isinstance(stress, (int, float)):
+            report.details([("Learned-distance selection", f"{text_value(stress)} Å weighted Cβ error")])
     units = objective.units if objective else "Recorded objective"
     trace_label = "Recorded samples by objective evaluation. Lines join observed samples."
     if analysis.trace:
