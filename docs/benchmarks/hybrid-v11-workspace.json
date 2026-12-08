@@ -1,0 +1,14 @@
+{
+  "guided_mean_gdt_ts": 84.13,
+  "guided_panel": [
+    { "label": "T1152-D1", "gdt_ts": 78.26 },
+    { "label": "T1006-D1", "gdt_ts": 89.94 },
+    { "label": "T0815-D1", "gdt_ts": 84.20 }
+  ],
+  "classical_controls": [
+    { "label": "CLN025 · 2RVD", "gdt_ts": 67.50 },
+    { "label": "Top7 · 1QYS", "gdt_ts": 23.10 }
+  ],
+  "guided_evidence": "https://drive.google.com/file/d/1ebwyIGCAqWD_qOqLg6C1zQ40AoCVKFL3/view",
+  "classical_evidence": "https://github.com/LuriMor/ProteinLab/blob/proteinlab-hybrid-v11-stable/docs/PROTEINLAB_CASP_APP_GUIDANCE.md#workspace-measurements"
+}

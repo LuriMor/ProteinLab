@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import benchmark from "../../../docs/benchmarks/shared-target-results-v1.json";
+import hybrid from "../../../docs/benchmarks/hybrid-v11-workspace.json";
 
-type View = "methods" | "targets";
+type View = "hybrid" | "methods" | "targets";
 
 type BenchmarkRow = {
   label: string;
@@ -13,6 +14,7 @@ type BenchmarkRow = {
 };
 
 const views: { id: View; label: string }[] = [
+  { id: "hybrid", label: "Hybrid v11" },
   { id: "methods", label: "Method medians" },
   { id: "targets", label: "By target" },
 ];
@@ -81,7 +83,7 @@ function BenchmarkBars({ label, rows }: { label: string; rows: BenchmarkRow[] })
 }
 
 export function LandingBenchmarks() {
-  const [view, setView] = useState<View>("methods");
+  const [view, setView] = useState<View>("hybrid");
   const [targetIndex, setTargetIndex] = useState(0);
   const target = benchmark.grouped_comparison[targetIndex];
   const targetName = target.title.split(" · ")[0];
@@ -99,6 +101,23 @@ export function LandingBenchmarks() {
           </button>
         ))}
       </div>
+
+      {view === "hybrid" && (
+        <>
+          <h4 className="landing-benchmark-group">
+            <a href={hybrid.guided_evidence}>Learned guidance</a> · {hybrid.guided_mean_gdt_ts.toFixed(2)} mean
+          </h4>
+          <BenchmarkBars label="Guided GDT-TS on three retrospective CASP domains" rows={
+            hybrid.guided_panel.map(({ label, gdt_ts }) => ({ label, score: gdt_ts, color: "proteinlab" }))
+          } />
+          <h4 className="landing-benchmark-group">
+            <a href={hybrid.classical_evidence}>Classical fallback</a> · separate controls
+          </h4>
+          <BenchmarkBars label="Classical fallback GDT-TS on separate experimental controls" rows={
+            hybrid.classical_controls.map(({ label, gdt_ts }) => ({ label, score: gdt_ts, color: "native" }))
+          } />
+        </>
+      )}
 
       {view === "methods" && <BenchmarkBars label="Median GDT-TS by method" rows={methods} />}
 

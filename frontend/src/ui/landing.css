@@ -170,6 +170,8 @@
 .landing-benchmarks-views button:hover, .landing-benchmark-target select:hover { background: #3a4043; }
 .landing-benchmarks-views button[aria-pressed="true"]:hover { background: #565d61; }
 .landing-benchmarks-chart { display: grid; gap: .14rem; margin: 0; padding: 0; list-style: none; }
+.landing-benchmark-group { margin: .65rem 0 .22rem; color: #c5d7d7; font-size: inherit; font-weight: 600; }
+.landing-benchmark-group a { text-decoration: underline; text-underline-offset: .15em; }
 .landing-benchmark-row {
   --benchmark-color: #52a7b1;
   display: grid;
