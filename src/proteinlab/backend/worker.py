@@ -139,7 +139,7 @@ class Worker:
     ) -> None:
         storage = reference_artifacts(self.runs.artifacts)
         try:
-            prediction = provider.fetch(sequence)
+            prediction = provider.fetch_interruptibly(sequence, stopping)
         except ReferenceProviderError as error:
             log.warning("AI reference %s failed (%s): %s", reference_id, error.code, error.detail)
             if not stopping.is_set():
@@ -147,7 +147,7 @@ class Worker:
                 with self.runs.sessions.begin() as session:
                     fail_reference(session, reference_id, error.code)
             return
-        if stopping.is_set():
+        if prediction is None or stopping.is_set():
             return
         verify_lock()
         try:

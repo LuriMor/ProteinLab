@@ -7,6 +7,9 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import isfinite
+from multiprocessing import get_context
+from multiprocessing.connection import Connection
+from threading import Event
 from time import monotonic, sleep
 from urllib.parse import urlencode, urlsplit
 
@@ -169,6 +172,46 @@ class ReferenceProvider:
             raise ReferenceProviderError(
                 "provider_invalid_result", "Reference provider returned invalid model data"
             ) from error
+
+    def fetch_interruptibly(self, sequence: str, stopping: Event) -> ExternalReference | None:
+        """Keep blocking provider I/O outside the managed worker's lifetime."""
+        if stopping.is_set():
+            return None
+        context = get_context("spawn")
+        receiver, sender = context.Pipe(duplex=False)
+        with receiver, sender:
+            process = context.Process(target=_send_reference, args=(self, sequence, sender))
+            try:
+                process.start()
+            except OSError as error:
+                raise ReferenceProviderError(
+                    "provider_unavailable", "Could not start reference retrieval"
+                ) from error
+            sender.close()
+            try:
+                while not stopping.is_set():
+                    if receiver.poll(0.25):
+                        try:
+                            prediction, failure = receiver.recv()
+                        except EOFError as error:
+                            raise ReferenceProviderError(
+                                "provider_unavailable", "Reference retrieval exited unexpectedly"
+                            ) from error
+                        if failure is not None:
+                            raise ReferenceProviderError(*failure)
+                        return prediction
+                return None
+            finally:
+                if not stopping.is_set():
+                    process.join(timeout=0.25)
+                # A provider can still be waiting on DNS, TLS or a blocked read.
+                if process.is_alive():
+                    process.terminate()
+                    process.join(timeout=1)
+                    if process.is_alive():
+                        process.kill()
+                process.join()
+                process.close()
 
     def _fetch_afdb(self, sequence: str, deadline: float) -> ExternalReference | None:
         checksum = hashlib.md5(sequence.encode("ascii"), usedforsecurity=False).hexdigest()
@@ -359,3 +402,14 @@ class ReferenceProvider:
             ) from error
         finally:
             connection.close()
+
+
+def _send_reference(provider: ReferenceProvider, sequence: str, sender: Connection) -> None:
+    """Send validated provider output and leave persistence to the worker."""
+    with sender:
+        try:
+            prediction = provider.fetch(sequence)
+        except ReferenceProviderError as error:
+            sender.send((None, (error.code, error.detail)))
+        else:
+            sender.send((prediction, None))
