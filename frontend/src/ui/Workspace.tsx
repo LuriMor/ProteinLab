@@ -376,6 +376,9 @@ function RunControls({
   const submission = useRef<AbortController | undefined>(undefined);
   const active = isActive(run);
   const sameSequence = entry.sequence === run.snapshot.sequence;
+  const appliedGuidance = object(object(run.result?.metrics?.guidance).value);
+  const missingGuidance = run.failure_code === "hybrid_guidance_unavailable";
+  const classicalFallback = run.snapshot.algorithm_id === "casp-hybrid" && appliedGuidance.mode === "classical_fallback";
   const editable = entry.source === "user";
 
   useEffect(() => () => submission.current?.abort(), []);
@@ -513,6 +516,18 @@ function RunControls({
           </option>)}
         </select>
       </label>
+      {missingGuidance && <p className="sequence-feedback" role="alert">
+        Hybrid guidance is unavailable. Restore the learned-distance inputs before retrying.
+      </p>}
+      {classicalFallback && <p className="sequence-feedback" role="status">
+        This saved run used Classical fallback instead of learned Hybrid guidance.
+      </p>}
+      {!active && sameSequence && availableVersion && !canSubmitCurrent && !exceedsLimit && (
+        <button type="button" className="text-action" disabled={busy}
+          onClick={() => void submit(availableVersion, run.snapshot.algorithm_id, {})}>
+          Run current version
+        </button>
+      )}
       {catalogue.status === "error" && <button type="button" className="text-action" onClick={retryCatalogue}>Retry catalogue</button>}
       <div className="workspace-settings-actions">
         <UsedInputs run={run} version={recordedVersion} />

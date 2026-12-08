@@ -69,12 +69,19 @@ CASP_EMBEDDING_VERSION = "casp-backbone-v6"
 CASP_BRIDGE_VERSION = "casp-backbone-v7"
 CASP_DISTANCE_RANK_VERSION = "casp-backbone-v8"
 CASP_PREPARED_GUIDANCE_VERSION = "casp-backbone-v9"
+CASP_REQUIRED_GUIDANCE_VERSION = "casp-backbone-v10"
 _PREPARED_GUIDANCE_POLICY = "casp-direct-hybrid-guided-inputs-v1"
-_DISTANCE_RANK_VERSIONS = (CASP_DISTANCE_RANK_VERSION, CASP_PREPARED_GUIDANCE_VERSION)
+_DISTANCE_RANK_VERSIONS = (
+    CASP_DISTANCE_RANK_VERSION, CASP_PREPARED_GUIDANCE_VERSION, CASP_REQUIRED_GUIDANCE_VERSION
+)
 _BRIDGE_VERSIONS = (CASP_BRIDGE_VERSION, *_DISTANCE_RANK_VERSIONS)
 _EMBEDDING_VERSIONS = (CASP_EMBEDDING_VERSION, *_BRIDGE_VERSIONS)
 CASP_SUMMARY_SCHEMA = "casp-summary-v1"
 CASP_REFINED_SCHEMAS = ("casp-refined-heavy-pdb-v1", "casp-refined-heavy-mmcif-v1")
+
+
+class CaspGuidanceUnavailable(Exception):
+    """Requested learned Hybrid guidance cannot be executed faithfully."""
 
 
 class CaspFusionUnavailable(Exception):
@@ -142,6 +149,7 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
         CASP_BRIDGE_VERSION: CaspBridgeConfig,
         CASP_DISTANCE_RANK_VERSION: CaspDistanceRankConfig,
         CASP_PREPARED_GUIDANCE_VERSION: CaspPreparedGuidanceConfig,
+        CASP_REQUIRED_GUIDANCE_VERSION: CaspPreparedGuidanceConfig,
     }.get(snapshot.implementation_version, CaspConfig)
     config = controls.model_validate(snapshot.parameters)
     restraints = ()
@@ -187,6 +195,16 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
             "status": "skipped",
             "reason": "Exact-coordinate anchors requested" if explicit_anchors else "Disabled",
         }
+    required_guidance = (
+        snapshot.implementation_version == CASP_REQUIRED_GUIDANCE_VERSION
+        and config.use_pair_geometry
+        and not explicit_anchors
+        and not use_fusion
+    )
+    if required_guidance and learned_geometry is None:
+        raise CaspGuidanceUnavailable(learned_status.get("reason", "Learned guidance unavailable"))
+    if required_guidance and learned_status.get("search_input_failure"):
+        raise CaspGuidanceUnavailable(learned_status["search_input_failure"])
     reference_limit = MAX_REFERENCE_RESIDUES
     if snapshot.algorithm_id == HYBRID_ID and learned_geometry is None:
         guide = {"mode": "classical_fallback", "reason": "No eligible exact AI reference"}
@@ -229,7 +247,9 @@ def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResu
     if search_inputs:
         try:
             prepared = prepare(snapshot.sequence, context=context, **search_inputs)
-        except (OSError, ValueError):
+        except (OSError, ValueError) as error:
+            if required_guidance:
+                raise CaspGuidanceUnavailable("Indexed search inputs could not be prepared") from error
             if use_fusion:
                 raise CaspFusionUnavailable("Fragment fusion search inputs could not be prepared")
             log.exception("Indexed CASP search inputs could not be prepared")
@@ -462,6 +482,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
         CASP_BRIDGE_VERSION: PAIR_BRIDGE_POLICY,
         CASP_DISTANCE_RANK_VERSION: BROAD_DISTANCE_RANK_POLICY,
         CASP_PREPARED_GUIDANCE_VERSION: _PREPARED_GUIDANCE_POLICY,
+        CASP_REQUIRED_GUIDANCE_VERSION: "casp-required-hybrid-guidance-v1",
     }
     version_algorithms = {
         CASP_ANCHORED_VERSION: HYBRID_ID,
@@ -471,6 +492,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
         CASP_BRIDGE_VERSION: HYBRID_ID,
         CASP_DISTANCE_RANK_VERSION: HYBRID_ID,
         CASP_PREPARED_GUIDANCE_VERSION: HYBRID_ID,
+        CASP_REQUIRED_GUIDANCE_VERSION: HYBRID_ID,
     }
     if version not in policies or version_algorithms.get(version, algorithm_id) != algorithm_id:
         raise ValueError("Unknown ProteinLab-CASP implementation version")
@@ -520,6 +542,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             CASP_BRIDGE_VERSION: "casp-hybrid-bridge-controls-v1",
             CASP_DISTANCE_RANK_VERSION: "casp-hybrid-distance-rank-controls-v1",
             CASP_PREPARED_GUIDANCE_VERSION: "casp-hybrid-prepared-guidance-controls-v1",
+            CASP_REQUIRED_GUIDANCE_VERSION: "casp-hybrid-prepared-guidance-controls-v1",
         }.get(version, "casp-assembly-controls-v1"),
         default_policy_version=policies[version],
         science=science,
@@ -530,6 +553,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             CASP_BRIDGE_VERSION: CaspBridgeConfig,
             CASP_DISTANCE_RANK_VERSION: CaspDistanceRankConfig,
             CASP_PREPARED_GUIDANCE_VERSION: CaspPreparedGuidanceConfig,
+            CASP_REQUIRED_GUIDANCE_VERSION: CaspPreparedGuidanceConfig,
         }.get(version, CaspConfig),
         representations=(Representation.BACKBONE,),
         default_representation=Representation.BACKBONE,

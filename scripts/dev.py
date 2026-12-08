@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from hashlib import sha256
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -193,6 +194,56 @@ def stop_record(name: str, record: dict) -> None:
         raise RuntimeError(f"{name} did not stop after SIGTERM; no force kill attempted")
 
 
+def ensure_hybrid_assets(settings: dict, state: dict, created: list[str]) -> None:
+    """Restore an opt-in, pinned Drive mount before starting the app worker."""
+    url = settings.get("PROTEINLAB_CASP_DRIVE_INDEX_URL")
+    if not url:
+        return
+    expected = settings.get("PROTEINLAB_CASP_DRIVE_INDEX_SHA256", "")
+    if len(expected) != 64 or set(expected) - set("0123456789abcdef"):
+        raise RuntimeError("Hybrid Drive index requires a pinned SHA-256")
+    root = Path(settings.get("PROTEINLAB_CASP_PAIR_GEOMETRY_ROOT", ""))
+    if not root.is_absolute() or not root.resolve().is_relative_to(Path("/dev/shm")):
+        raise RuntimeError("Hybrid Drive mount must be an absolute RAM path under /dev/shm")
+    if root.is_mount():
+        return
+    if state.get("hybrid_assets") and matches(state["hybrid_assets"]):
+        raise RuntimeError("The managed Hybrid asset process has no mounted filesystem")
+    work = Path("/dev/shm/proteinlab-hybrid-mount")
+    work.mkdir(mode=0o700, parents=True, exist_ok=True)
+    index = work / (expected + ".json")
+    if not index.is_file() or sha256(index.read_bytes()).hexdigest() != expected:
+        with urlopen(url, timeout=30) as response:
+            raw = response.read(64 * 1024 * 1024 + 1)
+        if len(raw) > 64 * 1024 * 1024 or sha256(raw).hexdigest() != expected:
+            raise RuntimeError("Hybrid Drive index failed SHA-256 verification")
+        index.write_bytes(raw)
+    # The optional mount adapter is tiny; install its pinned wheel only in RAM.
+    packages = work / "packages"
+    if not (packages / "mfusepy.py").is_file():
+        install_env = dict(os.environ, TMPDIR=str(work))
+        subprocess.run([
+            sys.executable, "-m", "pip", "install", "--no-cache-dir", "--no-deps",
+            "--require-hashes", "--target", str(packages),
+            "-r", str(ROOT / "scripts/requirements-drive.txt"),
+        ], env=install_env, check=True, stdout=subprocess.DEVNULL)
+    mount_env = dict(os.environ)
+    mount_env["PYTHONPATH"] = str(packages) + os.pathsep + mount_env.get("PYTHONPATH", "")
+    state["hybrid_assets"] = spawn("hybrid_assets", [
+        sys.executable, str(ROOT / "scripts/drive_assets.py"), "mount",
+        "--index", str(index), "--sha256", expected,
+        "--mountpoint", str(root), "--cache-mib", "16",
+    ], Path("/"), env=mount_env)
+    save(state)
+    created.append("hybrid_assets")
+    deadline = time.monotonic() + 15
+    while matches(state["hybrid_assets"]) and time.monotonic() < deadline:
+        if root.is_mount():
+            return
+        time.sleep(0.1)
+    raise RuntimeError("Hybrid Drive mount did not become ready; inspect .local/dev/hybrid_assets.log")
+
+
 def start() -> None:
     state = load()
     # Validate all ports before launching anything; unknown listeners are never adopted/killed.
@@ -207,7 +258,11 @@ def start() -> None:
     if not local_db.DATA.exists() or not (ROOT / ".env").exists():
         raise RuntimeError("Run scripts/local_db.py init and alembic upgrade head first")
     settings = dotenv_values(ROOT / ".env")
-    for key in ("PROTEINLAB_SCIENTIFIC_ROOT", "PROTEINLAB_SCIENTIFIC_READ_ROOT"):
+    for key in (
+        "PROTEINLAB_SCIENTIFIC_ROOT", "PROTEINLAB_SCIENTIFIC_READ_ROOT",
+        "PROTEINLAB_CASP_PAIR_GEOMETRY_ROOT", "PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX",
+        "PROTEINLAB_CASP_TRROSETTA_MODEL", "PROTEINLAB_CASP_TRROSETTA_PACKAGES",
+    ):
         if settings.get(key):
             os.environ.setdefault(key, settings[key])
     node = linux_node()
@@ -216,6 +271,7 @@ def start() -> None:
         raise RuntimeError("Install the locked frontend dependencies with Linux npm ci first")
     created = []
     try:
+        ensure_hybrid_assets(settings, state, created)
         if database is None:
             local_db.start()
             database = database_identity()
@@ -285,7 +341,7 @@ def start() -> None:
 
 def stop() -> None:
     state = load()
-    for name in ("frontend", "worker", "api", "database"):
+    for name in ("frontend", "worker", "api", "database", "hybrid_assets"):
         record = state.get(name)
         if record:
             stop_record(name, record)

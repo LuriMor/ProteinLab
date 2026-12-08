@@ -36,6 +36,7 @@ from proteinlab.engine.casp.solver import (
     CASP_IDS,
     CASP_PARALLEL_VERSION,
     CASP_PREPARED_GUIDANCE_VERSION,
+    CASP_REQUIRED_GUIDANCE_VERSION,
     CASP_VERSION,
     CLASSICAL_ID,
     HYBRID_ID,
@@ -292,6 +293,10 @@ def test_migration_manifest_matches_installed_solver():
     assert defaults.trajectories == 8
     assert defaults.use_pair_geometry and defaults.use_distance_rank
     assert not defaults.fit_target_coordinates and not defaults.use_fragment_fusion
+    required = installed_casp(HYBRID_ID, version=CASP_REQUIRED_GUIDANCE_VERSION)
+    pin = json.loads((ROOT / "migrations/data/casp-hybrid-0025.json").read_text())
+    assert pin["version"] == required.implementation_version
+    assert pin["specification"] == required.manifest()
 
 
 def test_casp_sequence_limit_is_independent_of_reference_and_standard_limits(app):
@@ -346,7 +351,7 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
             "new_entry": {"title": "CASP end to end", "sequence": "AAAAGAAA"},
             "seed": 918,
             "budget": {"max_evaluations": 128, "max_wall_ms": 20_000},
-            "parameters": {"device": "cpu"},
+            "parameters": {"device": "cpu", **({"use_pair_geometry": False, "use_distance_rank": False} if algorithm == HYBRID_ID else {})},
         }
         response = client.post("/v1/runs", json=request)
         assert response.status_code == 202, response.json()
@@ -369,13 +374,13 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         run = client.get(path).json()["data"]
         assert run["status"] == "completed", run
         expected_version = (
-            CASP_PREPARED_GUIDANCE_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
+            CASP_REQUIRED_GUIDANCE_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
         )
         assert run["snapshot"]["implementation_version"] == expected_version
         if algorithm == HYBRID_ID:
             controls = run["snapshot"]["parameters"]
             assert controls["trajectories"] == 8
-            assert controls["use_pair_geometry"] and controls["use_distance_rank"]
+            assert not controls["use_pair_geometry"] and not controls["use_distance_rank"]
             assert not controls["fit_target_coordinates"] and not controls["use_fragment_fusion"]
         assert run["evaluations"] <= 128
         if algorithm == "casp-hybrid":
@@ -436,7 +441,7 @@ def test_guided_catalogue_rollback_preserves_saved_v9_and_v8_defaults(app):
     }
     with TestClient(app) as client:
         saved = client.post("/v1/runs", json=request).json()["data"]["run"]
-        assert saved["snapshot"]["implementation_version"] == CASP_PREPARED_GUIDANCE_VERSION
+        assert saved["snapshot"]["implementation_version"] == CASP_REQUIRED_GUIDANCE_VERSION
         with app.state.db.connect() as connection:
             config.attributes["connection"] = connection
             command.downgrade(config, "0023_expand_sequence_limits")
@@ -448,6 +453,28 @@ def test_guided_catalogue_rollback_preserves_saved_v9_and_v8_defaults(app):
             command.upgrade(config, "head")
         assert client.get(f"/v1/runs/{saved['id']}").json()["data"]["snapshot"] == saved["snapshot"]
         catalogue = next(x for x in client.get("/v1/algorithms").json()["data"] if x["id"] == HYBRID_ID)
-        assert [v["version"] for v in catalogue["versions"] if v["enabled"]] == [CASP_PREPARED_GUIDANCE_VERSION]
+        assert [v["version"] for v in catalogue["versions"] if v["enabled"]] == [CASP_REQUIRED_GUIDANCE_VERSION]
         old = installed_casp(HYBRID_ID, version=CASP_DISTANCE_RANK_VERSION).parameter_model()
         assert old.trajectories == 16 and not old.use_pair_geometry and not old.use_distance_rank
+
+
+def test_required_hybrid_fails_without_guidance_instead_of_returning_classical(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX", str(tmp_path / "absent.json"))
+    monkeypatch.setenv("PROTEINLAB_CASP_TRROSETTA_MODEL", str(tmp_path / "absent-model"))
+    with TestClient(app) as client:
+        response = client.post("/v1/runs", json={
+            "entry_id": str(uuid4()), "algorithm_id": HYBRID_ID,
+            "new_entry": {"title": "Missing learned guidance", "sequence": "AAAAGAAA"},
+            "seed": 918,
+        })
+        saved = response.json()["data"]["run"]
+        assert saved["snapshot"]["implementation_version"] == CASP_REQUIRED_GUIDANCE_VERSION
+        assert saved["snapshot"]["parameters"]["use_pair_geometry"]
+        assert saved["snapshot"]["parameters"]["use_distance_rank"]
+        worker = Worker(app.state.db, app.state.runs)
+        claimed, snapshot = worker.claim()
+        worker.execute(claimed, snapshot, Event(), lambda: None)
+        run = client.get(f"/v1/runs/{saved['id']}").json()["data"]
+        assert run["status"] == "failed"
+        assert run["failure_code"] == "hybrid_guidance_unavailable"
+        assert run["result"] is None

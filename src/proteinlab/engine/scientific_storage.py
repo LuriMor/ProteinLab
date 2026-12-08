@@ -25,7 +25,11 @@ def require_scientific_assets(*paths: Path) -> None:
     if SCIENTIFIC_READ_ROOT is None:
         require_scientific_storage(*paths)
         return
-    root = SCIENTIFIC_READ_ROOT
+    require_readonly_assets(SCIENTIFIC_READ_ROOT, *paths)
+
+
+def require_readonly_assets(root: Path, *paths: Path) -> None:
+    """Verify contained assets on an explicitly configured read-only mount."""
     if not root.is_absolute() or not root.is_mount():
         raise OSError("PROTEINLAB_SCIENTIFIC_READ_ROOT must be an active absolute mount")
     root = root.resolve()

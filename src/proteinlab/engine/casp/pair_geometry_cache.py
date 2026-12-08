@@ -20,6 +20,7 @@ from proteinlab.engine.contracts import ExecutionContext
 from proteinlab.engine.scientific_storage import (
     SCIENTIFIC_MOUNT,
     SCIENTIFIC_READ_ROOT,
+    require_readonly_assets,
     require_scientific_assets,
     require_scientific_storage,
 )
@@ -31,7 +32,11 @@ DEFAULT_INDEX = (
 
 
 def _read(path: Path, limit: int) -> bytes:
-    require_scientific_assets(path)
+    read_root = environ.get("PROTEINLAB_CASP_PAIR_GEOMETRY_ROOT")
+    if read_root:
+        require_readonly_assets(Path(read_root), path)
+    else:
+        require_scientific_assets(path)
     if not path.is_absolute() or not path.is_file():
         raise ValueError("Pair geometry requires an absolute file on the scientific volume")
     with path.open("rb") as file:

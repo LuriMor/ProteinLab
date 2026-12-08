@@ -157,7 +157,8 @@ function Optimizer({ run, analysis, initial, elapsed }: {
         <dl className="run-metrics">
           {elapsed != null && <><dt>Elapsed</dt><dd>{number(elapsed / 1000)} s</dd></>}
           {run.termination && <><dt>Termination</dt><dd>{humanize(run.termination)}</dd></>}
-          {run.failure_code && <><dt>Failure</dt><dd>{run.failure_code === "fragment_fusion_unavailable"
+          {run.failure_code && <><dt>Failure</dt><dd>{run.failure_code === "hybrid_guidance_unavailable"
+            ? "Required learned Hybrid guidance is unavailable." : run.failure_code === "fragment_fusion_unavailable"
             ? "A verified fragment fusion packet and compatible inputs are required." : humanize(run.failure_code)}</dd></>}
           {casp && run.result && <>
             <dt>Minimum sampled score</dt><dd>{number(minimum)} reduced</dd>

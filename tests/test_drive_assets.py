@@ -160,3 +160,32 @@ def test_index_builder_preserves_executable_mode_and_symlinks(tmp_path):
         script["build_index"](tmp_path, {"../outside": "public_file_12345"})
     with pytest.raises(ValueError, match="/dev/shm"):
         script["ram_destination"](Path("/tmp/proteinlab-drive-output"))
+
+
+def test_hybrid_mount_bootstrap_rejects_a_changed_cloud_index(monkeypatch):
+    import io
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/dev.py"))
+    ensure = module["ensure_hybrid_assets"]
+    monkeypatch.setitem(ensure.__globals__, "urlopen", lambda *a, **k: io.BytesIO(b"changed index"))
+    settings = {
+        "PROTEINLAB_CASP_DRIVE_INDEX_URL": "https://example.invalid/pinned-index",
+        "PROTEINLAB_CASP_DRIVE_INDEX_SHA256": "0" * 64,
+        "PROTEINLAB_CASP_PAIR_GEOMETRY_ROOT": "/dev/shm/proteinlab-bootstrap-test-unmounted",
+    }
+    with pytest.raises(RuntimeError, match="failed SHA-256 verification"):
+        ensure(settings, {}, [])
+
+
+def test_hybrid_read_mount_cannot_escape_its_declared_root(tmp_path, monkeypatch):
+    from proteinlab.engine.casp import pair_geometry_cache
+
+    root = tmp_path / "mounted"
+    root.mkdir()
+    (tmp_path / "outside").write_text("not an approved asset")
+    (root / "escape").symlink_to(tmp_path / "outside")
+    monkeypatch.setenv("PROTEINLAB_CASP_PAIR_GEOMETRY_ROOT", str(root))
+    monkeypatch.setattr(type(root), "is_mount", lambda self: self == root)
+    with pytest.raises(OSError, match="escapes"):
+        pair_geometry_cache._read(root / "escape", 1024)
