@@ -128,6 +128,22 @@ The hydrogen-bond observer found no adjacent registered bridges in the 1,007 uni
 
 The follow-up replay applied the existing trajectory-balanced consensus and energy ranks to the full retained pool. All 42 original selections, 1,008 archive PDB digests and evaluation counts reproduced exactly. Ranking decisions were sealed from the replayed trajectories before experimental labels were joined. At 2,048 evaluations, full-pool consensus changed 12 of 21 choices. Chignolin reached **74.17** GDT-TS from **69.17** with Cα RMSD effectively flat at **3.70 Å**. CLN025 stayed at **71.67**, Trpzip2 fell from **55.56** to **52.08**, and villin rose from **42.36** to **48.15**. Every full-pool winner at either budget still came from the original low-energy half. The added candidates changed the votes for existing contenders. This policy failed the frozen two-hairpin gain and RMSD gate. Evidence is in private Drive at `Verification/proteinlab-full-archive-consensus.tar.gz`, SHA-256 `bc3f89e41ab5c7c3acc62b122d4fa6d8dc4268f7b4339aa137688af5c60d044f`.
 
+### Whole-hairpin sampling pilot
+
+Two offline arms tested the existing whole-hairpin torsion reflection on the seven-target panel at the standard 2,048-evaluation cap. The first put the motif in one of the eight starts. The second also used it in half of eligible splice calls. Both used a random sequence-eligible window with two to four residues per strand arm and a two-residue type II′ turn. The stock score and selector were used in both arms, and all 42 runs matched the corresponding control's coarse evaluation count. All 1,050 exported backbones passed geometry validation. The new PDBs were sealed before scoring against the frozen experimental masks. [Short β-hairpin families](https://www.nature.com/articles/316170a0) · [Observed turn preferences](https://pmc.ncbi.nlm.nih.gov/articles/PMC2142776/)
+
+| Target | Selected mean GDT-TS, stock / motif start / start and blocks | Best retained mean GDT-TS, stock / motif start / start and blocks |
+| --- | ---: | ---: |
+| Chignolin | 69.17 / 70.00 / 68.33 | 79.17 / 84.17 / 76.67 |
+| CLN025 | 71.67 / 68.33 / 67.50 | 80.83 / 77.50 / 76.67 |
+| Trpzip2 | 55.56 / 47.22 / 50.69 | 62.50 / 61.81 / 73.61 |
+| Trp-cage | 64.58 / 61.67 / 64.58 | 70.83 / 71.67 / 69.58 |
+| Villin headpiece | 42.36 / 47.45 / 49.30 | 55.79 / 55.09 / 55.55 |
+| 1E0L WW domain | 28.83 / 31.08 / 26.57 | 32.21 / 34.01 / 34.46 |
+| Top7 | 23.28 / 24.28 / 23.91 | 25.09 / 25.82 / 26.08 |
+
+The startup geometry check covered all 478 eligible windows and reproduced the existing scalar torsion transform. Of these, 465 received a finite stock score and 299 had a registered backbone hydrogen-bond ladder. Only five unique models with registered ladders survived in the final pilot archives, one for the WW domain and four for Top7. Candidate construction could therefore produce the local geometry, while the search and archive seldom retained it. Neither arm passed the frozen accuracy gate on Chignolin and CLN025. The runner, checks and sealed outputs are in private Drive at `Verification/proteinlab-whole-hairpin-sampling.tar.gz`, SHA-256 `eee0887da729713b47d93d377b723ddb285662fa40b09086d3e64ea079b44455`.
+
 ### Single-sequence backbone fitting pilot
 
 A retrospective pilot used archived exact-sequence ESMFold v1 predictions as explicit backbone inputs. ProteinLab rebuilt its own covalent backbone and fitted the confidence-selected Cα positions. The three CPU seeds per target shared a 2,048-evaluation cap. Experimental coordinates were opened for scoring after sealing the valid PDBs. The table reports means over those seeds.
