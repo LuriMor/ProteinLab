@@ -88,10 +88,12 @@ For native methods, **m** is fragment length, **Fₘ** donor windows, **K** reta
 | T1152-D1 | Learned guidance | 78.26 |
 | T1006-D1 | Learned guidance | 89.94 |
 | T0815-D1 | Learned guidance | 84.20 |
-| CLN025 · 2RVD | Classical fallback | 67.50 |
+| Chignolin · 1UAO | Classical fallback | 69.17 |
+| CLN025 · 2RVD | Classical fallback | 71.67 |
+| Trpzip2 · 1LE1 | Classical fallback | 55.56 |
 | Top7 · 1QYS | Classical fallback | 23.10 |
 
-The two classical fallback controls used the standard workspace budget and are outside the three-target mean. The earlier Hybrid v6 panel averaged 66.34, and initial v11 averaged 56.13. The current inputs, CPU backend and selection rule differ from the historical v6 configuration. [Matched panel and Mol* evidence](https://drive.google.com/file/d/1ebwyIGCAqWD_qOqLg6C1zQ40AoCVKFL3/view) · [Fallback controls and methods](https://github.com/LuriMor/ProteinLab/blob/proteinlab-hybrid-v11-stable/docs/PROTEINLAB_CASP_APP_GUIDANCE.md)
+The classical fallback controls used the standard workspace budget and are outside the guided mean. The three peptides report three-seed means. Top7 reports one seed. The earlier Hybrid v6 panel averaged 66.34, and initial v11 averaged 56.13. The current inputs, CPU backend and selection rule differ from the historical v6 configuration. [Matched panel and Mol* evidence](https://drive.google.com/file/d/1ebwyIGCAqWD_qOqLg6C1zQ40AoCVKFL3/view) · [Fallback controls and methods](https://github.com/LuriMor/ProteinLab/blob/codex/hybrid-production/docs/PROTEINLAB_CASP_APP_GUIDANCE.md)
 
 ### Earlier method comparisons
 
