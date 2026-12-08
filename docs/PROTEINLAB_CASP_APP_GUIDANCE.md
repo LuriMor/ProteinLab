@@ -102,6 +102,20 @@ The actual Fold button also created fresh runs for both ten-residue peptides aga
 
 As a single-sequence diagnostic, the saved independent ESMFold v1 predictions scored **95.00** and **90.00** GDT-TS against Chignolin and CLN025, at **0.99 Å** and **1.36 Å** Cα RMSD. A separate matched solver pilot converted each prediction into the seven eligible Cα distance restraints under the existing confidence and separation rules. The pilot used those distances without coordinate initialization. Across the same three seeds, Hybrid reached **70.00** and **69.17** GDT-TS, versus **69.17** and **71.67** for the stock classical search. The seven-distance formulation did not transfer the independent predictions’ accuracy to both Hybrid folds. The outputs were sealed before comparison with the experimental structures. [ESMFold method](https://www.science.org/doi/10.1126/science.ade2574) · [Single-sequence pilot and sealed exports, SHA-256 `8fa3a0de4619e937df77b71b4ccaf20ee8685f7f49dc55bb8f414ec1986b7d57`](https://drive.google.com/file/d/1Tm6BmgcAJiuKt8-cTCgoi5Bg5CSwBcdo/view)
 
+### Single-sequence backbone fitting pilot
+
+A retrospective pilot used archived exact-sequence ESMFold v1 predictions as explicit backbone inputs. ProteinLab rebuilt its own covalent backbone and fitted the confidence-selected Cα positions. The three CPU seeds per target shared a 2,048-evaluation cap. Experimental coordinates were opened for scoring after sealing the valid PDBs. The table reports means over those seeds.
+
+| Target | Experimental reference | Classical GDT-TS | Masked torsion seed GDT-TS | Continuous torsion seed GDT-TS | Continuous seed Cα RMSD Å |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Chignolin | 1UAO | 69.17 | 92.50 | 92.50 | 0.99 |
+| CLN025 | 2RVD | 71.67 | 90.00 | 90.00 | 1.34 |
+| Trpzip2 | 1LE1 | 55.56 | 97.92 | 97.92 | 0.55 |
+| 1FSD | 1FSD | 53.27 | 78.57 | 78.57 | 3.01 |
+| Top7 | 1QYS | 23.28 | 23.19 | 96.20 | 0.77 |
+
+Top7 excluded two internal sites from its confidence mask. Taking initial torsions only from consecutive masked positions disrupted the starting fold, and the fit returned to classical search. Seeding torsions across the continuous span between the first and last selected positions recovered the fit while preserving the original Cα objective and steric checks. All 12 runs on the four targets with continuous masks reproduced the original masked-fit PDBs byte for byte. Top7 was the only interior-gap case in this retrospective panel. These measurements describe offline explicit fitting and are separate from the automatic Hybrid v11 benchmark. The protocols, runner scripts, sealed artifacts and accuracy reports are in the private `Verification/proteinlab-single-sequence-anchor-audit.tar.gz` archive with SHA-256 `6a973f8ecad5cf5e2b23c514dd2d0726b0d83e4ea9e78f1837bd7a4293cf3b7d`.
+
 ### Workspace measurements
 
 Every cell below was newly submitted to `POST /v1/runs` with the standard Hybrid defaults and seed 164297. All ten completed with a valid backbone. Search and inference occurred during five submissions. Ubiquitin used a verified Drive packet. Classical folding handled four submissions. Experimental scoring used the downloaded workspace PDB after the prediction was sealed. Values show worker execution time, sampled peak CPU RSS summed across the worker process tree, and the selected reduced objective. The guided and classical objectives include different terms and lack a shared physical-energy scale.
