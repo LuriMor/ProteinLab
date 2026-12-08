@@ -1,4 +1,5 @@
 import json
+import subprocess
 from hashlib import sha256
 from io import BytesIO
 
@@ -314,6 +315,50 @@ def test_generated_backup_retries_and_restores_verified_inputs(tmp_path, monkeyp
     failed.mkdir()
     assert not guidance_backup.restore_backup(remote, failed, failed / "geometry.json", SEQUENCE, context)
     assert not list(failed.iterdir())
+
+
+def test_backup_waits_for_slow_drive_readback_within_fold_reserve(tmp_path, monkeypatch):
+    from proteinlab.engine.casp import guidance_backup
+
+    local = tmp_path / "local.zip"
+    local.write_bytes(b"verified payload")
+    remote = tmp_path / "remote.zip"
+    restored = tmp_path / "restored.zip"
+    run = subprocess.run
+    elapsed = 0.0
+    transfers = []
+    latencies = {"cp": 2.5, "mv": 0.75, "head": 9.0}
+
+    def slow_run(command, *, timeout, **kwargs):
+        nonlocal elapsed
+        operation = command[0]
+        transfers.append(operation)
+        latency = latencies[operation]
+        elapsed += min(timeout, latency)
+        if latency > timeout:
+            raise subprocess.TimeoutExpired(command, timeout)
+        return run(command, timeout=timeout, **kwargs)
+
+    monkeypatch.setattr(guidance_backup, "monotonic", lambda: elapsed)
+    monkeypatch.setattr(guidance_backup.subprocess, "run", slow_run)
+    assert guidance_backup.publish_backup_file(remote, local)
+    assert transfers == ["cp", "mv", "head"]
+    guidance_backup.download_backup(remote, restored, 1024)
+    assert restored.read_bytes() == local.read_bytes()
+
+    limited = ExecutionContext(remaining_seconds=lambda: 20.0)
+    before = elapsed
+    assert not guidance_backup.publish_backup_file(remote, local, context=limited)
+    assert elapsed - before == pytest.approx(8.0)
+    assert remote.read_bytes() == local.read_bytes()
+    assert not list(tmp_path.glob(".*.tmp"))
+
+    transfers.clear()
+    exhausted = ExecutionContext(remaining_seconds=lambda: 12.0)
+    assert not guidance_backup.publish_backup_file(remote, local, context=exhausted)
+    with pytest.raises(TimeoutError):
+        guidance_backup.download_backup(remote, restored, 1024, context=exhausted)
+    assert not transfers
 
 
 def test_alignment_backup_restores_before_a_fresh_search(tmp_path, monkeypatch):

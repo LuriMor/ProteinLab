@@ -220,6 +220,10 @@ On 2026-12-08, rclone renewed an intentionally expired access token in a tempora
 | Restored generated PDB | `0b73d4481efb10d860f36f59e4fe1d69f67f946f35c17a7bab3a19df91f76762` |
 | Private Drive receipt and browser archive | `1d95c6a44acb8d1c73633d8e2cf9bd3b8fd56ed9576620885ece9537c3fdf9a0` |
 
+Four authenticated mount probes on a 2.35 MB file measured 2.05–2.62 seconds for upload, 0.73–0.83 seconds for rename and 8.24–9.26 seconds for checksum readback. The three-second readback timeout could leave a completed upload unacknowledged or cause a valid backup to be skipped. Reads now have a 15-second ceiling. Publication shares one 25-second ceiling across upload, rename and verification. The available fold time can shorten either window, with a 12-second margin when budgeting transfers.
+
+The updated isolated worker generated and published the 1XOB bundle through the real mount. A fresh worker restored it after remounting in 11.58 seconds with an empty generated cache. The alignment, learned packet and validated PDB matched the earlier managed run byte for byte. Mol* rendered all 108 residues, and the managed workspace returned to ready after deploying the fix. The private archive `Verification/proteinlab-drive-latency-verification.tar.gz` has SHA-256 `b44bfae03afb45032b5c7a19456d9de751955ecbb4641608594746cb9d6fd04b`.
+
 Windows Task Scheduler starts the configured WSL distribution and workspace at the owner's Windows sign-in. WSL user lingering and both user service units are enabled. The logon task was started on the live Windows host, and a managed workspace service restart launched a fresh worker while the authenticated mount stayed available. Verification covered the logon action and the mount and workspace service restarts. A full Windows or WSL reboot was outside that test. Check the Google OAuth app's publishing status for unattended operation. An external app in Testing receives a seven-day refresh token for Drive scopes. [WSL systemd](https://learn.microsoft.com/en-us/windows/wsl/systemd) · [Google token expiration](https://developers.google.com/identity/protocols/oauth2/#expiration)
 
 ## Restored Drive-backed Hybrid, 2026-12-08

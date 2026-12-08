@@ -385,7 +385,7 @@ def _automatic_alignment(
                 remote_alignment is not None
                 and (remaining is None or remaining >= 30)
                 and (not marker.is_file() or marker.read_text() != str(remote_alignment))
-                and publish_backup_file(remote_alignment, cached)
+                and publish_backup_file(remote_alignment, cached, context=context)
             ):
                 try:
                     marker.write_text(str(remote_alignment))
@@ -398,7 +398,7 @@ def _automatic_alignment(
     if release and remote_alignment is not None and (remaining is None or remaining >= 30):
         candidate = work / "restored-alignment.json"
         try:
-            download_backup(remote_alignment, candidate, MAX_ALIGNMENT_BYTES + 65536)
+            download_backup(remote_alignment, candidate, MAX_ALIGNMENT_BYTES + 65536, context=context)
             payload, search = _read_automatic_alignment(candidate, sequence, work)
             candidate.chmod(0o600)
             candidate.replace(cached)
@@ -437,7 +437,7 @@ def _automatic_alignment(
     if (
         remote_alignment is not None
         and (remaining is None or remaining >= 30)
-        and publish_backup_file(remote_alignment, cached)
+        and publish_backup_file(remote_alignment, cached, context=context)
     ):
         try:
             marker.write_text(str(remote_alignment))

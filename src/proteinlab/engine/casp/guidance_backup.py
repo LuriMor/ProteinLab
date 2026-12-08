@@ -7,6 +7,7 @@ import subprocess
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
 
@@ -25,6 +26,22 @@ _LIMITS = {
     "search.json": 65536,
 }
 _MAX_BUNDLE_BYTES = sum(_LIMITS.values()) + 4096
+_FOLD_RESERVE_SECONDS = 12.0
+_READ_SECONDS = 15.0
+_PUBLISH_SECONDS = 25.0
+
+
+def _transfer_deadline(context: ExecutionContext | None, ceiling: float) -> float:
+    remaining = context.remaining_seconds() if context is not None else None
+    allowance = ceiling if remaining is None else min(ceiling, remaining - _FOLD_RESERVE_SECONDS)
+    return monotonic() + allowance
+
+
+def _time_left(deadline: float, phase_limit: float) -> float:
+    remaining = min(deadline - monotonic(), phase_limit)
+    if remaining <= 0:
+        raise TimeoutError("Hybrid backup transfer window elapsed")
+    return remaining
 
 
 def backup_location(sequence: str, remaining: float | None) -> Path | None:
@@ -46,47 +63,70 @@ def backup_location(sequence: str, remaining: float | None) -> Path | None:
     return root / f"{key}.zip"
 
 
-def download_backup(remote: Path, destination: Path, limit: int) -> None:
+def download_backup(
+    remote: Path, destination: Path, limit: int, *, context: ExecutionContext | None = None
+) -> None:
     """Read at most one byte beyond the limit to detect an oversized object."""
+    deadline = _transfer_deadline(context, _READ_SECONDS)
     with destination.open("wb") as stream:
         subprocess.run(
             ["head", "-c", str(limit + 1), "--", str(remote)],
             stdout=stream,
             stderr=subprocess.DEVNULL,
             check=True,
-            timeout=3,
+            timeout=_time_left(deadline, _READ_SECONDS),
         )
     if destination.stat().st_size > limit:
         raise ValueError("Hybrid backup exceeds its size limit")
 
 
-def publish_backup_file(remote: Path, local: Path) -> bool:
+def publish_backup_file(
+    remote: Path, local: Path, *, context: ExecutionContext | None = None
+) -> bool:
     """Publish a complete file and verify its readback before acknowledging it."""
+    deadline = _transfer_deadline(context, _PUBLISH_SECONDS)
     temporary = remote.with_name(f".{remote.stem}-{uuid4().hex}.tmp")
+    started_upload = False
     renamed = False
+    phase = "prepare"
     try:
         with local.open("rb") as stream:
             payload = stream.read(_MAX_BUNDLE_BYTES + 1)
         if len(payload) > _MAX_BUNDLE_BYTES:
             raise ValueError("Hybrid backup exceeds its size limit")
-        subprocess.run(["cp", "--", str(local), str(temporary)], check=True, timeout=3)
-        subprocess.run(["mv", "-T", "--", str(temporary), str(remote)], check=True, timeout=2)
+        phase = "upload"
+        timeout = _time_left(deadline, 12.0)
+        started_upload = True
+        subprocess.run(
+            ["cp", "--", str(local), str(temporary)],
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=timeout,
+        )
+        phase = "rename"
+        subprocess.run(
+            ["mv", "-T", "--", str(temporary), str(remote)],
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=_time_left(deadline, 5.0),
+        )
         renamed = True
+        phase = "readback"
         readback = subprocess.run(
             ["head", "-c", str(len(payload) + 1), "--", str(remote)],
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             check=True,
-            timeout=3,
+            timeout=_time_left(deadline, _READ_SECONDS),
         ).stdout
         if sha256(readback).digest() != sha256(payload).digest():
             raise ValueError("Hybrid backup readback differs")
         return True
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        log.warning("Hybrid backup write failed: %s", type(error).__name__)
+        log.warning("Hybrid backup %s failed: %s", phase, type(error).__name__)
         return False
     finally:
-        if not renamed:
+        if started_upload and not renamed:
             try:
                 subprocess.run(
                     ["unlink", "--", str(temporary)],
@@ -109,7 +149,7 @@ def restore_backup(
     bundle = work / "restore.zip"
     restored = False
     try:
-        download_backup(remote, bundle, _MAX_BUNDLE_BYTES)
+        download_backup(remote, bundle, _MAX_BUNDLE_BYTES, context=context)
         context.checkpoint()
         with ZipFile(bundle) as archive:
             names = archive.namelist()
@@ -164,6 +204,7 @@ def write_backup(
     packet: Path,
     receipt: Path,
     search: dict,
+    context: ExecutionContext,
 ) -> bool:
     """Publish a single archive using a temporary remote name and an atomic rename."""
     bundle = work / "backup.zip"
@@ -174,7 +215,7 @@ def write_backup(
             archive.write(receipt, "prediction.json")
             archive.writestr("search.json", json.dumps(search))
         bundle.chmod(0o600)
-        return publish_backup_file(remote, bundle)
+        return publish_backup_file(remote, bundle, context=context)
     except OSError as error:
         log.warning("Could not build Hybrid backup: %s", type(error).__name__)
         return False
@@ -210,6 +251,7 @@ def backup_generated_entry(
                 prediction / "distributions.npz",
                 prediction / "prediction.json",
                 search,
+                context,
             ):
                 marker.write_text(str(remote))
                 return "published"
