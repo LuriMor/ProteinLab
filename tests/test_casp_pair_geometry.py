@@ -231,10 +231,45 @@ def test_pair_cache_rejects_coordinate_payloads_wrong_queries_and_changed_packet
         json.dumps({"schema": pair_geometry_cache.INDEX_SCHEMA, "records": {sequence_sha: row}})
     )
     monkeypatch.setenv("PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX", str(index))
-    monkeypatch.setattr(pair_geometry_cache, "require_scientific_storage", lambda _: None)
+    monkeypatch.setattr(pair_geometry_cache, "require_scientific_assets", lambda _: None)
     ready, provenance = pair_geometry_cache.cached_pair_geometry(SEQUENCE, ExecutionContext())
     assert ready is not None and provenance["mode"] == "ai_pair_geometry"
     assert pair_geometry_cache.cached_pair_geometry(SEQUENCE[::-1], ExecutionContext())[0] is None
     path.write_bytes(path.read_bytes() + b"tail")
     failed = pair_geometry_cache.cached_pair_geometry(SEQUENCE, ExecutionContext())
     assert failed[0] is None and failed[1]["status"] == "rejected"
+
+
+def test_guided_inputs_verify_preparation_and_never_reuse_another_query(tmp_path, monkeypatch):
+    packet = tmp_path / "distances.npz"
+    packet.write_bytes(_packet())
+    alignment = tmp_path / "profile.a3m"
+    alignment.write_text(f">query\n{SEQUENCE}\n>homolog\n{SEQUENCE}\n")
+    fragments = tmp_path / "fragments.json"
+    fragments.write_text("{}")
+    key = sha256(SEQUENCE.encode()).hexdigest()
+    index = tmp_path / "index.json"
+    row = {
+        "sequence_sha256": key,
+        "model_sha256": TRROSETTA_MODEL_SHA256,
+        "source_msa_sha256": sha256(alignment.read_bytes()).hexdigest(),
+        "path": str(packet),
+        "distributions_sha256": sha256(packet.read_bytes()).hexdigest(),
+        "preparation": {
+            name: {"path": str(path), "sha256": sha256(path.read_bytes()).hexdigest()}
+            for name, path in (("alignment", alignment), ("fragment", fragments))
+        },
+    }
+    index.write_text(json.dumps({"schema": pair_geometry_cache.INDEX_SCHEMA, "records": {key: row}}))
+    monkeypatch.setenv("PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX", str(index))
+    monkeypatch.setattr(pair_geometry_cache, "require_scientific_assets", lambda _: None)
+    guide, status, inputs = pair_geometry_cache.guided_inputs(SEQUENCE, ExecutionContext())
+    assert guide is not None and status["status"] == "ready"
+    assert inputs["alignment_path"] == alignment
+    assert inputs["fragment_path"] == fragments
+    assert inputs["fragment_sha256"] == row["preparation"]["fragment"]["sha256"]
+    other, status, inputs = pair_geometry_cache.guided_inputs(SEQUENCE + "A", ExecutionContext())
+    assert other is None and status["status"] == "unavailable" and not inputs
+    fragments.write_text("changed")
+    guide, status, inputs = pair_geometry_cache.guided_inputs(SEQUENCE, ExecutionContext())
+    assert guide is not None and status["search_input_failure"] and not inputs

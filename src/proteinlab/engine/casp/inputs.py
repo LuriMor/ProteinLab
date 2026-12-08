@@ -21,13 +21,14 @@ from proteinlab.engine.contracts import ExecutionContext, normalize_sequence
 from proteinlab.engine.fragment_library import FragmentLibrary, load_fragment_library
 from proteinlab.engine.scientific_storage import (
     SCIENTIFIC_MOUNT,
+    SCIENTIFIC_READ_ROOT,
     native_scratch,
     require_scientific_storage,
 )
 
 DEFAULT_FRAGMENT_PATH = (
-    SCIENTIFIC_MOUNT / ".local/evidence/scientific-folding/empirical-fragments-v2.json"
-)
+    SCIENTIFIC_READ_ROOT or SCIENTIFIC_MOUNT
+) / ".local/evidence/scientific-folding/empirical-fragments-v2.json"
 DEFAULT_FRAGMENT_SHA256 = "884fa984eea006c6f0b0b40cd06677df77e5686d3085064ea1dcbffd26d547d5"
 ALPHABET = "ACDEFGHIKLMNPQRSTVWY"
 MAX_ALIGNMENT_ROWS = 256

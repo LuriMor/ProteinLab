@@ -64,7 +64,6 @@ export function EnergyResults({ run, ledger, initial, children }: {
     {score ? <EnergyBars score={score} /> : <p className="science-note">{run.status === "completed" ? "Saved backbone score unavailable." : "Energy components become available after a completed fold."}</p>}
     <details className="workspace-details science-technical"><summary>Energy values and parameters</summary>
       {score && <ScoreTable score={score} label="Backbone components · raw / weighted" />}
-      <p className="science-note">Objective units: {score?.units ?? "Unavailable"}. Score version: {run.snapshot.science.score}.</p>
       <ScoreComparison initial={starting?.total} best={score?.total} resultLabel={casp ? "Selected" : undefined} />
       {starting && <details className="workspace-details"><summary>Initial backbone terms</summary><ScoreTable score={starting} label="Initial backbone components" /></details>}
       {!casp && <table className="score-table"><caption>Recorded energy weights</caption>

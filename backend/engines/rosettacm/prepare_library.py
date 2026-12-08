@@ -14,10 +14,8 @@ from urllib.request import urlopen
 from Bio.PDB import PDBParser
 from Bio.SeqUtils import seq1
 
-from proteinlab.engine.scientific_storage import require_scientific_storage
+from proteinlab.engine.scientific_storage import require_scientific_storage, scientific_asset
 
-HERE = Path(__file__).resolve().parent
-PROJECT = HERE.parents[2]
 LIBRARY_VERSION = "rcsb-small-domain-demo-v1"
 TEMPLATES = {
     "1fex_A": "f4cffdaa495e82c71696e8a32f30ba5f8ca4d9628d15987d344b43ddc6dd0bac",
@@ -179,12 +177,16 @@ def prepare_library(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--hhsuite", type=Path, default=HERE / "install/hhsuite")
     parser.add_argument(
-        "--raw", type=Path, default=PROJECT / "backend/scientific_data/rosettacm/raw"
+        "--hhsuite",
+        type=Path,
+        default=scientific_asset("backend/engines/rosettacm/install/hhsuite"),
     )
     parser.add_argument(
-        "--output", type=Path, default=PROJECT / "backend/scientific_data/rosettacm/library"
+        "--raw", type=Path, default=scientific_asset("backend/scientific_data/rosettacm/raw")
+    )
+    parser.add_argument(
+        "--output", type=Path, default=scientific_asset("backend/scientific_data/rosettacm/library")
     )
     parser.add_argument(
         "--template-set", type=Path, help="JSON with a version and pinned template sources"

@@ -34,7 +34,10 @@ class ReferencePrediction(Base):
     __tablename__ = "reference_predictions"
     __table_args__ = (
         UniqueConstraint("sequence", "policy_version", name="uq_reference_sequence_policy"),
-        CheckConstraint("length(sequence) BETWEEN 1 AND 50", name="reference_sequence_length"),
+        CheckConstraint(
+            f"length(sequence) BETWEEN 1 AND {MAX_REFERENCE_RESIDUES}",
+            name="reference_sequence_length",
+        ),
         CheckConstraint("status IN ('pending', 'ready', 'unavailable')", name="reference_status"),
         CheckConstraint(
             "(status = 'ready') = "
@@ -54,7 +57,7 @@ class ReferencePrediction(Base):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
-    sequence: Mapped[str] = mapped_column(String(50))
+    sequence: Mapped[str] = mapped_column(String(MAX_REFERENCE_RESIDUES))
     sequence_sha256: Mapped[str] = mapped_column(String(64))
     policy_version: Mapped[str] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(16))

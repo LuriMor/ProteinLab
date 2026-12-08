@@ -41,10 +41,10 @@ def file_sha(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def raw_asset(name: str, url: str, expected: str, download: bool) -> Path:
-    path = SOURCE / name
+def raw_asset(name: str, url: str, expected: str, download: bool, source: Path = SOURCE) -> Path:
+    path = source / name
     if not path.exists() and download:
-        SOURCE.mkdir(parents=True, exist_ok=True)
+        source.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(path.suffix + ".part")
         try:
             with urlopen(url, timeout=90) as response, temporary.open("wb") as output:
@@ -137,7 +137,8 @@ def main() -> None:
         help="install local MJ parameters using the bundled Rama counts",
     )
     args = parser.parse_args()
-    mj = mj_table(raw_asset("aaindex3", MJ_DATA, MJ_SOURCE_SHA, args.download))
+    mj_source = LOCAL / "source" if args.mj_only else SOURCE
+    mj = mj_table(raw_asset("aaindex3", MJ_DATA, MJ_SOURCE_SHA, args.download, mj_source))
     LOCAL.mkdir(parents=True, exist_ok=True)
     (LOCAL / "mj1996-table3.json").write_bytes(mj)
     if args.mj_only:

@@ -11,15 +11,21 @@ from pathlib import Path
 
 from proteinlab.engine.casp.blast_alignment import project_blast_text
 from proteinlab.engine.contracts import ExecutionContext, normalize_sequence
-from proteinlab.engine.scientific_storage import SCIENTIFIC_MOUNT, require_scientific_storage
+from proteinlab.engine.scientific_storage import (
+    SCIENTIFIC_MOUNT,
+    SCIENTIFIC_READ_ROOT,
+    require_scientific_assets,
+)
 
 INDEX_SCHEMA = "proteinlab-casp-alignment-index-v1"
-DEFAULT_INDEX = SCIENTIFIC_MOUNT / ".local/casp-input-cache/alignment-index.json"
+DEFAULT_INDEX = (
+    SCIENTIFIC_READ_ROOT or SCIENTIFIC_MOUNT
+) / ".local/casp-input-cache/alignment-index.json"
 MAX_ALIGNMENT_BYTES = 16 * 1024 * 1024
 
 
 def _payload(path: Path, limit: int) -> bytes:
-    require_scientific_storage(path)
+    require_scientific_assets(path)
     if not path.is_absolute() or path.stat().st_size > limit:
         raise ValueError("Retained alignment requires a bounded absolute E: path")
     with path.open("rb") as stream:

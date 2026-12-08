@@ -25,11 +25,10 @@ import zlib
 from concurrent import futures
 from pathlib import Path
 
-from proteinlab.engine.scientific_storage import require_scientific_storage
+from proteinlab.engine.scientific_storage import require_scientific_storage, scientific_asset
 
-ROOT = Path(__file__).resolve().parents[3]
-DOWNLOAD = ROOT / "backend/engines/quark/install/downloads"
-DATA = ROOT / "backend/scientific_data/quark"
+DOWNLOAD = scientific_asset("backend/engines/quark/install/downloads")
+DATA = scientific_asset("backend/scientific_data/quark")
 ABS_URL = "https://aideepmed.com/C-QUARK/download/abs.zip"
 NR_URL = "https://seq2fun.dcmb.med.umich.edu/library/nr.tar.gz"
 ABS_SIZE = 9761913778
@@ -199,7 +198,7 @@ def provision_nr():
     result = {
         "source": NR_URL,
         "version": "Original QUARK publisher NR; alias created 2013-02-28; gzip date 2013-12-04; mirror Last-Modified 2021-04-05",
-        "prefix": str(prefix),
+        "prefix": str(prefix.relative_to(DATA)),
         "publisher_snapshot": True,
         "archive": str(archive),
         "archive_sha256": digest(archive),
@@ -327,7 +326,7 @@ def provision_abs():
         "archive_bytes": ABS_SIZE,
         "publisher_sha256_available": False,
         "verification": "Official HTTPS, exact HTTP Content-Range and ETag, ZIP local/central metadata agreement, complete raw-DEFLATE stream, member CRC32, expanded lengths and local SHA256",
-        "path": str(DATA / "abs"),
+        "path": "abs",
         "variant": "qe-real-external-closure-v1",
         "complete_required_qe_dataset": True,
         "full_abs_archive_complete": False,

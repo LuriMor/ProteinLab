@@ -1,0 +1,21 @@
+{
+  "templates": {
+    "1e0g_A": {
+      "release_date": "2000-06-21",
+      "source_sha256": "df8e08225015e73ead0e56548c632adf96ca727d58449d2be78794475fb3eff3"
+    },
+    "1tuh_A": {
+      "release_date": "2004-07-06",
+      "source_sha256": "2b5c19d94a05f8d18d4637d194f6df1a337dbe8e534d4d9c15294fbaf8823561"
+    },
+    "3gzr_B": {
+      "release_date": "2009-04-21",
+      "source_sha256": "ce9deb2891c37928e47440e4aa28c4d24194bfb68376640ed510cfe66d6712c1"
+    },
+    "3w5x_A": {
+      "release_date": "2014-04-16",
+      "source_sha256": "877f74236159a2301f569dcee9be045eb7c72d8777fd40d0db27637d976c5956"
+    }
+  },
+  "version": "casp-prechallenge-homologs-v1"
+}

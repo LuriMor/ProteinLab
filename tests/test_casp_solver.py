@@ -35,6 +35,7 @@ from proteinlab.engine.casp.solver import (
     CASP_GEOMETRY_VERSION,
     CASP_IDS,
     CASP_PARALLEL_VERSION,
+    CASP_PREPARED_GUIDANCE_VERSION,
     CASP_VERSION,
     CLASSICAL_ID,
     HYBRID_ID,
@@ -283,12 +284,21 @@ def test_migration_manifest_matches_installed_solver():
         if version == CASP_DISTANCE_RANK_VERSION:
             assert geometry.parameter_model().use_distance_rank is False
 
+    guided = installed_casp(HYBRID_ID, version=CASP_PREPARED_GUIDANCE_VERSION)
+    pin = json.loads((ROOT / "migrations/data/casp-hybrid-0023.json").read_text())
+    assert pin["version"] == guided.implementation_version
+    assert pin["specification"] == guided.manifest()
+    defaults = guided.parameter_model()
+    assert defaults.trajectories == 8
+    assert defaults.use_pair_geometry and defaults.use_distance_rank
+    assert not defaults.fit_target_coordinates and not defaults.use_fragment_fusion
 
-def test_casp_sequence_limit_is_independent_of_reference_and_legacy_limits(app):
+
+def test_casp_sequence_limit_is_independent_of_reference_and_standard_limits(app):
     with TestClient(app) as client:
         catalogue = {item["id"]: item for item in client.get("/v1/algorithms").json()["data"]}
         assert all(catalogue[key]["max_submission_sequence_length"] == 128 for key in CASP_IDS)
-        assert catalogue["sa"]["max_submission_sequence_length"] == 50
+        assert catalogue["sa"]["max_submission_sequence_length"] == 64
         request = {
             "entry_id": str(uuid4()),
             "algorithm_id": "casp-classical",
@@ -302,7 +312,7 @@ def test_casp_sequence_limit_is_independent_of_reference_and_legacy_limits(app):
         run = response.json()["data"]["run"]
         path = f"/v1/runs/{run['id']}"
         reference = client.get(path + "/reference").json()["data"]
-        assert reference["status"] == "unavailable" and reference["reason"] == "sequence_limit"
+        assert reference["status"] == "pending"
         worker = Worker(app.state.db, app.state.runs)
         claimed, snapshot = worker.claim()
         worker.execute(claimed, snapshot, Event(), lambda: None)
@@ -320,9 +330,9 @@ def test_casp_sequence_limit_is_independent_of_reference_and_legacy_limits(app):
             "entry_id": str(uuid4()),
             "algorithm_id": "sa",
             "parameters": {},
-            "new_entry": {"title": "Oversized legacy fold", "sequence": (SEQUENCE * 3)[:51]},
+            "new_entry": {"title": "Oversized standard fold", "sequence": (SEQUENCE * 7)[:65]},
         }
-        assert client.post("/v1/runs", json=legacy).json()["error"]["code"] == "sequence_limit"
+        assert client.post("/v1/runs", json=legacy).json()["error"]["code"] == "solver_limit_exceeded"
 
 
 @pytest.mark.parametrize("algorithm", CASP_IDS)
@@ -336,7 +346,7 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
             "new_entry": {"title": "CASP end to end", "sequence": "AAAAGAAA"},
             "seed": 918,
             "budget": {"max_evaluations": 128, "max_wall_ms": 20_000},
-            "parameters": {"device": "cpu", "trajectories": 8},
+            "parameters": {"device": "cpu"},
         }
         response = client.post("/v1/runs", json=request)
         assert response.status_code == 202, response.json()
@@ -359,9 +369,14 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         run = client.get(path).json()["data"]
         assert run["status"] == "completed", run
         expected_version = (
-            CASP_DISTANCE_RANK_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
+            CASP_PREPARED_GUIDANCE_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
         )
         assert run["snapshot"]["implementation_version"] == expected_version
+        if algorithm == HYBRID_ID:
+            controls = run["snapshot"]["parameters"]
+            assert controls["trajectories"] == 8
+            assert controls["use_pair_geometry"] and controls["use_distance_rank"]
+            assert not controls["fit_target_coordinates"] and not controls["use_fragment_fusion"]
         assert run["evaluations"] <= 128
         if algorithm == "casp-hybrid":
             assert run["result"]["metrics"]["guidance"]["value"]["mode"] == "classical_fallback"
@@ -384,3 +399,27 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         assert report.status_code == 200 and report.content.startswith(b"%PDF")
         repeated = client.post("/v1/runs", json=request)
         assert repeated.status_code == 200 and repeated.json()["data"]["run"]["id"] == run_id
+
+
+def test_requested_fragment_fusion_fails_without_a_verified_packet(app, tmp_path, monkeypatch):
+    monkeypatch.setenv("PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX", str(tmp_path / "no-packet.json"))
+    with TestClient(app) as client:
+        response = client.post(
+            "/v1/runs",
+            json={
+                "algorithm_id": HYBRID_ID,
+                "entry_id": str(uuid4()),
+                "new_entry": {"title": "Missing fusion", "sequence": "AAAAGAAA"},
+                "parameters": {"device": "cpu", "use_fragment_fusion": True},
+            },
+        )
+        assert response.status_code == 202, response.json()
+        run_id = response.json()["data"]["run"]["id"]
+        worker = Worker(app.state.db, app.state.runs)
+        claimed, snapshot = worker.claim()
+        assert str(claimed) == run_id
+        worker.execute(claimed, snapshot, Event(), lambda: None)
+        run = client.get(f"/v1/runs/{run_id}").json()["data"]
+        assert run["status"] == "failed"
+        assert run["failure_code"] == "fragment_fusion_unavailable"
+        assert run["result"] is None

@@ -12,7 +12,7 @@ const scoreSeries: Series<HybridTracePointView>[] = [
 
 const componentNames: Record<string, string> = {
   steric: "Steric",
-  mj: "Miyazawa–Jernigan",
+  mj: "MJ contacts",
   electrostatic: "Electrostatic",
   torsion: "Torsion",
   hbond: "Hydrogen bond",
@@ -23,11 +23,6 @@ const componentNames: Record<string, string> = {
 
 function words(value: string) {
   return value.replaceAll("_", " ");
-}
-
-function scoreUnits(units: string) {
-  if (units === "reduced_atomic_packing_score") return "reduced packing units";
-  return units === "reduced_score" ? "reduced units" : words(units);
 }
 
 export function ScoreTable({ score, label }: { score: Objective; label: string }) {
@@ -55,8 +50,6 @@ export function HybridOptimizer({ run, ledger, elapsed }: {
   const coarse = ledger?.stages.filter((stage) => stage.stage !== "atomic_packing") ?? [];
   const evaluations = run.evaluations ?? progress?.evaluations;
   return <>
-    <div className="science-status"><span className="run-status" role="status">{run.status}</span>
-      {run.cancel_requested && <span>Cancellation requested</span>}</div>
     <MetricGrid items={[
       { label: "Execution time", value: elapsed == null ? "Unavailable" : <>{number(elapsed / 1000)} <small>s</small></> },
       { label: "Total evaluations", value: number(evaluations) },
@@ -96,12 +89,9 @@ export function HybridOptimizer({ run, ledger, elapsed }: {
     </> : <p className="science-note">{run.status === "completed" ? "Saved stage ledger unavailable." : "Stage measurements appear as the run progresses."}</p>}
     <details className="workspace-details science-technical"><summary>Execution details</summary>
       <dl className="run-metrics">
-        <dt>Evaluation cap</dt><dd>{number(run.snapshot.budget.max_evaluations)}</dd>
-        <dt>Time cap</dt><dd>{number(run.snapshot.budget.max_wall_ms / 1000)} s</dd>
+        {elapsed != null && <><dt>Elapsed</dt><dd>{number(elapsed / 1000)} s</dd></>}
         {run.termination && <><dt>Termination</dt><dd>{words(run.termination)}</dd></>}
         {run.failure_code && <><dt>Failure</dt><dd>{words(run.failure_code)}</dd></>}
-        {progress && <><dt>Current stage</dt><dd>{words(progress.stage)}</dd>
-          <dt>Best in current stage</dt><dd>{number(progress.best_objective)} {progress.objective_units && scoreUnits(progress.objective_units)}</dd></>}
       </dl>
     </details>
   </>;
@@ -114,63 +104,25 @@ export function HeavyAtomChemistry({ analysis }: { analysis: RunAnalysisView }) 
   const model = atomic[stage];
   const { audit } = model;
   const hard = audit.hard_sterics;
-  const atomLabel = (site: { residue_index: number; name: string }) => {
-    const residue = analysis.residues[site.residue_index];
-    return `${residue?.component_id ?? ""} ${residue?.number ?? site.residue_index + 1} ${site.name}`.trim();
-  };
-  const worstResidual = audit.rotamer_observations.flatMap((row) => row.periodic_residual_degrees)
-    .reduce((largest, angle) => Math.max(largest, Math.abs(angle)), 0);
-  const hasResiduals = audit.rotamer_observations.some((row) => row.periodic_residual_degrees.length);
   return (
     <>
       <h3>{modelStages[stage]}</h3>
       <dl className="run-metrics">
         <dt>Heavy atoms</dt><dd>{model.atom_count}</dd>
-        <dt>Hydrogens</dt><dd>Implicit</dd>
         <dt>Heavy-atom bonds</dt><dd>{audit.bond_count}</dd>
-        <dt>Bondi overlap pairs</dt><dd>{model.overlap_pairs}</dd>
-        <dt>Maximum Bondi overlap</dt><dd>{number(model.max_overlap_angstrom)} Å</dd>
-        <dt>Hard intersections</dt>
-        <dd>{hard ? `${hard.hard_intersection_count} / ${hard.pairs_checked}` : "Unavailable"}</dd>
+        <dt>Atom intersections<Help label="About atom intersections">Nonbonded atoms closer than the sum of their covalent radii. This geometry check is separate from the energy score.</Help></dt>
+        <dd>{hard ? hard.hard_intersection_count : "Unavailable"}</dd>
       </dl>
-      <Help label="About nonbonded overlap">Overlap uses summed Bondi radii and excludes pairs within three bonds.</Help>
-      <Help label="About hard intersections">A pair more than three graph bonds apart fails this check when its distance is shorter than the sum of its Cordero covalent radii.</Help>
-      {hard && !hard.hard_steric_valid && (
-        <p role="status">
-          This heavy-atom stage fails the hard steric check. The backbone result remains available.
-          {hard.worst && ` ${atomLabel(hard.worst.first)} and ${atomLabel(hard.worst.second)} are ${number(hard.worst.distance_angstrom)} Å apart (covalent sum ${number(hard.worst.covalent_sum_angstrom)} Å).`}
-        </p>
-      )}
+      {hard && !hard.hard_steric_valid && <p role="status">Atom intersections detected in this stage.</p>}
       <details className="workspace-details">
         <summary>Heavy-atom geometry audit</summary>
         <dl className="run-metrics">
-          <dt>Held backbone atoms</dt><dd>{audit.held_backbone_atoms}</dd>
-          <dt>Template bonds checked</dt><dd>{audit.template_bonds_checked}</dd>
-          {audit.template_bonds_checked > 0 && <><dt>Max template bond deviation</dt><dd>{number(audit.max_template_bond_error_angstrom)} Å</dd></>}
-          <dt>Template angles checked</dt><dd>{audit.template_angles_checked}</dd>
-          {audit.template_angles_checked > 0 && <><dt>Max template angle deviation</dt><dd>{number(audit.max_template_angle_error_degrees)}°</dd></>}
+          {audit.template_bonds_checked > 0 && <><dt>Max bond length error</dt><dd>{number(audit.max_template_bond_error_angstrom)} Å</dd></>}
+          {audit.template_angles_checked > 0 && <><dt>Max bond angle error</dt><dd>{number(audit.max_template_angle_error_degrees)}°</dd></>}
           <dt>Inverted α centers</dt><dd>{audit.opposite_alpha_chirality} / {audit.alpha_centers_checked}</dd>
-          <dt>Inverted β centers</dt><dd>{audit.opposite_beta_chirality} / {audit.beta_centers_checked}</dd>
-          <dt>Aromatic rings checked</dt><dd>{audit.aromatic_rings_checked}</dd>
-          {audit.aromatic_rings_checked > 0 && <><dt>Max aromatic planarity deviation</dt><dd>{number(audit.max_aromatic_planarity_angstrom)} Å</dd></>}
-          <dt>Proline rings checked</dt><dd>{audit.proline_rings_checked}</dd>
+          {audit.beta_centers_checked > 0 && <><dt>Inverted β centers</dt><dd>{audit.opposite_beta_chirality} / {audit.beta_centers_checked}</dd></>}
           {audit.proline_rings_checked > 0 && <><dt>Max proline closure error</dt><dd>{number(audit.max_proline_closure_error_angstrom)} Å</dd></>}
-          <dt>Rotamer observations</dt><dd>{audit.rotamer_observations.length}</dd>
-          {hasResiduals && <><dt>Max periodic χ residual</dt><dd>{number(worstResidual)}°</dd></>}
         </dl>
-        {!!audit.rotamer_observations.length && (
-          <table className="score-table">
-            <caption>Rotamer assignments and periodic χ residuals (°)</caption>
-            <thead><tr><th scope="col">Residue</th><th scope="col">Rotamer</th><th scope="col">Residuals</th></tr></thead>
-            <tbody>{audit.rotamer_observations.map((row) => (
-              <tr key={row.residue_index}>
-                <th scope="row">{analysis.residues[row.residue_index]?.component_id} {analysis.residues[row.residue_index]?.number}</th>
-                <td>{row.name}</td><td>{row.periodic_residual_degrees.map(number).join(", ") || "Unavailable"}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        )}
-        <p className="muted">Geometry {atomic.geometry_version} · Audit {audit.version} · Rotamers {atomic.rotamer_version}</p>
       </details>
     </>
   );

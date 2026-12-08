@@ -35,7 +35,13 @@ from proteinlab.engine.hybrid_solver import STRUCTURE_SCHEMAS
 from proteinlab.engine.reference_structure import MAX_REFERENCE_RESIDUES
 from proteinlab.engine.structural_metrics import compare_ca
 
-RETRYABLE = {"provider_unavailable", "provider_invalid_result"}
+RETRYABLE = {
+    "provider_unavailable",
+    "provider_timeout",
+    "provider_invalid_result",
+    "esmfold_unavailable",
+    "esmfold_timeout",
+}
 
 
 def request_reference(runs: Runs, run_id: UUID, retry: bool) -> None:

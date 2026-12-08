@@ -35,4 +35,4 @@ The [official download page](https://www.zhanggroup.org/C-QUARK/download.html) l
 
 The bundled PSIPRED `LICENSE` treats program use as agreement to its terms. Paragraph 6 permits individual academic or commercial research and requires written permission for incorporation into commercial software. Paragraph 8 restricts commercial or fee-based services and requires attribution for permitted network use. Preserve the supplied licenses.
 
-The live catalogue enables the verified original QE profile for 20–50 residues. The installed picker failed at longer fragment lengths for 10-residue Chignolin. Native scratch lives on the mounted E: image and new execution fails if that volume is unavailable. [Measured controls](../../../codex/logs/scientific-folding/native-classical-integration.md)
+The installed picker failed at longer fragment lengths for 10-residue Chignolin. Native scratch uses the configured scientific root. Without an override, the local installation expects the original mounted E: image. [Scientific restore](../../../docs/SCIENTIFIC_RESTORE.md) · [Measured controls](../../../codex/logs/scientific-folding/native-classical-integration.md)

@@ -37,8 +37,6 @@ function NativeOptimizer({ run, engine, elapsed }: { run: RunView; engine: strin
   const templates = countMetric(run, "template_count");
   const independentRuns = countMetric(run, "independent_runs");
   return <>
-    <div className="science-status"><span className="run-status" role="status">{run.status}</span>
-      {run.cancel_requested && <span>Cancellation requested</span>}</div>
     <MetricGrid items={[
       { label: "Execution time", value: elapsed == null ? "Unavailable" : <>{number(elapsed / 1000)} <small>s</small></> },
       ...(decoys == null ? [] : [{ label: "Completed decoys", value: number(decoys) }]),
@@ -90,34 +88,32 @@ function Optimizer({ run, analysis, initial, elapsed }: {
   const temperature = last?.temperature;
   const fraction = countMetric(run, "acceptance_fraction");
   const minimum = countMetric(run, "minimum_sampled_objective");
-  const guidance = object(object(run.result?.metrics?.guidance).value);
   const device = object(run.result?.metrics?.compute_device).value;
-  const refinement = object(run.result?.metrics?.refinement_status).value;
   const anchorFitCalls = countMetric(run, "anchor_fit_evaluations") ?? 0;
-  const anchorPositions = countMetric(run, "anchor_positions") ?? 0;
   const pairSeedCalls = countMetric(run, "pair_seed_evaluations") ?? 0;
   const inferredShapeRmsd = countMetric(run, "selected_inferred_shape_rmsd");
+  const guidanceInputs = object(object(run.result?.metrics?.guidance_inputs).value);
+  const fragmentBootstrap = object(guidanceInputs.fragment_fusion);
   const distanceRank = numeric(object(object(run.result?.metrics?.archive_selection).value).selected_stress_angstrom);
   const selectionLabel = distanceRank != null ? "Learned-distance selection"
     : inferredShapeRmsd != null ? "Inferred-shape selection" : "Consensus selection";
   const stages = casp ? [
     { label: "Input preparation", elapsed: countMetric(run, "preparation_ms"), evaluations: 0 },
+    ...(typeof fragmentBootstrap.evaluations === "number" ? [{
+      label: "Fragment-distance initialization",
+      elapsed: numeric(fragmentBootstrap.elapsed_ms),
+      evaluations: fragmentBootstrap.evaluations,
+    }] : []),
     ...(anchorFitCalls > 0 ? [{ label: "Anchor fit", elapsed: countMetric(run, "anchor_fit_ms"), evaluations: anchorFitCalls }] : []),
     ...(pairSeedCalls > 0 ? [{ label: "Pair-geometry initialization", elapsed: countMetric(run, "pair_seed_ms"), evaluations: pairSeedCalls }] : []),
     { label: "Fragment search", elapsed: countMetric(run, "sampling_ms"), evaluations: countMetric(run, "coarse_evaluations") },
     { label: selectionLabel, elapsed: countMetric(run, "selection_ms"), evaluations: 0 },
     { label: "Heavy-atom refinement", elapsed: countMetric(run, "refinement_ms"), evaluations: countMetric(run, "atomic_evaluations") },
   ] : [{ label: genetic ? "Genetic algorithm" : replicaExchange ? "Replica exchange" : "Simulated annealing", elapsed, evaluations }];
-  const liveScore = genetic ? population?.mean_objective ?? progress?.current_objective
-    : replicaExchange ? replicas?.slot_objectives[0] ?? progress?.current_objective
-      : progress?.current_objective ?? last?.current_objective;
-  const liveScoreLabel = genetic ? "Population mean" : replicaExchange ? "Cold-slot score" : "Current score";
   const generation = genetic ? population?.generation ?? progress?.step : undefined;
   const sweeps = replicaExchange ? replicas?.sweeps ?? progress?.step : undefined;
   return (
     <>
-      <div className="science-status"><span className="run-status" role="status">{run.status}</span>
-        {run.cancel_requested && <span>Cancellation requested</span>}</div>
       <MetricGrid items={[
         { label: "Execution time", value: elapsed == null ? "Unavailable" : <>{number(elapsed / 1000)} <small>s</small></> },
         { label: "Total evaluations", value: number(evaluations) },
@@ -159,43 +155,21 @@ function Optimizer({ run, analysis, initial, elapsed }: {
         <p className="muted">Saved optimizer trace unavailable.</p>}
       <details className="workspace-details science-technical"><summary>Execution details</summary>
         <dl className="run-metrics">
-          <dt>Status</dt><dd className="run-status" role="status">{run.status}</dd>
-          {run.cancel_requested && <><dt>Cancellation</dt><dd>Requested</dd></>}
-          {progress && <><dt>Stage</dt><dd>{humanize(progress.stage)}</dd></>}
-          {evaluations != null && <><dt>Evaluations</dt><dd>{number(evaluations)}</dd></>}
           {elapsed != null && <><dt>Elapsed</dt><dd>{number(elapsed / 1000)} s</dd></>}
           {run.termination && <><dt>Termination</dt><dd>{humanize(run.termination)}</dd></>}
-          {run.failure_code && <><dt>Failure</dt><dd>{humanize(run.failure_code)}</dd></>}
-          {(score?.total ?? progress?.best_objective) != null &&
-            <><dt>{casp && score ? "Selected score" : "Best score"}</dt><dd>{number(score?.total ?? progress?.best_objective)} reduced</dd></>}
+          {run.failure_code && <><dt>Failure</dt><dd>{run.failure_code === "fragment_fusion_unavailable"
+            ? "A verified fragment fusion packet and compatible inputs are required." : humanize(run.failure_code)}</dd></>}
           {casp && run.result && <>
             <dt>Minimum sampled score</dt><dd>{number(minimum)} reduced</dd>
             <dt>Independent starts</dt><dd>{number(countMetric(run, "independent_starts"))}</dd>
             <dt>Retained candidates</dt><dd>{number(countMetric(run, "retained_candidates"))}</dd>
             <dt>Compute device</dt><dd>{typeof device === "string" ? device.toUpperCase() : "Unavailable"}</dd>
-            <dt>Refinement</dt><dd>{typeof refinement === "string" ? humanize(refinement) : "Unavailable"}</dd>
-            {guidance.mode === "ai_target_guided_reconstruction" && <>
-              <dt>Guidance</dt><dd>AI target-guided reconstruction{anchorPositions > 0 && <> · {number(anchorPositions)} Cα anchors</>}
-                {" · "}{number(countMetric(run, "distance_restraints"))} distance restraints</dd>
-            </>}
-            {guidance.mode === "ai_pair_geometry" && <>
-              <dt>Guidance</dt><dd>Learned distances and orientations · {number(countMetric(run, "geometry_pairs"))} pairs</dd>
-            </>}
-            {guidance.mode === "classical_fallback" && <>
-              <dt>Guidance</dt><dd>{typeof guidance.reason === "string" ? guidance.reason : "Classical fallback"}</dd>
-            </>}
           </>}
-          {liveScore != null && <><dt>{liveScoreLabel}</dt><dd>{number(liveScore)} reduced</dd></>}
           {generation != null && <><dt>Generation</dt><dd>{number(generation)}</dd></>}
           {sweeps != null && <><dt>Completed sweeps</dt><dd>{number(sweeps)}</dd></>}
           {replicas && <><dt>Invalid evaluations</dt><dd>{number(replicas.invalid)}</dd></>}
           {population && (
             <>
-              <dt>Population size</dt><dd>{number(population.population_size)}</dd>
-              <dt>Worst population score</dt><dd>{number(population.worst_objective)} reduced</dd>
-              <dt>Population score variance</dt>
-              <dd>{number(population.objective_variance)}{population.objective_variance != null ? " reduced²" : ""}</dd>
-              <dt>Wrapped RMS torsion diversity</dt><dd>{number(population.diversity_deg)}°</dd>
               <dt>Offspring evaluated</dt><dd>{number(population.offspring)}</dd>
               <dt>Exact genotype repeats</dt><dd>{number(population.duplicate_genotypes)}</dd>
               <dt>Invalid evaluations</dt><dd>{number(population.invalid)}</dd>
@@ -206,8 +180,6 @@ function Optimizer({ run, analysis, initial, elapsed }: {
           {annealing && fraction != null && <><dt>Acceptance</dt><dd>{number(fraction * 100)}%</dd></>}
           {annealing && invalid != null && <><dt>Invalid evaluations</dt><dd>{invalid}</dd></>}
         </dl>
-        <dl className="run-metrics"><dt>Evaluation cap</dt><dd>{number(run.snapshot.budget.max_evaluations)}</dd>
-          <dt>Time cap</dt><dd>{number(run.snapshot.budget.max_wall_ms / 1000)} s</dd></dl>
       </details>
     </>
   );
@@ -282,24 +254,21 @@ function Chemistry({ analysis }: { analysis?: RunAnalysisView }) {
   if (!analysis) return <p className="muted">Backbone diagnostics unavailable.</p>;
   const validation = analysis.validation;
   const bonds = analysis.hydrogen_bonds;
-  const unavailable = analysis.source.unavailable;
   return (
     <>
       {analysis.representation === "heavy_atom" && <HeavyAtomChemistry analysis={analysis} />}
       <dl className="run-metrics">
-        <dt>Cα radius of gyration</dt><dd>{number(analysis.radius_of_gyration_angstrom)} Å</dd>
-        <dt>Cα contacts</dt><dd>{analysis.contacts.length}</dd>
+        <dt>Radius of gyration<Help label="About radius of gyration">Spread of the saved Cα coordinates around their center, in Å.</Help></dt><dd>{number(analysis.radius_of_gyration_angstrom)} Å</dd>
+        <dt>Residue contacts<Help label="About residue contacts">Cα pairs below {analysis.source.contact_cutoff_angstrom} Å, separated by at least {analysis.source.min_sequence_separation} residues along the sequence.</Help></dt><dd>{analysis.contacts.length}</dd>
         <dt>Backbone H-bonds</dt><dd>{bonds ? bonds.length : "Unavailable"}</dd>
       </dl>
       {validation ? (
         <details className="workspace-details">
           <summary>Backbone geometry</summary>
           <dl className="run-metrics">
-            <dt>Fixed builder checks</dt><dd>{validation.valid ? "Pass" : "Issue"}</dd>
-            <dt>Bond / angle checks</dt><dd>{validation.bond_count} / {validation.angle_count}</dd>
-            <dt>Peptide planes checked</dt><dd>{validation.peptide_plane_count}</dd>
-            <dt>Opposite chirality</dt><dd>{validation.opposite_chirality} / {validation.chiral_centers_checked}</dd>
-            <dt>Carbonyl orientation errors</dt><dd>{validation.carbonyl_orientation_errors}</dd>
+            <dt>Geometry checks</dt><dd>{validation.valid ? "Pass" : "Issue"}</dd>
+            <dt>Inverted chiral centers</dt><dd>{validation.opposite_chirality} / {validation.chiral_centers_checked}</dd>
+            {validation.carbonyl_orientation_errors > 0 && <><dt>Carbonyl orientation errors</dt><dd>{validation.carbonyl_orientation_errors}</dd></>}
             <dt>Max bond length error</dt><dd>{number(validation.max_bond_length_error_angstrom)} Å</dd>
             <dt>Max bond angle error</dt><dd>{number(validation.max_bond_angle_error_deg)}°</dd>
             <dt>Max peptide plane error</dt><dd>{number(validation.max_peptide_plane_error_angstrom)} Å</dd>
@@ -308,26 +277,6 @@ function Chemistry({ analysis }: { analysis?: RunAnalysisView }) {
       ) : <p className="muted">Fixed backbone checks unavailable.</p>}
       <TorsionPlot analysis={analysis} />
       <ContactPlot analysis={analysis} />
-      {!!bonds?.length && (
-        <details className="workspace-details">
-          <summary>Hydrogen bond geometry</summary>
-          <ul className="hbond-list">
-            {bonds.map((bond) => (
-              <li key={bond.donor_index + ":" + bond.acceptor_index}>
-                {bond.donor_index + 1} → {bond.acceptor_index + 1} · O–N {number(bond.oxygen_nitrogen_angstrom)} Å · O–H {number(bond.oxygen_hydrogen_angstrom)} Å · {number(bond.energy_kcal_mol)} kcal/mol
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {analysis.representation === "backbone" && <p className="muted">All-atom metrics unavailable for this backbone.</p>}
-      <details className="workspace-details">
-        <summary>Methods and unavailable metrics</summary>
-        <p className="muted">Diagnostics {analysis.source.method_version}. Cα contacts exclude pairs fewer than {analysis.source.min_sequence_separation} residues apart.</p>
-        {analysis.source.ramachandran_version && <p className="muted">Ramachandran {analysis.source.ramachandran_version}</p>}
-        {analysis.source.hydropathy_scale && <p className="muted">Hydropathy {analysis.source.hydropathy_scale}</p>}
-        <ul>{Object.entries(unavailable).map(([key, reason]) => <li key={key}>{reason}</li>)}</ul>
-      </details>
     </>
   );
 }

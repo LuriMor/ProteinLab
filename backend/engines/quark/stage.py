@@ -7,11 +7,11 @@ import json
 import tarfile
 from pathlib import Path
 
-from proteinlab.engine.scientific_storage import require_scientific_storage
+from proteinlab.engine.scientific_storage import require_scientific_storage, scientific_asset
 
 ARCHIVE_SHA256 = "4a1245c7bdbd1854475f3908d697e9ab54e76dc7c147fc5c3e0dcde8407711ac"
 MANIFEST_SHA256 = "1e5ddd6bf4f40aef675633aaabdefeb9d633ae7da7f9f9324f98bd3ab2a6b1fe"
-DIRECTORY = Path(__file__).resolve().parent
+INSTALL = scientific_asset("backend/engines/quark/install")
 PREFIXES = tuple(
     f"C-QUARK-1.0/{name}/" for name in ("abs", "blast", "data", "PSSpred", "QUARKmod", "common")
 )
@@ -28,9 +28,9 @@ def main() -> None:
     parser.add_argument(
         "--archive",
         type=Path,
-        default=DIRECTORY / "install/downloads/C-QUARK-1.0.tar.bz2",
+        default=INSTALL / "downloads/C-QUARK-1.0.tar.bz2",
     )
-    parser.add_argument("--destination", type=Path, default=DIRECTORY / "install")
+    parser.add_argument("--destination", type=Path, default=INSTALL)
     arguments = parser.parse_args()
     require_scientific_storage(arguments.archive, arguments.destination)
     if sha256(arguments.archive) != ARCHIVE_SHA256:

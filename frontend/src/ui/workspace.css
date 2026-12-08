@@ -2,7 +2,8 @@
   --run-edge-gap: clamp(0.5rem, 1vw, 1rem);
   --run-rail-top: calc(var(--gutter) + 3.375rem);
   --run-rail-width: clamp(13rem, 21vw, 17rem);
-  --run-detail-inline: calc(var(--run-edge-gap) + var(--run-rail-width));
+  --run-results-width: calc(var(--run-rail-width) + 1.5rem);
+  --run-detail-inline: calc(var(--run-edge-gap) + var(--run-results-width));
   height: 100svh;
   min-height: 100svh;
   overflow: hidden;
@@ -48,6 +49,7 @@
 
 .workspace--run .workspace-results {
   right: var(--run-edge-gap);
+  width: var(--run-results-width);
   display: flex;
   flex-direction: column;
   overflow: hidden;

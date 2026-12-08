@@ -12,8 +12,14 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
+from proteinlab.engine.scientific_storage import READ_OVERRIDE, scientific_asset
+
 DATA = files("proteinlab.engine").joinpath("data")
-MJ_FILE = Path(__file__).resolve().parents[3] / ".local/science/mj1996-table3.json"
+MJ_FILE = (
+    scientific_asset(".local/science/mj1996-table3.json")
+    if READ_OVERRIDE
+    else Path(__file__).resolve().parents[3] / ".local/science/mj1996-table3.json"
+)
 RAMA_ASSET_NAME = "rama-top2018-counts.json.gz"
 SCORE_VERSION = "reduced-backbone-centroid-v1"
 

@@ -679,7 +679,7 @@ export type RunProgress = {
 export type RunReferenceView = {
   "run_id": string;
   "status": "pending" | "ready" | "unavailable" | "not_requested";
-  "reason"?: ("sequence_limit" | "classical_run_pending" | "classical_run_unavailable" | "provider_unavailable" | "provider_invalid_result" | "artifact_unavailable" | "comparison_unavailable" | null);
+  "reason"?: ("sequence_limit" | "classical_run_pending" | "classical_run_unavailable" | "provider_unavailable" | "provider_timeout" | "esmfold_unavailable" | "esmfold_timeout" | "provider_invalid_result" | "artifact_unavailable" | "comparison_unavailable" | null);
   "retryable"?: boolean;
   "reference"?: (ReferenceModelView | null);
   "comparison"?: (ReferenceComparisonView | null);

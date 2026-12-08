@@ -2,7 +2,7 @@
 
 ## Version 2 execution
 
-Migration `0014_enable_casp_parallel` enables `casp-backbone-v2` for both algorithm entries and keeps the first implementation in the Python registry for replay. New runs record the coordinate method in their saved input and result provenance. The enabled workflow builds geometry with a NumPy prefix scan and scores it with the requested NumPy or CUDA backend. The catalogue and worker now accept CASP sequences through 128 residues. A 128-residue API submission completed and exposed all 128 residues in saved analysis. Independent AI reference retrieval retains its 50-residue limit.
+Migration `0014_enable_casp_parallel` enables `casp-backbone-v2` for both algorithm entries and keeps the first implementation in the Python registry for replay. New runs record the coordinate method in their saved input and result provenance. The enabled workflow builds geometry with a NumPy prefix scan and scores it with the requested NumPy or CUDA backend. The catalogue and worker accept CASP sequences through 128 residues. Independent AI reference retrieval now accepts sequences through 400 residues.
 
 ### Sparse steric scoring
 

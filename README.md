@@ -118,6 +118,8 @@ Rosetta, RosettaCM and QUARK require external engines and scientific datasets th
 
 Small attributed scientific reference assets are included. Third-party software and data retain their own licenses; a project license has not yet been selected.
 
+For a separate Linux storage directory, set `PROTEINLAB_SCIENTIFIC_ROOT` to its absolute path in `.env` before starting the managed services. The restore guide includes the directory layout, pinned sources, and verification commands. [Scientific restore](docs/SCIENTIFIC_RESTORE.md)
+
 ## Under the hood
 
 **React + TypeScript** provide the sequence editor and Mol* viewer. The **FastAPI** backend validates inputs and serves projects, runs and saved structures; a local worker runs the selected engine. The frontend fetches the sequence, progress, structures and metrics from the API, and the viewer renders the actual saved coordinates.

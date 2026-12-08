@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from math import isfinite
-from time import monotonic
+from time import monotonic, sleep
 from urllib.parse import urlencode, urlsplit
 
 from proteinlab.engine.reference_structure import (
@@ -24,6 +24,7 @@ REFERENCE_POLICY_VERSION = "afdb-exact-esmfold-v1"
 AFDB = "https://alphafold.ebi.ac.uk"
 ESMFOLD_URL = "https://api.esmatlas.com/foldSequence/v1/pdb/"
 _MAX_RESPONSE_BYTES = 1024 * 1024
+_RETRYABLE_HTTP = {408, 429, 500, 502, 503, 504}
 _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 _AFDB_FILE = re.compile(r"/files/[A-Za-z0-9][A-Za-z0-9_.-]{0,239}")
 
@@ -73,7 +74,7 @@ class _Response:
 def _remaining(deadline: float) -> float:
     remaining = deadline - monotonic()
     if remaining <= 0:
-        raise ReferenceProviderError("provider_unavailable", "Reference provider timed out")
+        raise ReferenceProviderError("provider_timeout", "Reference provider timed out")
     return remaining
 
 
@@ -145,17 +146,25 @@ def _find_afdb_candidate(document: object, sequence: str) -> tuple[str, str, str
 
 
 class ReferenceProvider:
-    def __init__(self, *, timeout_seconds: float = 15) -> None:
+    def __init__(self, *, timeout_seconds: float = 120) -> None:
         if not isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("Reference timeout must be positive")
         self.timeout_seconds = timeout_seconds
 
     def fetch(self, sequence: str) -> ExternalReference:
-        """Return validated original output for a canonical sequence of at most 50 residues."""
+        """Return validated original output for a canonical sequence of at most 400 residues."""
         validate_reference_sequence(sequence)
         deadline = monotonic() + self.timeout_seconds
         try:
-            return self._fetch_afdb(sequence, deadline) or self._fetch_esmfold(sequence, deadline)
+            try:
+                reference = self._fetch_afdb(sequence, min(deadline, monotonic() + 30))
+            except ReferenceProviderError as error:
+                # A lookup outage is not evidence that no exact-sequence prediction can
+                # be generated. Invalid AFDB model data still fails validation below.
+                if error.code not in {"provider_unavailable", "provider_timeout"}:
+                    raise
+                reference = None
+            return reference or self._fetch_esmfold(sequence, deadline)
         except (KeyError, TypeError, ValueError, OverflowError) as error:
             raise ReferenceProviderError(
                 "provider_invalid_result", "Reference provider returned invalid model data"
@@ -164,7 +173,7 @@ class ReferenceProvider:
     def _fetch_afdb(self, sequence: str, deadline: float) -> ExternalReference | None:
         checksum = hashlib.md5(sequence.encode("ascii"), usedforsecurity=False).hexdigest()
         query = urlencode({"id": checksum, "type": "md5", "rows": 10})
-        result = self._request(f"{AFDB}/api/sequence/summary?{query}", deadline)
+        result = self._request_with_retry(f"{AFDB}/api/sequence/summary?{query}", deadline)
         if result.status == 404:
             document = json.loads(result.content)
             message = document.get("message") if isinstance(document, dict) else None
@@ -180,7 +189,7 @@ class ReferenceProvider:
             return None
         identifier, chain, model_url = candidate
         metadata_url = f"{AFDB}/api/prediction/{identifier}"
-        metadata = _successful(self._request(metadata_url, deadline), "AFDB")
+        metadata = _successful(self._request_with_retry(metadata_url, deadline), "AFDB")
         records = json.loads(metadata)
         if not isinstance(records, list):
             raise TypeError("Invalid AFDB model record list")
@@ -244,12 +253,27 @@ class ReferenceProvider:
             (".cif", "chemical/x-mmcif") if kind == "structure" else (".json", "application/json")
         )
         name = _afdb_file(url, suffix)
-        content = _successful(self._request(url, deadline), "AFDB")
+        content = _successful(self._request_with_retry(url, deadline), "AFDB")
         return ReferenceArtifact(kind, name, media_type, content, url)
 
     def _fetch_esmfold(self, sequence: str, deadline: float) -> ExternalReference:
-        response = self._request(ESMFOLD_URL, deadline, sequence.encode("ascii"))
-        content = _successful(response, "ESMFold")
+        try:
+            response = self._request_with_retry(ESMFOLD_URL, deadline, sequence.encode("ascii"))
+        except ReferenceProviderError as error:
+            if error.code in {"provider_unavailable", "provider_timeout"}:
+                raise ReferenceProviderError(
+                    "esmfold_timeout"
+                    if error.code == "provider_timeout"
+                    else "esmfold_unavailable",
+                    f"ESMFold: {error.detail}",
+                ) from error
+            raise
+        if response.status != 200:
+            raise ReferenceProviderError(
+                "esmfold_timeout" if response.status in {408, 504} else "esmfold_unavailable",
+                f"ESMFold returned HTTP {response.status}",
+            )
+        content = response.content
         structure = parse_esmfold_structure(content, sequence)
         return ExternalReference(
             sequence=sequence,
@@ -267,6 +291,21 @@ class ReferenceProvider:
             ),
             request_id=response.request_id,
         )
+
+    def _request_with_retry(
+        self, url: str, deadline: float, data: bytes | None = None
+    ) -> _Response:
+        for attempt in range(3):
+            try:
+                response = self._request(url, min(deadline, monotonic() + 30), data)
+            except ReferenceProviderError as error:
+                if error.code not in {"provider_unavailable", "provider_timeout"} or attempt == 2:
+                    raise
+            else:
+                if response.status not in _RETRYABLE_HTTP or attempt == 2:
+                    return response
+            sleep(min(2**attempt, _remaining(deadline)))
+        raise AssertionError("Unreachable retry state")
 
     def _request(self, url: str, deadline: float, data: bytes | None = None) -> _Response:
         # Caller URLs are fixed or validated against the canonical AFDB artifact origin.
@@ -310,6 +349,10 @@ class ReferenceProvider:
                     )
                 request_id = response.getheader("x-amzn-requestid")
                 return _Response(response.status, bytes(content), request_id)
+        except TimeoutError as error:
+            raise ReferenceProviderError(
+                "provider_timeout", "Reference provider request timed out"
+            ) from error
         except (OSError, http.client.HTTPException) as error:
             raise ReferenceProviderError(
                 "provider_unavailable", "Reference provider request failed"

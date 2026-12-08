@@ -25,10 +25,13 @@ export function ReferenceModelStatus({ state, retry }: ReferenceStatus) {
     {paused && <button type="button" className="text-action" onClick={() => retry()}>Check reference</button>}
   </>;
   if (data.status === "unavailable") {
-    const reason = data.reason === "sequence_limit" ? "AI reference requires at most 50 residues."
+    const reason = data.reason === "sequence_limit" ? "AI reference exceeds the provider's supported sequence length."
       : data.reason === "provider_invalid_result" ? "The provider did not return a valid exact-sequence model."
-        : data.reason === "provider_unavailable" ? "The AI reference provider is unavailable."
-          : "AI reference unavailable.";
+        : data.reason === "esmfold_timeout" ? "ESMFold timed out after automatic retries. Try again later."
+          : data.reason === "esmfold_unavailable" ? "ESMFold is currently unavailable. Try again later."
+            : data.reason === "provider_timeout" ? "The AI reference request timed out."
+              : data.reason === "provider_unavailable" ? "The AI reference provider is unavailable."
+                : "AI reference unavailable.";
     return <>
       <p role="status">{reason}</p>
       {data.retryable && <button type="button" className="text-action" onClick={() => retry(true)}>Retry reference</button>}
@@ -136,17 +139,15 @@ function ReferenceConfidence({ reference }: { reference: Reference }) {
   </>;
 }
 
-export function ReferenceResults({ reference, comparison, foldPending, retryComparison, guided }: {
+export function ReferenceResults({ reference, comparison, foldPending, retryComparison }: {
   reference: Reference;
   comparison?: Comparison | null;
   foldPending?: boolean;
   retryComparison?: () => void;
-  guided?: boolean;
 }) {
   return (
     <>
       <h3 className="comparison-producer">{reference.model}</h3>
-      {guided && <p className="muted">This prediction supplied structural guidance for the selected fold.</p>}
       {comparison ? <Agreement comparison={comparison} reference={reference} /> : <>
         <p className="muted" role="status">{foldPending ? "Waiting for the folded structure to compare."
           : comparison === undefined ? "Loading agreement…" : "Agreement unavailable for this model."}</p>

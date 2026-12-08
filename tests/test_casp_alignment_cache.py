@@ -56,7 +56,7 @@ def indexed(tmp_path, monkeypatch):
     index = {"schema": alignment_cache.INDEX_SCHEMA, "records": {key: record}}
     path.write_text(json.dumps(index))
     monkeypatch.setenv("PROTEINLAB_CASP_ALIGNMENT_INDEX", str(path))
-    monkeypatch.setattr(alignment_cache, "require_scientific_storage", lambda _: None)
+    monkeypatch.setattr(alignment_cache, "require_scientific_assets", lambda _: None)
     return sequence, path, index, record, packet, report_path
 
 
@@ -97,7 +97,7 @@ def test_storage_boundary_and_source_provenance_required(indexed, monkeypatch):
     def reject(_):
         raise OSError("outside E: volume")
 
-    monkeypatch.setattr(alignment_cache, "require_scientific_storage", reject)
+    monkeypatch.setattr(alignment_cache, "require_scientific_assets", reject)
     assert (
         alignment_cache.retained_alignment(sequence, ExecutionContext())[1]["reason"]
         == "outside E: volume"

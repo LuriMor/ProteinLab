@@ -3,22 +3,20 @@ set -eu
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 python=${PROTEINLAB_PYTHON:-"$repo/.venv/bin/python"}
-casp_store=/mnt/proteinlab-ssd/.local/casp-cuda
-casp_packages=$casp_store/packages
-
 if [[ $# == 0 ]]; then
   echo "Usage: $0 --install | COMMAND [ARG ...]" >&2
   exit 2
 fi
 
-PYTHONDONTWRITEBYTECODE=1 "$python" - "$casp_store" <<'PY'
-from pathlib import Path
-from sys import argv
+casp_store=$(PYTHONDONTWRITEBYTECODE=1 "$python" - <<'PY'
+from proteinlab.engine.scientific_storage import SCIENTIFIC_MOUNT, require_scientific_storage
 
-from proteinlab.engine.scientific_storage import require_scientific_storage
-
-require_scientific_storage(Path(argv[1]))
+path = SCIENTIFIC_MOUNT / ".local/casp-cuda"
+require_scientific_storage(path)
+print(path)
 PY
+)
+casp_packages=$casp_store/packages
 
 mkdir -p -- "$casp_store"/{packages,pip-cache,tmp,kernel-cache}
 if [[ $1 == --install ]]; then

@@ -37,7 +37,7 @@ from proteinlab.backend.schemas import (
 )
 from proteinlab.engine.casp.solver import CASP_IDS
 from proteinlab.engine.contracts import MAX_SEED, RunSnapshot
-from proteinlab.engine.reference_structure import MAX_REFERENCE_RESIDUES
+from proteinlab.engine.energy import MAX_SCORE_RESIDUES
 from proteinlab.engine.registry import InstalledSolver, SolverRegistry
 
 ACTIVE = (RunStatus.QUEUED, RunStatus.RUNNING)
@@ -59,9 +59,11 @@ def missing(resource: str) -> ApiProblem:
 
 
 def submission_sequence_limit(algorithm_id: str, solver_limit: int | None) -> int:
-    if algorithm_id in CASP_IDS and solver_limit is not None:
+    if solver_limit is not None:
         return solver_limit
-    return MAX_REFERENCE_RESIDUES
+    if algorithm_id in CASP_IDS:
+        return 128
+    return MAX_SCORE_RESIDUES
 
 
 class Runs:

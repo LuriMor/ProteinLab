@@ -29,6 +29,7 @@ from proteinlab.backend.reference_store import (
     save_reference,
 )
 from proteinlab.backend.runs import Runs
+from proteinlab.engine.casp.solver import CaspFusionUnavailable
 from proteinlab.engine.contracts import (
     ExecutionCancelled,
     ExecutionContext,
@@ -140,6 +141,7 @@ class Worker:
         try:
             prediction = provider.fetch(sequence)
         except ReferenceProviderError as error:
+            log.warning("AI reference %s failed (%s): %s", reference_id, error.code, error.detail)
             if not stopping.is_set():
                 verify_lock()
                 with self.runs.sessions.begin() as session:
@@ -261,6 +263,9 @@ class Worker:
             self.terminate(run_id, "interrupted", "worker_interrupted", elapsed())
         except ExecutionDeadlineExceeded:
             self.terminate(run_id, "budget_exhausted", "wall_budget_exceeded", elapsed())
+        except CaspFusionUnavailable as error:
+            log.warning("Fragment fusion unavailable for run %s: %s", run_id, error)
+            self.terminate(run_id, "failed", "fragment_fusion_unavailable", elapsed())
         except NoTemplateMatch:
             self.terminate(run_id, "failed", "no_template_match", elapsed())
         except Exception:

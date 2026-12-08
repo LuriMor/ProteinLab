@@ -17,6 +17,7 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 import local_db
+from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / ".local" / "dev"
@@ -204,6 +205,10 @@ def start() -> None:
             raise RuntimeError(f"Stored {name} PID belongs to another process; inspect {STATE}")
     if not local_db.DATA.exists() or not (ROOT / ".env").exists():
         raise RuntimeError("Run scripts/local_db.py init and alembic upgrade head first")
+    settings = dotenv_values(ROOT / ".env")
+    for key in ("PROTEINLAB_SCIENTIFIC_ROOT", "PROTEINLAB_SCIENTIFIC_READ_ROOT"):
+        if settings.get(key):
+            os.environ.setdefault(key, settings[key])
     node = linux_node()
     vite = ROOT / "frontend" / "node_modules" / "vite" / "bin" / "vite.js"
     if not vite.exists():

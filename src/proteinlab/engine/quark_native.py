@@ -36,7 +36,11 @@ from proteinlab.engine.contracts import (
     SolverResult,
 )
 from proteinlab.engine.native_output import NativePrediction, native_result, read_native_backbone
-from proteinlab.engine.scientific_storage import native_scratch, require_scientific_storage
+from proteinlab.engine.scientific_storage import (
+    native_scratch,
+    require_scientific_assets,
+    scientific_asset,
+)
 
 if TYPE_CHECKING:
     from proteinlab.engine.registry import InstalledSolver
@@ -44,9 +48,8 @@ if TYPE_CHECKING:
 VERSION = "quark-qe-2021-v1"
 SCHEMA_VERSION = "quark-qe-v1"
 POLICY_VERSION = "quark-qe-2021-primary-model-v1"
-PROJECT = Path(__file__).resolve().parents[3]
-DEFAULT_ROOT = PROJECT / "backend/engines/quark/install/C-QUARK-1.0"
-DEFAULT_DATA = PROJECT / "backend/scientific_data/quark"
+DEFAULT_ROOT = scientific_asset("backend/engines/quark/install/C-QUARK-1.0")
+DEFAULT_DATA = scientific_asset("backend/scientific_data/quark")
 SCIENCE = ScientificVersions(
     chemistry="quark-2021-original-reduced",
     geometry="quark-2021-native-qe-modrefiner",
@@ -118,7 +121,7 @@ def _paths() -> tuple[Path, Path, Path]:
     ready = DEFAULT_DATA / "ready.json"
     if ready.is_file():
         try:
-            default_nr = Path(json.loads(ready.read_text())["nr"]["prefix"])
+            default_nr = ready.parent / json.loads(ready.read_text())["nr"]["prefix"]
         except (ValueError, KeyError, TypeError):
             pass
     return (
@@ -141,7 +144,7 @@ def _sha256(path: Path) -> str:
     )
 
 
-def _require_fragment_library(provenance: object, library: Path) -> None:
+def _require_fragment_library(provenance: object, library: Path, data_root: Path) -> None:
     """Bind the final provisioning receipt to the pinned original fragment closure.
 
     Provisioning verifies full member CRC32 and SHA256 before writing its marker.
@@ -152,7 +155,7 @@ def _require_fragment_library(provenance: object, library: Path) -> None:
         provenance.get("source") != ABS_URL
         or provenance.get("complete_required_qe_dataset") is not True
         or not isinstance(provenance.get("path"), str)
-        or Path(provenance.get("path", "")).resolve() != library
+        or (data_root / provenance["path"]).resolve() != library
     ):
         raise ValueError("QUARK requires its verified original fragment-library receipt")
     members = provenance.get("members")
@@ -187,7 +190,7 @@ def _require_installation(
         or nr_provenance.get("archive_sha256") != NR_SHA256
         or nr_provenance.get("source") != "https://seq2fun.dcmb.med.umich.edu/library/nr.tar.gz"
         or not isinstance(nr_provenance.get("prefix"), str)
-        or Path(nr_provenance.get("prefix", "")).resolve() != nr
+        or (ready.parent / nr_provenance["prefix"]).resolve() != nr
     ):
         raise ValueError("QUARK requires the verified original publisher NR distribution")
     for item in EXECUTABLES:
@@ -205,7 +208,7 @@ def _require_installation(
         for name, expected in json.loads(asset_manifest.read_text(encoding="ascii")).items():
             if _sha256(root / name) != expected:
                 raise ValueError(f"Original QUARK asset checksum differs: {name}")
-    _require_fragment_library(manifest.get("abs"), library)
+    _require_fragment_library(manifest.get("abs"), library, ready.parent)
     alias = nr.with_suffix(".pal")
     volumes = []
     if alias.is_file():
@@ -693,7 +696,7 @@ def _predict(
 
 def predict(snapshot: RunSnapshot, context: ExecutionContext) -> NativePrediction:
     root, library, nr = _paths()
-    require_scientific_storage(root, library, nr)
+    require_scientific_assets(root, library, nr)
     _require_installation(root, library, nr)
     with TemporaryDirectory(prefix="proteinlab-quark-", dir=native_scratch()) as temporary:
         work = Path(temporary) / "data"
@@ -723,7 +726,7 @@ def quark_solver() -> "InstalledSolver":
         # requested fragment is longer than a short query by two or more sites.
         # Preserve that original workflow rather than inventing padded fragments.
         min_sequence_length=20,
-        max_sequence_length=50,
+        max_sequence_length=64,
         execute=_execute,
     )
 
@@ -731,7 +734,7 @@ def quark_solver() -> "InstalledSolver":
 def installed_quark() -> "InstalledSolver | None":
     try:
         paths = _paths()
-        require_scientific_storage(*paths)
+        require_scientific_assets(*paths)
         _require_installation(*paths, verify_assets=False)
     except (OSError, ValueError):
         return None

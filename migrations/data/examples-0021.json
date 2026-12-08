@@ -1,0 +1,55 @@
+{
+  "archive_license": "CC0-1.0",
+  "examples": [
+    {
+      "id": "fdc372ad-b894-53ff-b3f8-d5e83786ac28",
+      "provenance": {
+        "author_chain_id": "A",
+        "author_residue_end": 97,
+        "author_residue_start": 20,
+        "entity_id": "1",
+        "label_chain_id": "A",
+        "pdb_id": "1A5R",
+        "sequence_sha256": "3886b4e16a6eb65e75110022bfd2cf9c23a1f8833b8bbe1d391c47e6c146d43f",
+        "source": "wwpdb",
+        "source_url": "https://www.rcsb.org/structure/1A5R"
+      },
+      "sequence": "EGEYIKLKVIGQDSSEIHFKVKMTTHLKKLKESYCQRQGVPMNSLRFLFEGQRIADNHTPKELGMEEEDVIEVYQEQT",
+      "title": "SUMO1 (benchmark target)"
+    },
+    {
+      "id": "54aa9aa2-879d-54a5-afbb-9418b85f8673",
+      "provenance": {
+        "author_chain_id": "A",
+        "author_residue_end": 98,
+        "author_residue_start": 1,
+        "entity_id": "1",
+        "label_chain_id": "A",
+        "pdb_id": "1APS",
+        "sequence_sha256": "dea20306d49d08b68e4101f8bc59a7495cb3bab2b24af1dc6a2dd3596174bbda",
+        "source": "wwpdb",
+        "source_url": "https://www.rcsb.org/structure/1APS"
+      },
+      "sequence": "STARPLKSVDYEVFGRVQGVCFRMYAEDEARKIGVVGWVKNTSKGTVTGQVQGPEEKVNSMKSWLSKVGSPSSRIDRTNFSNEKTISKLEYSNFSVRY",
+      "title": "Acylphosphatase (benchmark target)"
+    },
+    {
+      "id": "b8a9da64-79c8-5fd3-bc07-6b30043e2a09",
+      "provenance": {
+        "author_chain_id": "A",
+        "author_residue_end": 76,
+        "author_residue_start": 1,
+        "entity_id": "1",
+        "label_chain_id": "A",
+        "pdb_id": "1UBQ",
+        "sequence_sha256": "233b4b0b8c4616095bc3249f9375fc345d32af7deaef07117d0383c51d6f19aa",
+        "source": "wwpdb",
+        "source_url": "https://www.rcsb.org/structure/1UBQ"
+      },
+      "sequence": "MQIFVKTLTGKTITLEVEPSDTIENVKAKIQDKEGIPPDQQRLIFAGKQLEDGRTLSDYNIQKESTLHLVLRLRGG",
+      "title": "Ubiquitin (benchmark control)"
+    }
+  ],
+  "license_url": "https://www.wwpdb.org/about/usage-policies",
+  "retrieved": "2026-12-07"
+}

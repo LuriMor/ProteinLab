@@ -25,7 +25,11 @@ from proteinlab.engine.contracts import (
     SolverResult,
 )
 from proteinlab.engine.native_output import NativePrediction, native_result
-from proteinlab.engine.scientific_storage import native_scratch, require_scientific_storage
+from proteinlab.engine.scientific_storage import (
+    native_scratch,
+    require_scientific_assets,
+    scientific_asset,
+)
 
 if TYPE_CHECKING:
     from proteinlab.engine.registry import InstalledSolver
@@ -44,7 +48,7 @@ SCIENCE = ScientificVersions(
         "fragment_picker_profile": "rosetta-best-fragments-demo-predA-v1",
     },
 )
-DEFAULT_ROOT = Path(__file__).resolve().parents[3] / "backend/engines/rosetta/install"
+DEFAULT_ROOT = scientific_asset("backend/engines/rosetta/install")
 FRAGMENTS_PER_POSITION = 200
 PINNED_SHA256 = {
     "rosetta-image-manifest.json": "588a22e88da87790b44f3ef640072b1562b9605faa5f1b8435a7b4584f206064",
@@ -370,7 +374,7 @@ def _predict(
 
 def predict(snapshot: RunSnapshot, context: ExecutionContext) -> NativePrediction:
     root = _root()
-    require_scientific_storage(root)
+    require_scientific_assets(root)
     _require_installation(root)
     with TemporaryDirectory(prefix="proteinlab-rosetta-", dir=native_scratch()) as directory:
         return _predict(snapshot, context, root, Path(directory))
@@ -404,7 +408,7 @@ def rosetta_solver(*, legacy: bool = False) -> "InstalledSolver":
 def installed_rosetta() -> "InstalledSolver | None":
     try:
         root = _root()
-        require_scientific_storage(root)
+        require_scientific_assets(root)
         _require_installation(root)
     except (OSError, ValueError):
         return None

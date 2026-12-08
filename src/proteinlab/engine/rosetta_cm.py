@@ -40,7 +40,11 @@ from proteinlab.engine.rosetta_native import (
 from proteinlab.engine.rosetta_native import (
     _root as _rosetta_root,
 )
-from proteinlab.engine.scientific_storage import native_scratch, require_scientific_storage
+from proteinlab.engine.scientific_storage import (
+    native_scratch,
+    require_scientific_assets,
+    scientific_asset,
+)
 
 if TYPE_CHECKING:
     from proteinlab.engine.registry import InstalledSolver
@@ -50,8 +54,8 @@ SCHEMA_VERSION = "rosetta-cm-v1"
 POLICY_VERSION = "rosetta-cm-small-domain-v1"
 LIBRARY_VERSION = "rcsb-small-domain-demo-v1"
 LIBRARY_DIGEST = "ce44d59cf4adc89136b1569b7bfa5f122e5ce06b6aa8b2fdb1e90521928f4e62"
-DEFAULT_ROOT = Path(__file__).resolve().parents[3] / "backend/engines/rosettacm/install"
-DEFAULT_LIBRARY = DEFAULT_ROOT.parents[2] / "scientific_data/rosettacm/library"
+DEFAULT_ROOT = scientific_asset("backend/engines/rosettacm/install")
+DEFAULT_LIBRARY = scientific_asset("backend/scientific_data/rosettacm/library")
 SCIENCE = ScientificVersions(
     chemistry="rosetta-3.15-fa_standard",
     geometry="rosetta-3.15-partial-thread-hybridize-fastrelax",
@@ -415,7 +419,7 @@ def _predict(
 
 def predict(snapshot: RunSnapshot, context: ExecutionContext) -> NativePrediction:
     installation = _installation()
-    require_scientific_storage(*installation[:3])
+    require_scientific_assets(*installation[:3])
     with TemporaryDirectory(prefix="proteinlab-rosetta-cm-", dir=native_scratch()) as directory:
         return _predict(snapshot, context, Path(directory), installation)
 
@@ -446,7 +450,7 @@ def rosetta_cm_solver() -> "InstalledSolver":
 def installed_rosetta_cm() -> "InstalledSolver | None":
     try:
         installation = _installation()
-        require_scientific_storage(*installation[:3])
+        require_scientific_assets(*installation[:3])
     except (OSError, ValueError):
         return None
     return rosetta_cm_solver()
