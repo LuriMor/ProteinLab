@@ -28,6 +28,7 @@ from proteinlab.engine.casp.parallel_coordinates import ParallelBackbone
 from proteinlab.engine.casp.search import CaspConfig, fold
 from proteinlab.engine.casp.solver import (
     CASP_ANCHORED_VERSION,
+    CASP_AUTOMATIC_VERSION,
     CASP_BRIDGE_VERSION,
     CASP_COMPACT_VERSION,
     CASP_DISTANCE_RANK_VERSION,
@@ -297,6 +298,11 @@ def test_migration_manifest_matches_installed_solver():
     pin = json.loads((ROOT / "migrations/data/casp-hybrid-0025.json").read_text())
     assert pin["version"] == required.implementation_version
     assert pin["specification"] == required.manifest()
+    automatic = installed_casp(HYBRID_ID, version=CASP_AUTOMATIC_VERSION)
+    pin = json.loads((ROOT / "migrations/data/casp-hybrid-0026.json").read_text())
+    assert pin["version"] == automatic.implementation_version
+    assert pin["specification"] == automatic.manifest()
+
 
 
 def test_casp_sequence_limit_is_independent_of_reference_and_standard_limits(app):
@@ -374,7 +380,7 @@ def test_api_worker_saved_fold_optimizer_and_refinement(app, algorithm):
         run = client.get(path).json()["data"]
         assert run["status"] == "completed", run
         expected_version = (
-            CASP_REQUIRED_GUIDANCE_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
+            CASP_AUTOMATIC_VERSION if algorithm == HYBRID_ID else CASP_COMPACT_VERSION
         )
         assert run["snapshot"]["implementation_version"] == expected_version
         if algorithm == HYBRID_ID:
@@ -441,7 +447,7 @@ def test_guided_catalogue_rollback_preserves_saved_v9_and_v8_defaults(app):
     }
     with TestClient(app) as client:
         saved = client.post("/v1/runs", json=request).json()["data"]["run"]
-        assert saved["snapshot"]["implementation_version"] == CASP_REQUIRED_GUIDANCE_VERSION
+        assert saved["snapshot"]["implementation_version"] == CASP_AUTOMATIC_VERSION
         with app.state.db.connect() as connection:
             config.attributes["connection"] = connection
             command.downgrade(config, "0023_expand_sequence_limits")
@@ -453,28 +459,177 @@ def test_guided_catalogue_rollback_preserves_saved_v9_and_v8_defaults(app):
             command.upgrade(config, "head")
         assert client.get(f"/v1/runs/{saved['id']}").json()["data"]["snapshot"] == saved["snapshot"]
         catalogue = next(x for x in client.get("/v1/algorithms").json()["data"] if x["id"] == HYBRID_ID)
-        assert [v["version"] for v in catalogue["versions"] if v["enabled"]] == [CASP_REQUIRED_GUIDANCE_VERSION]
+        assert [v["version"] for v in catalogue["versions"] if v["enabled"]] == [CASP_AUTOMATIC_VERSION]
         old = installed_casp(HYBRID_ID, version=CASP_DISTANCE_RANK_VERSION).parameter_model()
         assert old.trajectories == 16 and not old.use_pair_geometry and not old.use_distance_rank
 
 
-def test_required_hybrid_fails_without_guidance_instead_of_returning_classical(app, tmp_path, monkeypatch):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_hybrid_missing_guidance_uses_versioned_recovery(app, tmp_path, monkeypatch, legacy):
     monkeypatch.setenv("PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX", str(tmp_path / "absent.json"))
     monkeypatch.setenv("PROTEINLAB_CASP_TRROSETTA_MODEL", str(tmp_path / "absent-model"))
     with TestClient(app) as client:
+        if legacy:
+            config = Config(str(ROOT / "alembic.ini"))
+            with app.state.db.connect() as connection:
+                config.attributes["connection"] = connection
+                command.downgrade(config, "0025_require_hybrid_guidance")
         response = client.post("/v1/runs", json={
             "entry_id": str(uuid4()), "algorithm_id": HYBRID_ID,
-            "new_entry": {"title": "Missing learned guidance", "sequence": "AAAAGAAA"},
+            "new_entry": {"title": "Missing learned guidance", "sequence": "YYDPETGTWY"},
             "seed": 918,
+            "budget": {"max_evaluations": 128, "max_wall_ms": 20_000},
         })
         saved = response.json()["data"]["run"]
-        assert saved["snapshot"]["implementation_version"] == CASP_REQUIRED_GUIDANCE_VERSION
+        expected = CASP_REQUIRED_GUIDANCE_VERSION if legacy else CASP_AUTOMATIC_VERSION
+        assert saved["snapshot"]["implementation_version"] == expected
         assert saved["snapshot"]["parameters"]["use_pair_geometry"]
         assert saved["snapshot"]["parameters"]["use_distance_rank"]
         worker = Worker(app.state.db, app.state.runs)
         claimed, snapshot = worker.claim()
         worker.execute(claimed, snapshot, Event(), lambda: None)
         run = client.get(f"/v1/runs/{saved['id']}").json()["data"]
-        assert run["status"] == "failed"
-        assert run["failure_code"] == "hybrid_guidance_unavailable"
-        assert run["result"] is None
+        if legacy:
+            assert run["status"] == "failed"
+            assert run["failure_code"] == "hybrid_guidance_unavailable"
+            assert run["result"] is None
+        else:
+            assert run["status"] == "completed"
+            assert run["result"]["metrics"]["guidance"]["value"]["mode"] == "classical_fallback"
+            assert run["progress"]["stage"] == "casp_validate_structure"
+            analysis = client.get(f"/v1/runs/{saved['id']}/analysis").json()["data"]
+            assert analysis["validation"]["valid"]
+
+
+def test_automatic_hybrid_recovers_from_interrupted_search(app, tmp_path, monkeypatch):
+    from hashlib import sha256
+
+    from proteinlab.engine import scientific_storage
+    from proteinlab.engine.casp import guidance_inputs
+
+    sequence = "GAKDQFKDVADKFGPQQKA"
+    root = tmp_path / "scientific"
+    cache = root / ".local/casp-automatic-v1" / sha256(sequence.encode()).hexdigest()
+    cache.mkdir(parents=True)
+    (cache / "geometry.json").write_text("interrupted cache write")
+    (cache / "alignment.json").write_text("interrupted cache write")
+    executable = tmp_path / "slow-search"
+    executable.write_text("#!/bin/sh\nexec /bin/sleep 60\n")
+    executable.chmod(0o700)
+    monkeypatch.setattr(scientific_storage, "STORAGE_OVERRIDE", str(root))
+    monkeypatch.setattr(scientific_storage, "SCIENTIFIC_MOUNT", root)
+    monkeypatch.setattr(guidance_inputs, "SCIENTIFIC_MOUNT", root)
+    monkeypatch.setenv("PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX", str(tmp_path / "absent.json"))
+    monkeypatch.setenv("PROTEINLAB_CASP_BLASTP", str(executable))
+    monkeypatch.setenv("PROTEINLAB_CASP_BLAST_DATABASE", str(root / "search"))
+    monkeypatch.setenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE", "interrupted-search-test")
+    with TestClient(app) as client:
+        request = {
+            "entry_id": str(uuid4()),
+            "algorithm_id": HYBRID_ID,
+            "new_entry": {"title": "Interrupted search", "sequence": sequence},
+            "seed": 918,
+            "budget": {"max_evaluations": 128, "max_wall_ms": 20_000},
+        }
+        response = client.post("/v1/runs", json=request)
+        assert response.status_code == 202
+        worker = Worker(app.state.db, app.state.runs)
+        run_id, snapshot = worker.claim()
+        worker.execute(run_id, snapshot, Event(), lambda: None)
+        saved = client.get(f"/v1/runs/{run_id}").json()["data"]
+        assert saved["status"] == "completed"
+        metrics = saved["result"]["metrics"]
+        assert metrics["guidance"]["value"]["mode"] == "classical_fallback"
+        geometry = metrics["guidance_inputs"]["value"]["geometry"]
+        assert geometry["alignment_search"]["status"] == "search-timeout"
+        validation = client.get(f"/v1/runs/{run_id}/analysis").json()["data"]["validation"]
+        assert validation["valid"]
+        assert not list(cache.glob("prepare-*"))
+        retry_request = {key: value for key, value in request.items() if key != "new_entry"}
+        retry = client.post("/v1/runs", json=retry_request).json()["data"]
+        assert retry["disposition"] == "created"
+        assert retry["run"]["id"] != saved["id"]
+
+
+def test_completed_hybrid_is_reused_only_for_current_guidance_release(app, monkeypatch):
+    monkeypatch.setenv("PROTEINLAB_CASP_DRIVE_INDEX_SHA256", "a" * 64)
+    with TestClient(app) as client:
+        entry_id = str(uuid4())
+        request = {
+            "entry_id": entry_id,
+            "algorithm_id": HYBRID_ID,
+            "seed": 718,
+            "budget": {"max_evaluations": 128, "max_wall_ms": 20000},
+        }
+        submission = client.post("/v1/runs", json={
+            **request, "new_entry": {"title": "Resource revision control", "sequence": "GAAAGAAA"},
+        })
+        assert submission.status_code == 202, submission.text
+        worker = Worker(app.state.db, app.state.runs)
+        run_id, snapshot = worker.claim()
+        worker.execute(run_id, snapshot, Event(), lambda: None)
+        done = client.get(f"/v1/runs/{run_id}").json()["data"]
+        assert done["status"] == "completed"
+        same = client.post("/v1/runs", json=request).json()["data"]
+        assert same["disposition"] == "reused"
+        monkeypatch.setenv("PROTEINLAB_CASP_DRIVE_INDEX_SHA256", "b" * 64)
+        newer = client.post("/v1/runs", json=request).json()["data"]
+        assert newer["disposition"] in {"created", "requeued"}
+        assert newer["run"]["status"] == "queued"
+
+
+def test_same_drive_release_retries_fallback_after_index_outage(app, tmp_path, monkeypatch):
+    from proteinlab.backend.models import RunResult
+    from proteinlab.engine import scientific_storage
+    from proteinlab.engine.casp import guidance_inputs
+    from proteinlab.engine.casp.pair_geometry_cache import INDEX_SCHEMA
+
+    index = tmp_path / "index.json"
+    executable = tmp_path / "empty-search"
+    executable.write_text(
+        '#!/bin/sh\nwhile [ "$1" != "-out" ]; do shift; done\n: > "$2"\n'
+    )
+    executable.chmod(0o700)
+    monkeypatch.setattr(scientific_storage, "STORAGE_OVERRIDE", str(tmp_path))
+    monkeypatch.setattr(scientific_storage, "SCIENTIFIC_MOUNT", tmp_path)
+    monkeypatch.setattr(scientific_storage, "SCIENTIFIC_READ_ROOT", None)
+    monkeypatch.setattr(guidance_inputs, "SCIENTIFIC_MOUNT", tmp_path)
+    monkeypatch.delenv("PROTEINLAB_CASP_PAIR_GEOMETRY_ROOT", raising=False)
+    monkeypatch.setenv("PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX", str(index))
+    monkeypatch.setenv("PROTEINLAB_CASP_DRIVE_INDEX_SHA256", "c" * 64)
+    monkeypatch.setenv("PROTEINLAB_CASP_BLASTP", str(executable))
+    monkeypatch.setenv("PROTEINLAB_CASP_BLAST_DATABASE", str(tmp_path / "search"))
+    monkeypatch.setenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE", "index-outage-test")
+    with TestClient(app) as client:
+        request = {
+            "entry_id": str(uuid4()), "algorithm_id": HYBRID_ID, "seed": 718,
+            "budget": {"max_evaluations": 128, "max_wall_ms": 20_000},
+        }
+        submission = client.post("/v1/runs", json={
+            **request, "new_entry": {"title": "Drive index outage", "sequence": "YYDPETGTWY"},
+        })
+        assert submission.status_code == 202, submission.text
+        worker = Worker(app.state.db, app.state.runs)
+        for retryable in (True, False):
+            run_id, snapshot = worker.claim()
+            worker.execute(run_id, snapshot, Event(), lambda: None)
+            route = f"/v1/runs/{run_id}"
+            saved = client.get(route).json()["data"]
+            assert saved["status"] == "completed"
+            geometry = saved["result"]["metrics"]["guidance_inputs"]["value"]["geometry"]
+            assert geometry["alignment_search"]["status"] == "no-eligible-homologs"
+            assert geometry["retryable"] is retryable
+            assert client.get(route + "/analysis").json()["data"]["validation"]["valid"]
+            if retryable:
+                with app.state.runs.sessions.begin() as session:
+                    old_result = session.get(RunResult, run_id)
+                    old_metrics = saved["result"]["metrics"]
+                    old_metrics["guidance_inputs"]["value"]["geometry"]["retryable"] = False
+                    old_result.metrics = old_metrics
+                index.write_text(json.dumps({"schema": INDEX_SCHEMA, "records": {}}))
+            repeat = client.post("/v1/runs", json=request).json()["data"]
+            if retryable:
+                assert repeat["disposition"] in {"created", "requeued"}
+                assert repeat["run"]["status"] == "queued"
+            else:
+                assert repeat["disposition"] == "reused"

@@ -21,7 +21,11 @@ def load_alignment(path: Path) -> tuple[list[str], str, int]:
     limit = 16 * 1024 * 1024
     with path.open("rb") as stream:
         source = stream.read(limit + 1)
-    if len(source) > limit:
+    return condition_alignment(source)
+
+
+def condition_alignment(source: bytes) -> tuple[list[str], str, int]:
+    if len(source) > 16 * 1024 * 1024:
         raise ValueError("Expected an A3M of at most 16 MiB")
     rows: list[list[str]] = []
     for line in source.rstrip(b"\0\n").decode("ascii").splitlines():
@@ -58,7 +62,9 @@ def main() -> None:
     parser.add_argument("--model", type=Path, required=True, help="SavedModel directory")
     parser.add_argument("--output", type=Path, required=True, help="New output directory")
     args = parser.parse_args()
-    require_scientific_storage(args.msa, args.model, args.output)
+    require_scientific_storage(args.msa, args.output)
+    if not args.model.is_absolute():
+        raise ValueError("The pinned model path must be absolute")
     model_file = args.model / "saved_model.pb"
     model_hash = sha256()
     with model_file.open("rb") as stream:

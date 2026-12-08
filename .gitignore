@@ -32,4 +32,5 @@ build/
 !/tests/test_casp_solver.py
 !/tests/test_fragment_metric.py
 !/tests/test_drive_assets.py
+!/tests/test_reference_shutdown.py
 /frontend/tests/

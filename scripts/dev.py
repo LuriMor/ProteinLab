@@ -19,6 +19,7 @@ from urllib.request import urlopen
 
 import local_db
 from dotenv import dotenv_values
+from stage_hybrid_runtime import stage_optional_hybrid_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / ".local" / "dev"
@@ -259,9 +260,16 @@ def start() -> None:
         raise RuntimeError("Run scripts/local_db.py init and alembic upgrade head first")
     settings = dotenv_values(ROOT / ".env")
     for key in (
-        "PROTEINLAB_SCIENTIFIC_ROOT", "PROTEINLAB_SCIENTIFIC_READ_ROOT",
+        "PROTEINLAB_SCIENTIFIC_ROOT", "PROTEINLAB_SCIENTIFIC_READ_ROOT", "PROTEINLAB_MJ_DATA",
         "PROTEINLAB_CASP_PAIR_GEOMETRY_ROOT", "PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX",
+        "PROTEINLAB_CASP_DRIVE_INDEX_SHA256",
         "PROTEINLAB_CASP_TRROSETTA_MODEL", "PROTEINLAB_CASP_TRROSETTA_PACKAGES",
+        "PROTEINLAB_CASP_ALIGNMENT_INDEX", "PROTEINLAB_CASP_BLASTP",
+        "PROTEINLAB_CASP_BLAST_DATABASE", "PROTEINLAB_CASP_BLAST_DATABASE_RELEASE",
+        "PROTEINLAB_CASP_BLAST_FALLBACK_DATABASE", "PROTEINLAB_CASP_BLAST_FALLBACK_RELEASE",
+        "PROTEINLAB_CASP_COLABFOLD_URL", "PROTEINLAB_CASP_COLABFOLD_AGENT",
+        "PROTEINLAB_CASP_COLABFOLD_RELEASE",
+        "PROTEINLAB_CASP_GUIDANCE_BACKUP_MOUNT", "PROTEINLAB_CASP_GENERATED_CACHE_MIB",
     ):
         if settings.get(key):
             os.environ.setdefault(key, settings[key])
@@ -271,7 +279,12 @@ def start() -> None:
         raise RuntimeError("Install the locked frontend dependencies with Linux npm ci first")
     created = []
     try:
-        ensure_hybrid_assets(settings, state, created)
+        try:
+            ensure_hybrid_assets(settings, state, created)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            print(f"Hybrid Drive input mount unavailable: {error}", file=sys.stderr)
+        if not state.get("worker") or not matches(state["worker"]):
+            stage_optional_hybrid_runtime(settings)
         if database is None:
             local_db.start()
             database = database_identity()

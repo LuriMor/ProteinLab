@@ -4,8 +4,11 @@ import argparse
 import logging
 import os
 import signal
+import subprocess
+import sys
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, Lock
@@ -29,6 +32,8 @@ from proteinlab.backend.reference_store import (
     save_reference,
 )
 from proteinlab.backend.runs import Runs
+from proteinlab.engine.casp.guidance_backup import BACKUP_PENDING
+from proteinlab.engine.casp.guidance_inputs import automatic_cache_root
 from proteinlab.engine.casp.solver import CaspFusionUnavailable, CaspGuidanceUnavailable
 from proteinlab.engine.contracts import (
     ExecutionCancelled,
@@ -45,6 +50,7 @@ from proteinlab.engine.rosetta_cm import NoTemplateMatch
 
 log = logging.getLogger(__name__)
 POLL_INTERVAL = 0.25
+BACKUP_RETRY_INTERVAL = 30
 
 
 class Worker:
@@ -139,7 +145,7 @@ class Worker:
     ) -> None:
         storage = reference_artifacts(self.runs.artifacts)
         try:
-            prediction = provider.fetch(sequence)
+            prediction = provider.fetch_interruptibly(sequence, stopping)
         except ReferenceProviderError as error:
             log.warning("AI reference %s failed (%s): %s", reference_id, error.code, error.detail)
             if not stopping.is_set():
@@ -147,7 +153,7 @@ class Worker:
                 with self.runs.sessions.begin() as session:
                     fail_reference(session, reference_id, error.code)
             return
-        if stopping.is_set():
+        if prediction is None or stopping.is_set():
             return
         verify_lock()
         try:
@@ -277,14 +283,52 @@ class Worker:
 
     def run_references(self, stopping: Event, verify_lock: Callable[[], None]) -> None:
         provider = ReferenceProvider()
+        next_backup = monotonic()
         while not stopping.is_set():
             verify_lock()
+            if monotonic() >= next_backup:
+                self.retry_guidance_backup(stopping)
+                next_backup = monotonic() + BACKUP_RETRY_INTERVAL
+                if stopping.is_set():
+                    break
             with self.runs.sessions() as session:
                 pending = next_reference(session)
             if pending is None:
                 stopping.wait(POLL_INTERVAL)
             else:
                 self.retrieve_reference(*pending, provider, stopping, verify_lock)
+
+    @staticmethod
+    def retry_guidance_backup(stopping: Event) -> None:
+        if not os.getenv("PROTEINLAB_CASP_GUIDANCE_BACKUP_MOUNT"):
+            return
+        try:
+            if not any(automatic_cache_root().glob(f"*/{BACKUP_PENDING}")):
+                return
+            command = (
+                "import logging\n"
+                "from proteinlab.engine.casp.guidance_inputs import retry_pending_backup\n"
+                "logging.basicConfig(level=logging.INFO)\n"
+                "retry_pending_backup()\n"
+            )
+            with subprocess.Popen(
+                [sys.executable, "-c", command],
+                start_new_session=True,
+            ) as process:
+                while process.poll() is None:
+                    if not stopping.wait(POLL_INTERVAL):
+                        continue
+                    # Stop the mount commands as well as their owning retry process.
+                    with suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGTERM)
+                    try:
+                        process.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        with suppress(ProcessLookupError):
+                            os.killpg(process.pid, signal.SIGKILL)
+                    break
+        except OSError as error:
+            log.warning("Hybrid guidance writeback retry unavailable: %s", type(error).__name__)
 
     def run(self, stopping: Event, ready: Callable[[], None] = lambda: None) -> None:
         # Keep the owning PostgreSQL session checked out for the worker's lifetime.

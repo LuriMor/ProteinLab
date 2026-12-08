@@ -47,6 +47,22 @@ const displayCacheLimit = 16;
 
 type Panel = "controls" | "results";
 
+const foldingStages: Record<string, string> = {
+  casp_preparation: "Preparing sequence",
+  casp_search_sequences: "Searching related sequences",
+  casp_build_alignment: "Building alignment",
+  casp_guidance: "Preparing structural guidance",
+  casp_generate_guidance: "Generating structural guidance",
+  casp_fragment_initialization: "Sampling conformations",
+  casp_fragment_bootstrap: "Sampling conformations",
+  casp_pair_embedding: "Sampling conformations",
+  casp_sampling: "Sampling conformations",
+  casp_selection: "Optimizing structure",
+  casp_refinement: "Optimizing structure",
+  casp_export: "Validating structure",
+  casp_validate_structure: "Validating structure",
+};
+
 function Back({ navigate }: { navigate: Navigate }) {
   return (
     <AppLink href="/workspace" navigate={navigate} className="text-action back-link">
@@ -105,7 +121,7 @@ function UsedInputs({ run, version }: { run: RunView; version?: AlgorithmVersion
           <dt>Applied guidance</dt><dd>{
             guidance.mode === "fragment_metric_fusion" ? "Prepared fragment fusion" :
               geometry.status === "ready" ? "Learned pair geometry" :
-                typeof geometry.reason === "string" ? geometry.reason : geometry.status
+                guidance.mode === "classical_fallback" ? "Classical folding" : "Unavailable"
           }</dd>
           {typeof geometry.search_input_failure === "string" && <>
             <dt>Input fallback</dt><dd>{geometry.search_input_failure}</dd>
@@ -517,10 +533,10 @@ function RunControls({
         </select>
       </label>
       {missingGuidance && <p className="sequence-feedback" role="alert">
-        Hybrid guidance is unavailable. Restore the learned-distance inputs before retrying.
+        This older Hybrid run could not finish. Run the current version to retry.
       </p>}
       {classicalFallback && <p className="sequence-feedback" role="status">
-        This saved run used Classical fallback instead of learned Hybrid guidance.
+        This run completed with classical folding.
       </p>}
       {!active && sameSequence && availableVersion && !canSubmitCurrent && !exceedsLimit && (
         <button type="button" className="text-action" disabled={busy}
@@ -718,7 +734,7 @@ function WorkspaceView({
             </div>
             <div className="workspace-message">
               {run.status === "completed" && analysis.status === "loading" &&
-                <p role="status">{hybrid ? "Loading saved model…" : "Loading saved backbone…"}</p>}
+                <p role="status">{hybrid ? "Folding complete. Loading model…" : "Loading saved backbone…"}</p>}
               {run.status === "completed" && analysis.status === "error" && (
                 <>
                   <p role="alert">{analysis.responseStatus === 410 ? "Saved structure is missing or corrupted." : "Saved structure unavailable."}</p>
@@ -726,8 +742,10 @@ function WorkspaceView({
                 </>
               )}
               {run.status === "queued" && <p role="status">Waiting for the folding worker…</p>}
-              {run.status === "running" && <p role="status">Folding…</p>}
-              {run.status === "failed" && <p role="alert">Folding failed.</p>}
+              {run.status === "running" && <p role="status">
+                {foldingStages[run.progress?.stage ?? ""] ?? "Folding…"}
+              </p>}
+              {run.status === "failed" && <p role="alert">Folding could not finish. Try a new run.</p>}
               {run.status === "cancelled" && <p role="status">Run cancelled.</p>}
             </div>
           </>

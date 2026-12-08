@@ -1,0 +1,112 @@
+{
+  "specification": {
+    "default_budget": {
+      "max_evaluations": 2048,
+      "max_wall_ms": 120000
+    },
+    "default_policy_version": "casp-automatic-hybrid-guidance-v1",
+    "default_representation": "backbone",
+    "max_budget": {
+      "max_evaluations": 100000,
+      "max_wall_ms": 600000
+    },
+    "max_sequence_length": 128,
+    "min_evaluations": 16,
+    "min_sequence_length": 4,
+    "parameter_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "adaptive": {
+          "default": true,
+          "title": "Adaptive proposals",
+          "type": "boolean"
+        },
+        "device": {
+          "default": "auto",
+          "description": "Automatic CUDA detection, CPU, or require CUDA.",
+          "enum": [
+            "auto",
+            "cpu",
+            "cuda"
+          ],
+          "title": "Compute device",
+          "type": "string"
+        },
+        "fit_target_coordinates": {
+          "default": false,
+          "description": "Enable target-guided reconstruction from confident positions of the exact AI prediction.",
+          "title": "Fit exact AI backbone anchors",
+          "type": "boolean"
+        },
+        "refine": {
+          "default": true,
+          "title": "Heavy-atom refinement",
+          "type": "boolean"
+        },
+        "trajectories": {
+          "default": 8,
+          "maximum": 32,
+          "minimum": 4,
+          "title": "Trajectories",
+          "type": "integer"
+        },
+        "use_bridge_repair": {
+          "default": false,
+          "description": "With learned pair geometry, try trans-peptide and steric repair when the initial projection clashes.",
+          "title": "Experimental peptide repair",
+          "type": "boolean"
+        },
+        "use_distance_rank": {
+          "default": true,
+          "description": "With learned pair geometry, select the retained model that best matches the broad C\u03b2 distance map.",
+          "title": "Select by learned distances",
+          "type": "boolean"
+        },
+        "use_fragment_fusion": {
+          "default": false,
+          "description": "Replay an indexed screened fragment-distance packet instead of direct learned guidance.",
+          "title": "Use prepared fragment fusion",
+          "type": "boolean"
+        },
+        "use_pair_geometry": {
+          "default": true,
+          "description": "Use exact-query distance and angle distributions from the cache or local inference.",
+          "title": "Learned pair geometry",
+          "type": "boolean"
+        }
+      },
+      "title": "CaspPreparedGuidanceConfig",
+      "type": "object"
+    },
+    "parameter_schema_version": "casp-hybrid-prepared-guidance-controls-v1",
+    "representations": [
+      "backbone"
+    ],
+    "required_artifacts": [
+      "structure",
+      "metrics"
+    ],
+    "science": {
+      "chemistry": "ccd20-2026-12-05-92b2aff85c1b",
+      "datasets": {
+        "archive_selection": "broad-inferred-cbeta-stress-v1",
+        "assembly_policy": "casp-fragment-population-v1",
+        "atomic_geometry": "ccd-heavy-chi-fixed-backbone-v1",
+        "atomic_packing": "heavy-wca-rotamer-counts-v1",
+        "atomic_rotamers": "dbbe6d3b35ac363746823725bc1254aae8b0d5b1992f364c983e177d34ed9497",
+        "coordinate_build": "affine-prefix-fp64-v1",
+        "guidance_policy": "casp-automatic-hybrid-guidance-v1",
+        "mj1996_table3": "a2d7ad24f8116f953aa834903cb7372faf9a4a1d0cf616d50d91352e5f6bf6f6",
+        "pair_embedding": "learned-metric-frame-seed-v1",
+        "pair_geometry": "sparse-trrosetta-pair-distributions-v1",
+        "peptide_repair": "learned-metric-bridge-clearance-v1",
+        "score_parameters": "e1fc3e81c4f1b3ce09da3b6ad5d4a8d237462e0b2d7cbeabea96ff4367613da1",
+        "top2018_rama": "e89f153662cf89ae0facfaf2bfa03d7269dcf6c692ef2bd9cf2e2b36d982137a",
+        "top8000_contours": "top8000-7b0c33dd2885"
+      },
+      "geometry": "nerf-backbone-v1-pb1.1.0-ed5b509dd78a",
+      "score": "casp-reduced-backbone-v1"
+    }
+  },
+  "version": "casp-backbone-v11"
+}
