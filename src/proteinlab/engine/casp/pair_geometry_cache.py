@@ -118,8 +118,8 @@ def guided_inputs(
         "policy": PAIR_GEOMETRY_POLICY,
         "pairs": len(guide.pairs),
     }
-    if writable and "alignment_search" in row:
-        status["alignment_search"] = row["alignment_search"]
+    if isinstance(search := row.get("alignment_search"), dict):
+        status["alignment_search"] = search
     preparation = {}
     if use_preparation and row.get("preparation"):
         try:

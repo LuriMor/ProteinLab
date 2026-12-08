@@ -255,6 +255,7 @@ def test_guided_inputs_verify_preparation_and_never_reuse_another_query(tmp_path
         "source_msa_sha256": sha256(alignment.read_bytes()).hexdigest(),
         "path": str(packet),
         "distributions_sha256": sha256(packet.read_bytes()).hexdigest(),
+        "alignment_search": {"method": "sequence-only test", "database_release": "test-release"},
         "preparation": {
             name: {"path": str(path), "sha256": sha256(path.read_bytes()).hexdigest()}
             for name, path in (("alignment", alignment), ("fragment", fragments))
@@ -265,6 +266,7 @@ def test_guided_inputs_verify_preparation_and_never_reuse_another_query(tmp_path
     monkeypatch.setattr(pair_geometry_cache, "require_scientific_assets", lambda _: None)
     guide, status, inputs = pair_geometry_cache.guided_inputs(SEQUENCE, ExecutionContext())
     assert guide is not None and status["status"] == "ready"
+    assert status["alignment_search"] == row["alignment_search"]
     assert inputs["alignment_path"] == alignment
     assert inputs["fragment_path"] == fragments
     assert inputs["fragment_sha256"] == row["preparation"]["fragment"]["sha256"]
