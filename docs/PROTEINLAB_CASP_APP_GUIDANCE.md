@@ -102,6 +102,22 @@ The actual Fold button also created fresh runs for both ten-residue peptides aga
 
 As a single-sequence diagnostic, the saved independent ESMFold v1 predictions scored **95.00** and **90.00** GDT-TS against Chignolin and CLN025, at **0.99 Å** and **1.36 Å** Cα RMSD. A separate matched solver pilot converted each prediction into the seven eligible Cα distance restraints under the existing confidence and separation rules. The pilot used those distances without coordinate initialization. Across the same three seeds, Hybrid reached **70.00** and **69.17** GDT-TS, versus **69.17** and **71.67** for the stock classical search. The seven-distance formulation did not transfer the independent predictions’ accuracy to both Hybrid folds. The outputs were sealed before comparison with the experimental structures. [ESMFold method](https://www.science.org/doi/10.1126/science.ade2574) · [Single-sequence pilot and sealed exports, SHA-256 `8fa3a0de4619e937df77b71b4ccaf20ee8685f7f49dc55bb8f414ec1986b7d57`](https://drive.google.com/file/d/1Tm6BmgcAJiuKt8-cTCgoi5Bg5CSwBcdo/view)
 
+### Classical fallback evaluation budget
+
+An offline audit compared the 2,048-evaluation default with an 8,192-evaluation cap using the same three seeds, eight CPU trajectories, 120-second wall limit and local secondary-structure inputs. The test excluded alignments, templates, fragments and learned guidance. It covered both development hairpins and five experimental controls, including the 37-residue 1E0L WW domain. The 12 baseline PDBs for Chignolin, CLN025, Trpzip2 and Top7 reproduced the prior offline outputs byte for byte. All 42 selected and 1,008 archived backbones passed geometry validation and were sealed before independent experimental scoring. [Trp-cage](https://www.rcsb.org/structure/1L2Y) · [Villin headpiece](https://www.rcsb.org/structure/1VII) · [1E0L WW domain](https://www.rcsb.org/structure/1E0L)
+
+| Target | Selected mean GDT-TS, 2,048 → 8,192 | Best retained mean GDT-TS, 2,048 → 8,192 | Selected mean Cα RMSD Å, 2,048 → 8,192 |
+| --- | ---: | ---: | ---: |
+| Chignolin | 69.17 → 69.17 | 79.17 → 81.67 | 3.70 → 4.13 |
+| CLN025 | 71.67 → 67.50 | 80.83 → 79.17 | 3.35 → 3.64 |
+| Trpzip2 | 55.56 → 53.47 | 62.50 → 65.28 | 5.34 → 5.45 |
+| Trp-cage | 64.58 → 65.42 | 70.83 → 72.08 | 4.24 → 4.19 |
+| Villin headpiece | 42.36 → 44.45 | 55.79 → 48.61 | 6.96 → 7.37 |
+| 1E0L WW domain | 28.83 → 29.05 | 32.21 → 36.71 | 8.92 → 8.93 |
+| Top7 | 23.28 → 24.27 | 25.09 → 25.72 | 17.11 → 12.73 |
+
+The larger cap used four times as many coarse scores and failed the preregistered gate of at least five GDT-TS points and lower RMSD on both development hairpins. On Chignolin and Trpzip2, the best retained GDT-TS rose while selected GDT-TS stayed flat or fell. Model selection therefore left some gains in the retained archive. The low achievable Top7 and WW domain scores at either cap also point to limited conformation coverage. The runner, frozen protocol, inputs and sealed results are in private Drive at `Verification/proteinlab-classical-budget-audit.tar.gz`, SHA-256 `6868a3037472a181c39215c2e3c93750c8fdfba7fc8ef5349a593efd5358070d`.
+
 ### Single-sequence backbone fitting pilot
 
 A retrospective pilot used archived exact-sequence ESMFold v1 predictions as explicit backbone inputs. ProteinLab rebuilt its own covalent backbone and fitted the confidence-selected Cα positions. The three CPU seeds per target shared a 2,048-evaluation cap. Experimental coordinates were opened for scoring after sealing the valid PDBs. The table reports means over those seeds.
