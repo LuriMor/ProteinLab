@@ -77,6 +77,7 @@ CASP_DISTANCE_RANK_VERSION = "casp-backbone-v8"
 CASP_PREPARED_GUIDANCE_VERSION = "casp-backbone-v9"
 CASP_REQUIRED_GUIDANCE_VERSION = "casp-backbone-v10"
 CASP_AUTOMATIC_VERSION = "casp-backbone-v11"
+CASP_CONSENSUS_VERSION = "casp-backbone-v12"
 _AUTOMATIC_GUIDANCE_POLICY = "casp-automatic-hybrid-guidance-v1"
 _PREPARED_GUIDANCE_POLICY = "casp-direct-hybrid-guided-inputs-v1"
 _DISTANCE_RANK_VERSIONS = (
@@ -84,6 +85,7 @@ _DISTANCE_RANK_VERSIONS = (
     CASP_PREPARED_GUIDANCE_VERSION,
     CASP_REQUIRED_GUIDANCE_VERSION,
     CASP_AUTOMATIC_VERSION,
+    CASP_CONSENSUS_VERSION,
 )
 _BRIDGE_VERSIONS = (CASP_BRIDGE_VERSION, *_DISTANCE_RANK_VERSIONS)
 _EMBEDDING_VERSIONS = (CASP_EMBEDDING_VERSION, *_BRIDGE_VERSIONS)
@@ -162,9 +164,16 @@ class CaspAutomaticConfig(CaspPreparedGuidanceConfig):
         return enabled
 
 
+class CaspConsensusConfig(CaspAutomaticConfig):
+    full_classical_consensus: bool = Field(
+        default=True, title="Full classical consensus",
+        description="Use all retained classical candidates in consensus ranking.",
+    )
+
+
 def execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverResult:
     if (
-        snapshot.implementation_version == CASP_AUTOMATIC_VERSION
+        snapshot.implementation_version in (CASP_AUTOMATIC_VERSION, CASP_CONSENSUS_VERSION)
         and snapshot.parameters.get("use_pair_geometry", True)
         and not snapshot.parameters.get("use_fragment_fusion", False)
     ):
@@ -184,6 +193,7 @@ def _execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverRes
         CASP_PREPARED_GUIDANCE_VERSION: CaspPreparedGuidanceConfig,
         CASP_REQUIRED_GUIDANCE_VERSION: CaspPreparedGuidanceConfig,
         CASP_AUTOMATIC_VERSION: CaspAutomaticConfig,
+        CASP_CONSENSUS_VERSION: CaspConsensusConfig,
     }.get(snapshot.implementation_version, CaspConfig)
     config = controls.model_validate(snapshot.parameters)
     restraints = ()
@@ -194,7 +204,7 @@ def _execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverRes
     search_inputs = {}
     prepared = None
     automatic = isinstance(config, CaspPreparedGuidanceConfig)
-    automatic_preparation = snapshot.implementation_version == CASP_AUTOMATIC_VERSION
+    automatic_preparation = snapshot.implementation_version in (CASP_AUTOMATIC_VERSION, CASP_CONSENSUS_VERSION)
     use_fusion = automatic and config.use_fragment_fusion
     explicit_anchors = isinstance(config, CaspAnchoredConfig) and config.fit_target_coordinates
 
@@ -324,6 +334,7 @@ def _execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverRes
         compact_pivots=snapshot.implementation_version == CASP_COMPACT_VERSION
         or learned_geometry is not None
         or automatic,
+        full_classical_consensus=snapshot.parameters.get("full_classical_consensus", False),
         pair_geometry=learned_geometry,
         prepared_fragment_metric=fusion,
         embed_pair_geometry=snapshot.implementation_version in _EMBEDDING_VERSIONS,
@@ -544,6 +555,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
         CASP_PREPARED_GUIDANCE_VERSION: _PREPARED_GUIDANCE_POLICY,
         CASP_REQUIRED_GUIDANCE_VERSION: "casp-required-hybrid-guidance-v1",
         CASP_AUTOMATIC_VERSION: _AUTOMATIC_GUIDANCE_POLICY,
+        CASP_CONSENSUS_VERSION: _AUTOMATIC_GUIDANCE_POLICY,
     }
     version_algorithms = {
         CASP_ANCHORED_VERSION: HYBRID_ID,
@@ -555,6 +567,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
         CASP_PREPARED_GUIDANCE_VERSION: HYBRID_ID,
         CASP_REQUIRED_GUIDANCE_VERSION: HYBRID_ID,
         CASP_AUTOMATIC_VERSION: HYBRID_ID,
+        CASP_CONSENSUS_VERSION: HYBRID_ID,
     }
     if version not in policies or version_algorithms.get(version, algorithm_id) != algorithm_id:
         raise ValueError("Unknown ProteinLab-CASP implementation version")
@@ -570,7 +583,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
                 "atomic_rotamers": ROTAMER_SHA256,
                 **(
                     {"guidance_policy": _AUTOMATIC_GUIDANCE_POLICY}
-                    if version == CASP_AUTOMATIC_VERSION
+                    if version in (CASP_AUTOMATIC_VERSION, CASP_CONSENSUS_VERSION)
                     else {"guidance_policy": GUIDE_POLICY}
                     if algorithm_id == HYBRID_ID
                     else {}
@@ -582,7 +595,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
                     {"anchor_fit": ANCHOR_FIT_VERSION, "anchor_guidance": ANCHOR_GUIDE_POLICY}
                     if version
                     in (CASP_ANCHORED_VERSION, CASP_GEOMETRY_VERSION, *_EMBEDDING_VERSIONS)
-                    and version != CASP_AUTOMATIC_VERSION
+                    and version not in (CASP_AUTOMATIC_VERSION, CASP_CONSENSUS_VERSION)
                     else {}
                 ),
                 **({"local_move": COMPACT_PIVOT_POLICY} if version == CASP_COMPACT_VERSION else {}),
@@ -613,6 +626,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             CASP_PREPARED_GUIDANCE_VERSION: "casp-hybrid-prepared-guidance-controls-v1",
             CASP_REQUIRED_GUIDANCE_VERSION: "casp-hybrid-prepared-guidance-controls-v1",
             CASP_AUTOMATIC_VERSION: "casp-hybrid-prepared-guidance-controls-v1",
+            CASP_CONSENSUS_VERSION: "casp-hybrid-prepared-guidance-controls-v1",
         }.get(version, "casp-assembly-controls-v1"),
         default_policy_version=policies[version],
         science=science,
@@ -625,6 +639,7 @@ def installed_casp(algorithm_id: str, *, version: str = CASP_VERSION) -> "Instal
             CASP_PREPARED_GUIDANCE_VERSION: CaspPreparedGuidanceConfig,
             CASP_REQUIRED_GUIDANCE_VERSION: CaspPreparedGuidanceConfig,
             CASP_AUTOMATIC_VERSION: CaspAutomaticConfig,
+            CASP_CONSENSUS_VERSION: CaspConsensusConfig,
         }.get(version, CaspConfig),
         representations=(Representation.BACKBONE,),
         default_representation=Representation.BACKBONE,

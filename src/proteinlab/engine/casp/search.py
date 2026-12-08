@@ -194,6 +194,7 @@ class _Archive:
         anchors: CoordinateAnchors | None = None,
         anchor_wca_ceiling: float | None = None,
     ) -> None:
+        self.full_consensus = False
         self.records: list[_State] = []
         self.first, self.second = np.triu_indices(size, k=3)
         self.anchor_coordinates = anchors.coordinates if anchors is not None else None
@@ -257,7 +258,7 @@ class _Archive:
         ranked = sorted(self.records, key=lambda record: record.total)
         # Consensus is calculated across independent initializations after score screening.
         # Each trajectory contributes at most one nearest representative.
-        eligible = ranked[: max(1, ceil(len(ranked) / 2))]
+        eligible = ranked if self.full_consensus else ranked[: max(1, ceil(len(ranked) / 2))]
         support = []
         for candidate in eligible:
             nearest: dict[int, float] = {}
@@ -377,6 +378,7 @@ def fold(
     embed_pair_geometry: bool = False,
     bridge_pair_geometry: bool = False,
     rank_broad_distances: bool = False,
+    full_classical_consensus: bool = False,
     repair_drifted_projection: bool = False,
     targeted_atomic_cleanup: bool = False,
     prepared_fragment_metric: "PreparedFragmentMetric | None" = None,
@@ -551,6 +553,7 @@ def fold(
     archive = _Archive(
         len(sequence), selection_anchors, pair_seed.selection_wca_ceiling if pair_seed else None
     )
+    archive.full_consensus = full_classical_consensus and pair_geometry is None and anchor_seed is None
     sampling_started = elapsed()
     search_budget = budget.max_evaluations - pre_search_evaluations
     count = min(config.trajectories, max(4, search_budget // 4))
@@ -829,6 +832,8 @@ def fold(
         "guidance": guide_provenance,
         "restraints": len(restraints),
     }
+    if archive.full_consensus:
+        provenance["classical_selection"] = {"method": "full-archive-consensus-v1"}
     if broad_selection is not None:
         provenance["archive_selection"] = broad_selection
     if targeted_packing is not None:
