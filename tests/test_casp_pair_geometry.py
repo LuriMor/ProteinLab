@@ -273,3 +273,103 @@ def test_guided_inputs_verify_preparation_and_never_reuse_another_query(tmp_path
     fragments.write_text("changed")
     guide, status, inputs = pair_geometry_cache.guided_inputs(SEQUENCE, ExecutionContext())
     assert guide is not None and status["search_input_failure"] and not inputs
+
+
+def test_generated_backup_retries_and_restores_verified_inputs(tmp_path, monkeypatch):
+    from proteinlab.engine.casp import guidance_backup
+
+    monkeypatch.setattr(pair_geometry_cache, "require_scientific_storage", lambda *paths: None)
+    monkeypatch.setenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE", "test-release")
+    cache = tmp_path / "local"
+    prediction = cache / "prediction"
+    prediction.mkdir(parents=True)
+    alignment = cache / "query.a3m"
+    alignment.write_text(f">query\n{SEQUENCE}\n>relative\nV{SEQUENCE[1:]}\n")
+    payload = _packet()
+    (prediction / "distributions.npz").write_bytes(payload)
+    (prediction / "prediction.json").write_text(json.dumps({
+        "sequence_sha256": sha256(SEQUENCE.encode()).hexdigest(),
+        "distributions_sha256": sha256(payload).hexdigest(),
+        "source_msa_sha256": sha256(alignment.read_bytes()).hexdigest(),
+        "model_sha256": TRROSETTA_MODEL_SHA256,
+        "coordinate_outputs": 0,
+    }))
+    remote = tmp_path / "private" / "entry.zip"
+    monkeypatch.setattr(guidance_backup, "backup_location", lambda *args: remote)
+    search = {"database_release": "test-release"}
+    context = ExecutionContext()
+    assert guidance_backup.backup_generated_entry(SEQUENCE, alignment, cache, search, context) == "unavailable"
+    remote.parent.mkdir()
+    assert guidance_backup.backup_generated_entry(SEQUENCE, alignment, cache, search, context) == "published"
+    restored = tmp_path / "restored"
+    restored.mkdir()
+    index = restored / "geometry.json"
+    assert guidance_backup.restore_backup(remote, restored, index, SEQUENCE, context)
+    _, status, _ = pair_geometry_cache.guided_inputs(SEQUENCE, context, local_index=index)
+    assert status["geometry_sha256"] == sha256(payload).hexdigest()
+    remote.write_bytes(b"interrupted transfer")
+    failed = tmp_path / "corrupt"
+    failed.mkdir()
+    assert not guidance_backup.restore_backup(remote, failed, failed / "geometry.json", SEQUENCE, context)
+    assert not list(failed.iterdir())
+
+
+def test_alignment_backup_restores_before_a_fresh_search(tmp_path, monkeypatch):
+    from proteinlab.engine.casp import guidance_inputs
+
+    monkeypatch.setattr(guidance_inputs, "require_scientific_storage", lambda *paths: None)
+    monkeypatch.setenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE", "test-release")
+    query = SEQUENCE
+    hit = f"subject\t1\t{query}\tV{query[1:]}\t1e-10\n".encode()
+    remote_dir = tmp_path / "mounted"
+    remote_dir.mkdir()
+    remote = remote_dir / "guide.zip"
+    first = tmp_path / "first"
+    first.mkdir()
+    second = tmp_path / "second"
+    second.mkdir()
+    monkeypatch.setattr(
+        guidance_inputs, "search_alignment",
+        lambda *args: (hit, {"database_release": "test-release", "method": "blastp"}),
+    )
+    context = ExecutionContext()
+    alignment, search = guidance_inputs._automatic_alignment(
+        query, first, first, context, lambda _: None, remote
+    )
+    assert alignment is not None
+    assert search["status"] == "searched"
+
+    def forbidden_search(*args):
+        pytest.fail("A verified alignment backup should prevent repeating the search")
+
+    monkeypatch.setattr(guidance_inputs, "search_alignment", forbidden_search)
+    recovered, search = guidance_inputs._automatic_alignment(
+        query, second, second, context, lambda _: None, remote
+    )
+    assert recovered == alignment
+    assert search["status"] == "restored-search-alignment"
+    assert (second / "alignment.json").is_file()
+
+
+def test_generated_cache_evicts_oldest_unleased_entry(tmp_path, monkeypatch):
+    from proteinlab.engine.casp import generated_cache
+
+    monkeypatch.setattr(generated_cache, "require_scientific_storage", lambda *paths: None)
+    monkeypatch.setenv("PROTEINLAB_CASP_GENERATED_CACHE_MIB", "1")
+    current = ExecutionContext()
+    root = tmp_path / "generated"
+    sequences = ["AGTGAALVAGAT", "VGTGAALVAGAT", "IGTGAALVAGAT"]
+    entries = [root / sha256(sequence.encode()).hexdigest() for sequence in sequences]
+    with generated_cache.generated_cache_entry(root, sequences[0], current):
+        (entries[0] / "payload").write_bytes(b"0" * (384 * 1024))
+        with generated_cache.generated_cache_entry(root, sequences[1], current):
+            (entries[1] / "payload").write_bytes(b"1" * (384 * 1024))
+        assert entries[0].is_dir() and entries[1].is_dir()
+        with generated_cache.generated_cache_entry(root, sequences[2], current):
+            (entries[2] / "payload").write_bytes(b"2" * (384 * 1024))
+        assert entries[0].is_dir() and entries[2].is_dir()
+        assert not entries[1].exists()
+    monkeypatch.setenv("PROTEINLAB_CASP_GENERATED_CACHE_MIB", "0")
+    with generated_cache.generated_cache_entry(root, sequences[2], current):
+        assert (entries[2] / "payload").is_file()
+    assert sorted(item.name for item in root.iterdir()) == [".cache.lock"]

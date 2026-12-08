@@ -58,7 +58,9 @@ def main() -> None:
     parser.add_argument("--model", type=Path, required=True, help="SavedModel directory")
     parser.add_argument("--output", type=Path, required=True, help="New output directory")
     args = parser.parse_args()
-    require_scientific_storage(args.msa, args.model, args.output)
+    require_scientific_storage(args.msa, args.output)
+    if not args.model.is_absolute():
+        raise ValueError("The pinned model path must be absolute")
     model_file = args.model / "saved_model.pb"
     model_hash = sha256()
     with model_file.open("rb") as stream:

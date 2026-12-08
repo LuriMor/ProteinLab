@@ -431,8 +431,8 @@ def fold(
             )
         )
 
-    publish("casp_preparation", 0, 0)
     if prepared is None:
+        publish("casp_preparation", 0, 0)
         prepared = prepare(
             sequence,
             context=ExecutionContext(checkpoint=checkpoint, remaining_seconds=remaining),

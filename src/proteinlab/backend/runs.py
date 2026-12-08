@@ -284,6 +284,11 @@ class Runs:
                 if run.status in ACTIVE:
                     return SubmissionView(run=RunView.model_validate(run), disposition="shared")
             for run in matches:
+                if run.result is not None:
+                    guidance = run.result.metrics.get("guidance_inputs", {}).get("value") or {}
+                    geometry = guidance.get("geometry") or {}
+                    if geometry.get("retryable") is True:
+                        continue
                 if (
                     run.status == RunStatus.COMPLETED
                     and run.result is not None

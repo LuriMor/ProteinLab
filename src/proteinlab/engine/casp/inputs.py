@@ -5,11 +5,12 @@ files must describe the exact submitted sequence. Scientific writes stay on E:.
 """
 
 import json
+import logging
 from dataclasses import dataclass
 from hashlib import sha256
 from os import environ
 from pathlib import Path
-from subprocess import DEVNULL, Popen, TimeoutExpired
+from subprocess import DEVNULL, Popen, SubprocessError, TimeoutExpired
 from tempfile import TemporaryDirectory
 from time import monotonic, time
 
@@ -25,6 +26,8 @@ from proteinlab.engine.scientific_storage import (
     native_scratch,
     require_scientific_storage,
 )
+
+log = logging.getLogger(__name__)
 
 DEFAULT_FRAGMENT_PATH = (
     SCIENTIFIC_READ_ROOT or SCIENTIFIC_MOUNT
@@ -420,6 +423,7 @@ def prepare(
     alignment_path: Path | None = None,
     secondary_path: Path | None = None,
     use_local_cache: bool = True,
+    recover_optional: bool = False,
 ) -> PreparedInput:
     """Prepare local modern-retrospective inputs; no online provider is implicit.
 
@@ -453,18 +457,30 @@ def prepare(
         else:
             loose = SCIENTIFIC_MOUNT / f".local/casp-input-cache/{key}.a3m"
             if loose.is_file():
-                require_scientific_storage(loose)
-                profile, provenance["alignment"] = _alignment(loose, sequence)
-                provenance["alignment"].update(
-                    {
-                        "status": "cached-unverified-alignment",
-                        "source_validation": "exact query and format only; no source receipt",
-                        "database_date": "unknown; not certified historical",
-                        "quality_limit": "unverified provenance/date; depth is not contact accuracy",
-                    }
-                )
+                try:
+                    require_scientific_storage(loose)
+                    profile, provenance["alignment"] = _alignment(loose, sequence)
+                    provenance["alignment"].update(
+                        {
+                            "status": "cached-unverified-alignment",
+                            "source_validation": "exact query and format only; no source receipt",
+                            "database_date": "unknown; not certified historical",
+                            "quality_limit": "unverified provenance/date; depth is not contact accuracy",
+                        }
+                    )
+                except (OSError, ValueError) as error:
+                    if not recover_optional:
+                        raise
+                    log.warning("Skipping rejected local CASP alignment: %s", error)
+                    provenance["alignment"] = {"status": "unavailable", "reason": str(error)}
             else:
-                profile, provenance["alignment"] = _local_alignment(sequence, context)
+                try:
+                    profile, provenance["alignment"] = _local_alignment(sequence, context)
+                except (OSError, ValueError, SubprocessError, KeyError) as error:
+                    if not recover_optional:
+                        raise
+                    log.warning("Skipping optional local CASP alignment: %s", error)
+                    provenance["alignment"] = {"status": "unavailable", "reason": str(error)}
             provenance["alignment"]["retained_intake"] = intake
     else:
         provenance["alignment"] = {"status": "unavailable", "method": "query-only BLOSUM62"}
@@ -476,29 +492,41 @@ def prepare(
             "sha256": sha256(Path(secondary_path).read_bytes()).hexdigest(),
         }
     elif use_local_cache:
-        secondary, provenance["secondary"] = _local_secondary(sequence, context)
+        try:
+            secondary, provenance["secondary"] = _local_secondary(sequence, context)
+        except (OSError, ValueError, SubprocessError) as error:
+            if not recover_optional:
+                raise
+            log.warning("Skipping optional CASP secondary input: %s", error)
+            provenance["secondary"] = {"status": "unavailable", "reason": str(error)}
     else:
         provenance["secondary"] = {"status": "disabled"}
     path = DEFAULT_FRAGMENT_PATH if fragment_path is None else Path(fragment_path)
     fragments: tuple[Fragment, ...] = ()
-    if path.is_file():
-        expected = DEFAULT_FRAGMENT_SHA256 if fragment_path is None else fragment_sha256
-        library = load_fragment_library(path, expected_sha256=expected)
-        library, excluded = _exclude_homologs(sequence, library)
-        fragments = _placements(sequence, library, profile)
-        provenance["fragments"] = {
-            "sha256": library.source_sha256,
-            "donors_retained": len(library.fragments),
-            "placements": len(fragments),
-            "excluded_source_ids": excluded,
-            "homolog_screen": ">30% aligned identity covering >=65% shorter sequence; local BLOSUM62 -11/-1",
-            "ranking": "weighted-profile BLOSUM62" if profile is not None else "BLOSUM62",
-            "donors_per_window": 3,
-            "source_ids": sorted({f.source_id for f in fragments}),
-        }
-    elif fragment_path is not None:
-        raise FileNotFoundError(path)
-    else:
-        provenance["fragments"] = {"status": "unavailable", "fallback": "engine torsion priors"}
+    try:
+        if path.is_file():
+            expected = DEFAULT_FRAGMENT_SHA256 if fragment_path is None else fragment_sha256
+            library = load_fragment_library(path, expected_sha256=expected)
+            library, excluded = _exclude_homologs(sequence, library)
+            fragments = _placements(sequence, library, profile)
+            provenance["fragments"] = {
+                "sha256": library.source_sha256,
+                "donors_retained": len(library.fragments),
+                "placements": len(fragments),
+                "excluded_source_ids": excluded,
+                "homolog_screen": ">30% aligned identity covering >=65% shorter sequence; local BLOSUM62 -11/-1",
+                "ranking": "weighted-profile BLOSUM62" if profile is not None else "BLOSUM62",
+                "donors_per_window": 3,
+                "source_ids": sorted({f.source_id for f in fragments}),
+            }
+        elif fragment_path is not None:
+            raise FileNotFoundError(path)
+        else:
+            provenance["fragments"] = {"status": "unavailable", "fallback": "engine torsion priors"}
+    except (OSError, ValueError, KeyError) as error:
+        if not recover_optional or fragment_path is not None:
+            raise
+        log.warning("Skipping optional CASP fragment library: %s", error)
+        provenance["fragments"] = {"status": "unavailable", "reason": str(error)}
     context.checkpoint()
     return PreparedInput(sequence, fragments, provenance, profile, secondary)

@@ -1,5 +1,93 @@
 # ProteinLab-CASP Hybrid application parity
 
+## Automatic workspace Hybrid v11
+
+Hybrid defaults to automatic preparation in catalogue migration 0026. An ordinary submission supplies the sequence and the standard Hybrid controls. The worker checks the verified read-only Drive inputs, then its separate writable exact-sequence cache. On a miss it accepts a validated retained alignment or searches the configured local sequence database with BLAST+. The worker projects one eligible hit per subject onto the submitted sequence, deduplicates projected homologs, and conditions the resulting A3M with the same trRosetta reader used by historical replays. The configured pinned trRosetta SavedModel produces only distance and orientation distributions. The worker checks the packet, the exact query, the model digest and the source alignment digest before it atomically publishes the successful cache entry. [BLAST+ tasks](https://www.ncbi.nlm.nih.gov/sites/books/NBK569839/) · [trRosetta method](https://pmc.ncbi.nlm.nih.gov/articles/PMC6983395/)
+
+The existing fixed-valence search, score, archive selection, optional atomic refinement and final geometry gate determine the prediction. The default eight trajectories, 2,048 evaluations and 120-second wall budget carry over from v10. The existing 4–128-residue backbone and 64-residue atomic-refinement limits still apply. Search uses at most one fifth of the remaining budget, capped at 20 seconds. Inference uses at most one third of the remaining budget, capped at 30 seconds. Failed subprocesses and incomplete scratch are cleaned up. If valid learned guidance is unavailable, Hybrid uses its existing sequence-derived classical search and records the outcome and reason. AlphaFold DB and ESMFold continue through their independent comparison queue. V10 retains its historical failure behavior.
+
+The restored Swiss-Prot archive contains 488,044 reviewed protein sequence records. Its SHA-256 is `e589e31dc83c44830dca8bb474fd7e6c1eae37b7494817012b2af5ccfef5f1f7`. Tests used NCBI BLAST+ 2.12.0, the original trRosetta model hash and TensorFlow CPU 2.21.0. The published model and archive parts are available in the Personal account's ProteinLab Scientific Backup folder. Managed startup can stage those assets in RAM from configured checksummed HTTPS sources. A failed optional restore leaves sequence-only classical folding available. [Swiss-Prot source](https://hpcwebapps.cit.nih.gov/refdb/dbview.php?id=29) · [Personal Drive folder](https://drive.google.com/drive/folders/16BwoUrGDvib-Zig1jIHAVdTK-vfKPiOi)
+
+### Workspace measurements
+
+Every cell below was newly submitted to `POST /v1/runs` with the standard Hybrid defaults and seed 164297. All ten completed with a valid backbone. Search and inference occurred during five submissions. Ubiquitin used a verified Drive packet. Classical folding handled four submissions. Experimental scoring used the downloaded workspace PDB after the prediction was sealed. Values show worker execution time, sampled peak CPU RSS summed across the worker process tree, and the selected reduced objective. The guided and classical objectives include different terms and lack a shared physical-energy scale.
+
+| Target | Residues | Guidance | Seconds | Peak MiB RSS | Objective | GDT-TS | Cα RMSD Å | Cα lDDT |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CLN025 `YYDPETGTWY` | 10 | Classical | 2.35 | 283 | −37.63 | 67.50 | 3.50 | 0.589 |
+| Trp-cage 1L2Y | 20 | Generated | 26.26 | 2213 | −231.66 | 58.75 | 5.82 | 0.597 |
+| FSD-1 1FSD | 28 | Classical | 4.72 | 290 | −168.80 | 49.11 | 7.74 | 0.445 |
+| Villin 1VII | 36 | Generated | 34.76 | 2236 | −2384.69 | 68.75 | 3.30 | 0.607 |
+| Pin1 WW 1E0L | 37 | Generated | 29.93 | 2268 | −2360.43 | 79.05 | 2.78 | 0.695 |
+| Ubiquitin 1UBQ | 76 | Drive packet | 17.91 | 113 | −5284.09 | 85.86 | 1.29 | 0.843 |
+| Unseen peptide | 19 | Classical | 3.70 | 308 | −101.56 |  |  |  |
+| T1152-D1 | 46 | Generated | 30.52 | 2253 | −2910.10 | 78.26 | 1.80 | 0.756 |
+| T1006-D1 | 77 | Generated | 34.73 | 2305 | −5241.31 | 73.38 | 2.77 | 0.707 |
+| T0815-D1 | 106 | Classical | 12.12 | 322 | −816.18 | 17.22 | 17.69 | 0.234 |
+
+The exact CLN025 query also completed in 2.00 seconds when the configured database was unavailable. With the restored database it found no eligible homologs. Its 3.50 Å Cα RMSD uses model 1 of the 2RVD NMR ensemble. The unseen peptide has no experimental reference in this panel. Chromium rendered both the classical CLN025 and the learned-guided villin structures in Mol* with zero page errors. Ubiquitin reproduced the prior selected PDB bytes at SHA-256 `6a55cadfd7a840523cf11aacd1f9c06da3eb2bb23ce168b13ad5f6b7fcbc9b41`. [CLN025 experimental structure](https://www.rcsb.org/structure/2RVD)
+
+### Historical CASP replay
+
+Nine additional workspace runs used the three original seeds and the original 512-evaluation and 120-second caps. All nine passed backbone validation. T1152-D1 and T1006-D1 reused the distributions generated in the first workspace panel and each retained fresh prediction artifacts. T0815-D1 again used classical folding. The earlier v6 study used offline, deeper, exact-domain inputs with prepared fragments and secondary-state files and a different archive selection policy. Its best-retained column also selected structures retrospectively during scoring. The three-seed workflow comparison below controls sequence, residue mask, seed and budget while exposing the effects of the different preparation and selection policies. [Original v6 study](PROTEINLAB_CASP_PAIR_EMBEDDING.md#original-three-domain-retrospective-panel)
+
+| Target | v6 selected GDT-TS | v11 selected GDT-TS | v11 elapsed, seconds | v11 guidance |
+| --- | ---: | ---: | ---: | --- |
+| T1152-D1 | 58.88 | 78.26 | 1.71–1.82 | Warm generated cache |
+| T1006-D1 | 84.09 | 73.38 | 2.93–3.04 | Warm generated cache |
+| T0815-D1 | 56.05 | 16.75 | 4.45–4.63 | Classical |
+| Mean | 66.34 | 56.13 | | |
+
+The largest discrepancy is T0815-D1. The restored Swiss-Prot snapshot supplied no eligible MSA, so the production run lacked the constraints that drove the historical result. The old exact packet is absent from the active Drive index. The pinned model and the 512-evaluation limit on their own cannot reproduce the historical benchmark. The score loss on guided T1006-D1 is measured with current automatic inputs and selection. These data do not isolate the effects of each. Modern search inputs and retrospectively scored domains also prevent treating the results as blind CASP submissions.
+
+To reproduce, configure the managed runtime using the asset links below, run `.venv/bin/alembic upgrade head`, and start the services. Use an empty writable generated cache for the cold lane. For the warm lane, create new workspace entries again and retain the generated inputs from the first lane. The runner always submits a new entry and checks the actual release, disposition, artifact checksum and final backend validation. Scoring is a separate invocation and reads only saved predictions and independent references.
+
+```sh
+python scripts/benchmark_workspace_hybrid.py \
+  --protocol scripts/hybrid_workspace_panel_v1.json --workspace-defaults \
+  --worker-pid "$(cat .local/dev/worker.ready)" --output /dev/shm/hybrid-workspace
+
+python scripts/benchmark_workspace_hybrid.py \
+  --worker-pid "$(cat .local/dev/worker.ready)" --output /dev/shm/hybrid-historical
+
+python scripts/benchmark_workspace_hybrid.py \
+  --protocol scripts/hybrid_workspace_panel_v1.json --output /dev/shm/hybrid-workspace \
+  --references "$refs" --usalign "$usalign" --tmscore "$tmscore"
+```
+
+The independent scorers were built from USalign revision `23f14ffcf8647f2dc1c0e01043db3a7f3a661c28`. Scoring T0815-D1 uses 4U13 chain A residues 1–106 with the two selenomethionine labels normalized to MET and the backbone coordinates unchanged. The current scorer executables and reconstructed PDB have hashes recorded in the evidence. Releases prior to v11 retain their historical notes below.
+
+### Cold runtime configuration
+
+Use Linux x86-64 with Python 3.12 for the measured runtime bundles. The application's `.env.example` lists the settings for the writable scientific root, the retained read-only Drive guidance index, and the optional managed startup restoration. Keep the model, BLAST executable, Swiss-Prot and the inference dependencies in separate directories under `/dev/shm`. The default Drive guidance index remains separate from the writable generated cache under `$PROTEINLAB_SCIENTIFIC_ROOT/.local/casp-automatic-v1`. A distinct database release identifier invalidates generated guidance from an earlier configured BLAST snapshot. A repeat submission after a transient preparation failure can start a fresh execution with the same seed and controls.
+
+Set the download URLs in part order using `https://drive.usercontent.google.com/download?id=FILE_ID&export=download&confirm=t`. The managed launcher verifies the SHA-256 of each complete reassembled archive before unpacking it. Set `PROTEINLAB_CASP_BLAST_DATABASE_RELEASE=NCBI-SwissProt-2026-12-03` for the measured snapshot. Set the BLAST database prefix to the restored directory followed by `/swissprot`. The PATH-installed BLAST+ executable and the frozen Python requirements offer a direct-source runtime setup. [Frozen Python package requirements](../scripts/requirements-hybrid-runtime.txt)
+
+| Asset | SHA-256 of complete download | Personal Drive files in order |
+| --- | --- | --- |
+| pinned trRosetta SavedModel | `5c3a845b42e6aef5b36e84216c5433b8f0cd7a7cb4931db43f7df9934e121498` | [model](https://drive.google.com/file/d/14Qn-asUUeyTOR9vnGml89IECTz8P-5Gc/view) |
+| Swiss-Prot archive | `e589e31dc83c44830dca8bb474fd7e6c1eae37b7494817012b2af5ccfef5f1f7` | [00](https://drive.google.com/file/d/125YheiIrqMC1aomlKiaDiUaLqO_swJ3k/view) · [01](https://drive.google.com/file/d/1NYpuwIHc1CRcB7DARMfMxJRZisOkg2g8/view) · [02](https://drive.google.com/file/d/1vQGOIbiEOpXttO0I_FWXaft8BmobKORy/view) |
+| BLAST+ 2.12.0 tool bundle | `0ff034b6b7c4a2c55d4c0a7ad60dda4c194f91444f92507fd33e2943b103482b` | [Ubuntu Noble x86-64 bundle](https://drive.google.com/file/d/1PcFw0a2PcbZZgsXC6zBNRuW3xFHD82VM/view) |
+| TensorFlow CPU 2.21.0 and pinned dependencies | `a945d677eb653f75b27fb425630e4b38edb4d8a14872032865597e298aebb9dd` | [00](https://drive.google.com/file/d/1bDUWi6ZaZLdF_m3sCAZQP7hEm2M74ivY/view) · [01](https://drive.google.com/file/d/1aQTOu1vlj2SAcSWMc-_ZXuPJNUcMG8ZU/view) · [02](https://drive.google.com/file/d/1PpQ9aJkcjENIc-JsJ3Ef3BM2_o66kOAR/view) · [03](https://drive.google.com/file/d/1w3JAVLJEPHdTtWwnq_0DG2zf3dbUMQW5/view) · [04](https://drive.google.com/file/d/1V2hu4MStT7aQSRhtd4Ehz_erR7PoMhYE/view) |
+| Workspace evidence | `9ee0fb349f8843f1f1439c5efe3a7e679f13d46ed919695ed3fd63c5c23c8b78` | [API receipts, structures, scoring and browser captures](https://drive.google.com/file/d/1rVGBL1-ow8sJvE9DdLlT9kwh4t9kEAf0/view) |
+| Generated benchmark inputs | `247234965e54f2617dc52719614efb0af4fe3675d1339b25a89eef069cb0e879` | [saved alignment and geometry receipts](https://drive.google.com/file/d/110P2aIJ_M1To7YSGcoKR-qa_PW-zyqPt/view) |
+
+Cold restore into an empty RAM directory verified all four assets. The model, database, BLAST+ runtime and TensorFlow runtime took 18.44, 30.66, 8.16 and 68.43 seconds respectively on this host. The restored BLAST+ and TensorFlow reported the measured versions. The active API and worker were restarted with this configuration. New CLN025 and villin submissions completed with valid backbones in 2.06 and 4.58 seconds. Villin reused its verified generated guidance.
+
+The Swiss-Prot package is NCBI's database archive of UniProt-reviewed sequences. The BLAST bundle preserves Ubuntu package copyright files. The corresponding source packages are available from the Ubuntu Noble archive. Each TensorFlow dependency retains its package metadata. The Drive link used by managed runtime supports verified reads. Future submitted sequences are generated and cached on the writable scientific root. Uploading those automatically requires a privately writable Drive connection available to the worker.
+
+### Private writeback for generated guidance
+
+`PROTEINLAB_CASP_GUIDANCE_BACKUP_MOUNT` accepts a dedicated mounted directory backed by an authenticated Personal Drive connection. Use a private destination with verified access controls. The existing public scientific-assets mount serves pinned downloads. The worker checks the private mount before reading or writing and retains its local fold path during outages.
+
+On a local miss the worker can restore a portable ZIP containing the A3M, distributions, inference receipt and search provenance. It checks the query, model, database release, alignment digest and packet digest before recreating its local index. Successful local guidance can be published to the mount. A later warm run retries a failed write. Temporary copies and archive reads are bounded and backup operations keep time for folding. [Verified portable villin benchmark archive](https://drive.google.com/file/d/1EfxBlSDgtTACHoQuhgyck07x9aR3MVf6/view)
+
+The worker also saves verified search alignments on their own, so an alignment can survive a missing model or failed inference. A later worker can restore the alignment before contacting BLAST. Publication uses a temporary name followed by rename and checksum-verified readback before recording an acknowledgement. Four isolated workspace API runs used a writable local FUSE mount. The first saved the 29-row villin alignment with trRosetta unavailable. The second restored it with BLAST unavailable. The third generated and saved the distributions from the restored alignment. The fourth restored the distributions with both tools unavailable. All four passed backbone validation. The two guided runs produced byte-identical PDBs, SHA-256 `8e2d34b392295bf5ebf8b2e6c623ef31aae73425a84b83a72eb7f6435484c8cd`. [Mounted restore evidence](https://drive.google.com/file/d/1YupDIIKWvtkr99sHZDVSXAd-RnJN1Ymp/view)
+
+The worker caps idle generated inputs at 128 MiB by default. Set `PROTEINLAB_CASP_GENERATED_CACHE_MIB` to override this limit. After each automatic Hybrid solve the worker removes the oldest unused query entries until they fit the budget. Entries held by active folds can temporarily exceed the idle budget. Set the limit to zero to remove each generated entry after its last active fold releases it. Later runs restore verified backups when available or regenerate the inputs from the configured providers. This limit applies to generated Hybrid inputs; workspace results and downloaded scientific assets have their own storage paths. Two workspace API jobs with zero retention left zero idle payload bytes. The second job restored villin guidance from a writable local FUSE mount with BLAST and trRosetta unavailable and reproduced the first PDB byte for byte. [Bounded cache evidence](https://drive.google.com/file/d/1qGJ_VMZMI76N9XKZmxU8sKZVGF2SgNbQ/view)
+
+The current worker has read-only Drive asset mounts. Automatic writeback needs a private writable mount in the Linux environment running the worker. Authorize the mount client in the browser as the owner of the Personal Drive, `morinaluri@gmail.com`. The mount should expose a folder whose effective sharing is restricted to the intended account and whose runtime identity can create, read, rename and delete files. A private child under a shared parent is suitable only when its effective access is independently verified. Keep the OAuth grant and any credentials in the mount client's configuration. Provide the absolute Linux mount path for `PROTEINLAB_CASP_GUIDANCE_BACKUP_MOUNT`. If using rclone, the Drive folder ID can serve as the remote root and VFS cache mode `off` streams files without a disk-backed VFS cache. Workspace backup runs need sequential file writes followed by close, rename and full readback. [rclone Google Drive authorization](https://rclone.org/drive/) · [rclone mount options](https://rclone.org/commands/rclone_mount/)
+
 ## Restored Drive-backed Hybrid, 2026-12-08
 
 Hybrid v10 retains the v9 numerical method and defaults, but fails with `hybrid_guidance_unavailable` when requested learned guidance is missing, rejected or its indexed search preparation fails. Disabling learned geometry remains an explicit option; v9 snapshots and artifacts retain their historical behavior. Migration 0025 changes only the enabled catalogue. Historical fallback results now identify that mode visibly, with a current-version rerun action.
