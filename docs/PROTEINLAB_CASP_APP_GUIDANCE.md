@@ -36,6 +36,36 @@ T0815-D1 had the demonstrable missing-guidance failure. The regenerated bundle r
 
 With runtime manifest v2 configured, run the default historical protocol using `benchmark_workspace_hybrid.py` through the running API. This selects the three frozen targets and seeds and uses the installed v11 implementation. The managed workspace reads the same verified Miyazawa–Jernigan table digest in a separate checkout via `PROTEINLAB_MJ_DATA`. This keeps the score data available while independently checked branches share the runtime configuration.
 
+### T1006-D1 deeper alignment and guidance refresh
+
+T1006-D1 was the only target that still scored below the historical selected result after T0815-D1 recovered. A public sequence-only UniRef query through the same service yielded 3,600 eligible rows. The pinned trRosetta input cap admitted 3,072 rows, and the resulting packet supplied 154 sparse pairs. A matched six-run API comparison held the v11 implementation, CPU, seeds 164297–164299, 512 evaluations and 120-second ceiling fixed. The five-row Swiss-Prot input scored **73.38 GDT-TS** on all three seeds. The deeper alignment and its derived packet scored **89.94 GDT-TS** with Cα RMSD **1.39 Å** on all three seeds. All six exports passed backbone validation. The experiment measures the joint effect of the alignment and derived guidance. The experimental reference entered after the PDBs were sealed.
+
+The running workspace uses the v3 manifest. The API records the configured manifest and BLAST release as a guidance resource revision in each automatic v11 result. An ordinary submission after updating the manifest requeued the stale T1006-D1 result at its existing seed. The next identical submission reused the refreshed result. The new PDB matches the isolated UniRef result, SHA-256 `6b0c5ff9482adc2dfa96f661ef37f06dedb50bb72ad15ca96ff3e1cc35fa6bbb`. On workspaces with one canonical result per sequence and algorithm, the benchmark runner requires explicit `--rerun-existing` before it can replace an existing result. It captures each run’s PDB and metrics before submitting the next seed.
+
+All nine live API reruns at the historical 512-evaluation ceiling passed the backbone validator. T1152-D1, T1006-D1 and T0815-D1 scored **78.26**, **89.94** and **84.20** GDT-TS at each seed, for a mean of **84.13**. The browser rendered all 46, 77 and 106 residues in Mol* with zero page errors. The evidence archive includes the matched-input ablation, run receipts, exported coordinates, browser checks and the separate scoring protocol. For T0815-D1 that protocol uses a freshly mapped 4U13 model with the same 106-site mask, SHA-256 `0f261518baf281ff001df0bc618591c4ed8ceddacc696c7d810cee719b1f73f9`. The regenerated file’s digest differs from the historical prepared PDB. The current CPU backend, newer UniRef alignments and v11 selection rule also differ from the historical replay. [Workspace and ablation evidence, SHA-256 `8fada5ff58780ccadd3800d25a090fda52b358c272362f7537b2b8fbdb9538ac`](https://drive.google.com/file/d/1ebwyIGCAqWD_qOqLg6C1zQ40AoCVKFL3/view)
+
+After changing the managed Drive URL and pin, restart the managed mount, API and worker once active folds have finished. The restarted worker and API must use the same manifest pin. The mount verifies the index and reads payload blocks with a 16 MiB cache.
+
+The ordinary workspace budget of 2,048 evaluations yielded the same three scores and byte-identical PDBs at seed 164299. The API reported 3.16, 4.67 and 8.36 seconds for T1152-D1, T1006-D1 and T0815-D1 respectively. [Default-budget run evidence, SHA-256 `17fa021558045b0ab12ab7adb2162199aad280721c519c100ba47c415dd2698a`](https://drive.google.com/file/d/1bW1TIY11mDZDrEhhfBI4b3vWFoYJFMr9/view)
+
+| T1006-D1 asset | SHA-256 | Personal Drive |
+| --- | --- | --- |
+| UniRef source archive | `f87d84e19a00b300cdffae6182fecf661d45fa1acba818f4f51f35edce7af82d` | [Source archive](https://drive.google.com/file/d/1s-nDFa9-MDfuBiEeK0WKDYFywBU5GjyH/view) |
+| A3M | `85620638cf99266bcc9bf2e239c629082dd8ff3642517825f2ed156f1a3e8d5d` | [Alignment](https://drive.google.com/file/d/1FRiCVLDIJE-xFUUD4h_gYhVmkfdyU3DQ/view) |
+| trRosetta distributions | `e95bf9cd4f384b50f97b35d16733455e64f4f30c55c677e9ba583876f92ebf53` | [Guidance packet](https://drive.google.com/file/d/19xQ6YHUyld6YBCZklJ5Ph3BtU5KB-D4r/view) |
+| Inference receipt | `2694c8b7436f9eb3b11c3a502072b275dbf1404c4f5274390f2f820374234908` | [Receipt](https://drive.google.com/file/d/1PU-pJViTMuJt1uBkMclgjTeMzcYIiqpX/view) |
+| Exact-query index | `a45c62559db0f5f4446d1d0b51333bd0ba60b9d1d83fafb892c3e08098fe7e18` | [Guidance index v3](https://drive.google.com/file/d/1bK3Sn2M0a2D1Dfq6PiStF36GV41cWrvH/view) |
+| Runtime manifest | `f4f7ea9f0947fa770994556de69598c43993ce0fef903cf8616275362d62a202` | [Runtime manifest v3](https://drive.google.com/file/d/1WnB0Nv91qIobzuMwHdylaqQj0Dfpzwpx/view) |
+
+### Additional cache-miss controls
+
+Two public structures absent from the Hybrid input cache were submitted through the live API with the default 2,048-evaluation budget and seed 164297. The constructs used the observed chain A sequences of 1ENH and Top7 1QYS (author residues 3–94, with MSE represented as methionine). Each warm run rebuilt the same PDB bytes as its cold run. Both controls passed backbone validation. Top7 had insufficient sequence support and remained Classical fallback. Its low GDT-TS quantifies the accuracy limit of that fallback on this construct. [1ENH](https://www.rcsb.org/structure/1ENH) · [1QYS](https://www.rcsb.org/structure/1QYS) · [Sealed runs and reference mappings, SHA-256 `f67586ff5f2e495483f6a8b3a8b856129da496727eeae5a557b0cb28031e8396`](https://drive.google.com/file/d/1ppAv_MbfGKz_HjbCjRsQJDr9PMPIF7rT/view)
+
+| Target | Residues | Cold → warm guidance | Cold / warm seconds | Cold / warm peak MiB RSS | GDT-TS | Cα RMSD Å |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| 1ENH | 54 | Generated → cached | 22.37 / 3.46 | 2,283 / 122 | 90.28 | 1.45 |
+| 1QYS | 92 | Classical → Classical | 7.17 / 5.96 | 329 / 336 | 23.10 | 18.09 |
+
 ### Workspace measurements
 
 Every cell below was newly submitted to `POST /v1/runs` with the standard Hybrid defaults and seed 164297. All ten completed with a valid backbone. Search and inference occurred during five submissions. Ubiquitin used a verified Drive packet. Classical folding handled four submissions. Experimental scoring used the downloaded workspace PDB after the prediction was sealed. Values show worker execution time, sampled peak CPU RSS summed across the worker process tree, and the selected reduced objective. The guided and classical objectives include different terms and lack a shared physical-energy scale.

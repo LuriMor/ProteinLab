@@ -549,3 +549,30 @@ def test_automatic_hybrid_recovers_from_interrupted_search(app, tmp_path, monkey
         retry = client.post("/v1/runs", json=retry_request).json()["data"]
         assert retry["disposition"] == "created"
         assert retry["run"]["id"] != saved["id"]
+
+
+def test_completed_hybrid_is_reused_only_for_current_guidance_release(app, monkeypatch):
+    monkeypatch.setenv("PROTEINLAB_CASP_DRIVE_INDEX_SHA256", "a" * 64)
+    with TestClient(app) as client:
+        entry_id = str(uuid4())
+        request = {
+            "entry_id": entry_id,
+            "algorithm_id": HYBRID_ID,
+            "seed": 718,
+            "budget": {"max_evaluations": 128, "max_wall_ms": 20000},
+        }
+        submission = client.post("/v1/runs", json={
+            **request, "new_entry": {"title": "Resource revision control", "sequence": "GAAAGAAA"},
+        })
+        assert submission.status_code == 202, submission.text
+        worker = Worker(app.state.db, app.state.runs)
+        run_id, snapshot = worker.claim()
+        worker.execute(run_id, snapshot, Event(), lambda: None)
+        done = client.get(f"/v1/runs/{run_id}").json()["data"]
+        assert done["status"] == "completed"
+        same = client.post("/v1/runs", json=request).json()["data"]
+        assert same["disposition"] == "reused"
+        monkeypatch.setenv("PROTEINLAB_CASP_DRIVE_INDEX_SHA256", "b" * 64)
+        newer = client.post("/v1/runs", json=request).json()["data"]
+        assert newer["disposition"] in {"created", "requeued"}
+        assert newer["run"]["status"] == "queued"

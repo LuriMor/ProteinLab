@@ -146,6 +146,17 @@ def prepare_guidance(
     return guide, {**learned, "inference": "local-trrosetta"}, inputs
 
 
+def guidance_resources_revision() -> str | None:
+    """Identify configured input releases independently of the numerical solver version."""
+    identity = (
+        os.getenv("PROTEINLAB_CASP_DRIVE_INDEX_SHA256"),
+        os.getenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE"),
+    )
+    if not any(identity):
+        return None
+    return sha256(json.dumps(identity).encode()).hexdigest()
+
+
 def automatic_cache_root() -> Path:
     return SCIENTIFIC_MOUNT / ".local/casp-automatic-v1"
 

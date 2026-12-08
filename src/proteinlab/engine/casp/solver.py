@@ -28,6 +28,7 @@ from proteinlab.engine.casp.guidance import (
 )
 from proteinlab.engine.casp.guidance_inputs import (
     automatic_cache_root,
+    guidance_resources_revision,
     prepare_automatic_guidance,
     prepare_guidance,
 )
@@ -453,6 +454,11 @@ def _execute_casp(snapshot: RunSnapshot, context: ExecutionContext) -> SolverRes
             units="status",
             value={
                 "geometry": learned_status,
+                **(
+                    {"resource_revision": guidance_resources_revision()}
+                    if automatic_preparation
+                    else {}
+                ),
                 "preparation": {
                     name: {
                         key: value

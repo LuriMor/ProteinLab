@@ -49,10 +49,18 @@ def run_cell(args, target: str, sequence: str, seed: int, budget: dict | None, f
     }
     if budget is not None:
         body["budget"] = budget
+    rerun = getattr(args, "rerun_existing", False)
+    if rerun:
+        body["rerun"] = True
     submitted = data(args.api, "/v1/runs", body)
     run = submitted["run"]
-    if submitted["disposition"] != "created":
-        raise ValueError(f"Benchmark expected a new execution: {submitted['disposition']}")
+    disposition = submitted["disposition"]
+    if disposition != "created" and not (rerun and disposition == "requeued"):
+        raise ValueError(f"Benchmark expected a new execution: {disposition}")
+    if run["status"] != "queued" or run["result"] is not None:
+        raise ValueError("Benchmark submission did not return a clean queued execution")
+    if run["snapshot"]["seed"] != seed or run["snapshot"]["sequence"] != sequence:
+        raise ValueError("The workspace queued different scientific inputs")
     if run["snapshot"]["implementation_version"] != args.version:
         raise ValueError("The workspace selected a different Hybrid release")
     route = f"/v1/runs/{run['id']}"
@@ -77,6 +85,7 @@ def run_cell(args, target: str, sequence: str, seed: int, budget: dict | None, f
         "target": target,
         "seed": seed,
         "run": run,
+        "disposition": disposition,
         "observed_stages": stages,
         "sampled_peak_worker_tree_rss_kib": peak,
     }
@@ -157,6 +166,11 @@ def main() -> int:
     parser.add_argument(
         "--workspace-defaults", action="store_true", help="Omit the budget override"
     )
+    parser.add_argument(
+        "--rerun-existing",
+        action="store_true",
+        help="Request a fresh execution on APIs that requeue the current sequence/algorithm result",
+    )
     parser.add_argument("--worker-pid", type=int, help="Sample optional Linux worker tree RSS")
     parser.add_argument("--version", default="casp-backbone-v11")
     parser.add_argument("--timeout", type=float, default=180)
@@ -172,6 +186,16 @@ def main() -> int:
         if args.usalign is None or args.tmscore is None:
             parser.error("scoring requires --usalign and --tmscore")
         return score_models(args, protocol)
+    schema = json.loads(request(args.api, "/openapi.json"))
+    supports_rerun = "rerun" in schema.get("components", {}).get("schemas", {}).get(
+        "SubmitRun", {}
+    ).get("properties", {})
+    if supports_rerun and not args.rerun_existing:
+        parser.error(
+            "this API can replace the current result; use --rerun-existing for an isolated or authorized run"
+        )
+    if args.rerun_existing and not supports_rerun:
+        parser.error("this API does not support --rerun-existing")
     args.output.mkdir(parents=True)
     (args.output / "run-protocol.json").write_text(
         json.dumps(
@@ -179,6 +203,7 @@ def main() -> int:
                 "protocol_sha256": sha256(raw).hexdigest(),
                 "version": args.version,
                 "workspace_defaults": args.workspace_defaults,
+                "rerun_existing": args.rerun_existing,
                 "targets": args.target,
                 "seeds": args.seed or protocol["seeds"],
             },

@@ -35,13 +35,25 @@ from proteinlab.backend.schemas import (
     SubmitRun,
     normalize_draft_sequence,
 )
-from proteinlab.engine.casp.solver import CASP_IDS
+from proteinlab.engine.casp.guidance_inputs import guidance_resources_revision
+from proteinlab.engine.casp.solver import CASP_AUTOMATIC_VERSION, CASP_IDS
 from proteinlab.engine.contracts import MAX_SEED, RunSnapshot
 from proteinlab.engine.energy import MAX_SCORE_RESIDUES
 from proteinlab.engine.registry import InstalledSolver, SolverRegistry
 
 ACTIVE = (RunStatus.QUEUED, RunStatus.RUNNING)
 log = logging.getLogger(__name__)
+
+
+def hybrid_inputs_current(run: Run, solver: InstalledSolver, guidance: dict) -> bool:
+    """A saved fold can only stand in for a run with the current input release."""
+    if (
+        solver.implementation_version != CASP_AUTOMATIC_VERSION
+        or not run.snapshot["parameters"].get("use_pair_geometry", True)
+    ):
+        return True
+    expected = guidance_resources_revision()
+    return expected is None or guidance.get("resource_revision") == expected
 
 
 def sequence_fields(original: str) -> dict:
@@ -287,7 +299,9 @@ class Runs:
                 if run.result is not None:
                     guidance = run.result.metrics.get("guidance_inputs", {}).get("value") or {}
                     geometry = guidance.get("geometry") or {}
-                    if geometry.get("retryable") is True:
+                    if geometry.get("retryable") is True or not hybrid_inputs_current(
+                        run, solver, guidance
+                    ):
                         continue
                 if (
                     run.status == RunStatus.COMPLETED
