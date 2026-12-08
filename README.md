@@ -23,7 +23,7 @@ ProteinLab brings sequence design, classical folding and 3D analysis into one wo
 |:---|:---|:---|
 | Type or paste a sequence, or start from an example. | Choose a method and adjust its available settings. | Inspect the saved model, plots and downloads. |
 
-<p align="center"><img src="frontend/public/landing/sequence.webp" alt="ProteinLab sequence builder with algorithm selector and amino-acid palette" width="100%"><br><sub>The sequence composer and molecular preview.</sub></p>
+<p align="center"><img src="docs/assets/readme-sequence-builder-2026-12.webp" alt="Latest ProteinLab sequence builder with examples, algorithm selection, molecular preview and amino-acid palette" width="100%"><br><sub>Start from an example, edit the sequence and choose a folding method.</sub></p>
 
 ProteinLab requests an exact-sequence **AlphaFold Database** reference when available, otherwise **ESMFold**. Compare either reference with a classical result in the same viewer. AlphaFold DB models are generally produced by AlphaFold 2; ESMFold is a different model. Agreement with either prediction is not experimental accuracy.
 
@@ -75,7 +75,11 @@ For native methods, **m** is fragment length, **Fₘ** donor windows, **K** reta
 
 ## The 3D workspace
 
-<p align="center"><img src="frontend/public/landing/visualization.webp" alt="ProteinLab molecular workspace showing a classical structure and an ESMFold comparison" width="100%"><br><sub>A saved run alongside its independent ESMFold reference.</sub></p>
+<p align="center"><img src="docs/assets/readme-ai-comparison-2026-12.webp" alt="ProteinLab ubiquitin prediction aligned with an AlphaFold Database reference, with RMSD, TM-score, residue agreement and confidence plots" width="100%"><br><sub>Overlay a saved prediction with its AI reference. Agreement and reference confidence appear separately; neither establishes experimental accuracy.</sub></p>
+
+<p align="center"><img src="docs/assets/readme-optimizer-2026-12.webp" alt="ProteinLab Hybrid optimizer showing the saved ubiquitin model, execution stages, evaluation counts and objective history" width="100%"><br><sub>Inspect execution stages, evaluation counts and the saved optimization history.</sub></p>
+
+<p align="center"><img src="docs/assets/readme-energy-exports-2026-12.webp" alt="ProteinLab energy contribution chart beside the molecular viewer, with the PDB, mmCIF and PDF export menu open" width="100%"><br><sub>Explore energy contributions and export structures or a PDF report.</sub></p>
 
 [Mol*](https://molstar.org/) renders saved structures with rotation, zoom, residue selection, representation and color controls, plus optional backbone hydrogen bonds and disulfide bonds. Result panels show available energy, geometry, contact and comparison plots. Download available **PDB**, **mmCIF** and **PDF** reports; native runs can also provide their original PDB. [Explore the workflow](docs/PROJECT_WORKFLOW.md)
 
