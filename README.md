@@ -51,7 +51,7 @@ The ProteinLab methods use the project’s own engines. Rosetta, RosettaCM and Q
 
 ### ProteinLab-CASP
 
-ProteinLab-CASP folds a sequence by generating and scoring continuous 3D backbone candidates. Its Classical mode combines fragment proposals, molecular scoring and adaptive population search. Hybrid adds learned pairwise geometry to guide the same engine. The development path progressed through geometry and scoring checks, CPU/CUDA sampling, evolutionary profiles, fragment-based initialization and learned-distance experiments. Screened donor-metric fusion is an explicit research input, while Classical v4 and Hybrid v8 are selectable in the app. [How it works, development roadmap and benchmark details](docs/PROTEINLAB_CASP_GUIDE.md)
+ProteinLab-CASP folds a sequence by generating and scoring continuous 3D backbone candidates. Classical mode combines fragment proposals, molecular scoring and adaptive population search. Hybrid v11 adds learned pairwise geometry and prepares it automatically when sequence search finds enough support. It uses classical fallback when learned guidance is unavailable. [Hybrid v11 source, scientific dependencies and recovery instructions](https://github.com/LuriMor/ProteinLab/tree/proteinlab-hybrid-v11-stable) · [Development roadmap](docs/PROTEINLAB_CASP_GUIDE.md)
 
 ### Energy and scoring
 
@@ -80,6 +80,20 @@ For native methods, **m** is fragment length, **Fₘ** donor windows, **K** reta
 [Mol*](https://molstar.org/) renders saved structures with rotation, zoom, residue selection, representation and color controls, plus optional backbone hydrogen bonds and disulfide bonds. Result panels show available energy, geometry, contact and comparison plots. Download available **PDB**, **mmCIF** and **PDF** reports; native runs can also provide their original PDB. [Explore the workflow](docs/PROJECT_WORKFLOW.md)
 
 ## Benchmark
+
+**Hybrid v11 averaged 84.13 GDT-TS** on three retrospective CASP domains with learned guidance. The same workspace API ran three seeds per target with 512 evaluations per seed. It generated each structure before scoring against its experimental reference.
+
+| Workspace prediction | Mode | GDT-TS |
+|:---|:---|---:|
+| T1152-D1 | Learned guidance | 78.26 |
+| T1006-D1 | Learned guidance | 89.94 |
+| T0815-D1 | Learned guidance | 84.20 |
+| CLN025 · 2RVD | Classical fallback | 67.50 |
+| Top7 · 1QYS | Classical fallback | 23.10 |
+
+The two classical fallback controls used the standard workspace budget and are outside the three-target mean. The earlier Hybrid v6 panel averaged 66.34, and initial v11 averaged 56.13. The current inputs, CPU backend and selection rule differ from the historical v6 configuration. [Matched panel and Mol* evidence](https://drive.google.com/file/d/1ebwyIGCAqWD_qOqLg6C1zQ40AoCVKFL3/view) · [Fallback controls and methods](https://github.com/LuriMor/ProteinLab/blob/proteinlab-hybrid-v11-stable/docs/PROTEINLAB_CASP_APP_GUIDANCE.md)
+
+### Earlier method comparisons
 
 ![Horizontal bars showing median GDT-TS for each method on SUMO1 and acylphosphatase](docs/assets/benchmark-medians.png)
 
