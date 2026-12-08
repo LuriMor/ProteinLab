@@ -1,5 +1,48 @@
 # Restore ProteinLab scientific inputs without E:
 
+## Drive archive recovery, 2026-12-08
+
+The lost E: filesystem is not required to restore published inputs. The current recovery inventories pinned source archives separately from generated E-only reports, caches and experiment outputs. Existing verified Drive backups are preserved. New native tool/data backups are private in the user's Personal My Drive root, with a single recovery index linking each asset's parts; the private index URL is recorded in the local agent session. Original coordinates, numerical data, source notices and Git history have separate verified preservation archives.
+
+Completed the 16 queued source/preservation assets: **10,839,954,255 bytes across 117 verified parts**, with no blocked source in that inventory. These include C-QUARK, the original February 2013 NR snapshot, all three QUARK compressed library members, the benchmark sequence span/manifest, Rosetta 3.15, full VALL, PSIPRED, HH-suite, AAindex3, the MJ paper, Top2018 measurements and the surviving-document bundle. Every complete asset matched its recorded full SHA-256. Missing unique historical outputs remain separately documented; this count is not a claim that every E: file was recovered.
+
+Large originals are transferred in 96 MiB parts because the connected upload path has a 100 MiB upstream materialization limit. At most two payload parts are staged in RAM concurrently. Every part must match Drive's computed SHA-256, MD5 and size, with owner-only permissions, before its temporary staging file is removed. The source archive is marked complete only after its full SHA-256 matches the documented original. This is a source-file recovery, not a reconstruction of the entire old ext4 disk image.
+
+Download the private index and the desired asset's parts through your Drive account. The restore helper refuses incomplete assets, checks ordering and every part hash, verifies the full original hash, and never overwrites an existing output. Native QUARK library members can also be expanded with their original size and SHA verified. Choose healthy storage for the output; reconstruction is not performed automatically into RAM.
+
+```sh
+.venv/bin/python scripts/restore_drive_backup.py --index recovery-index.json --list
+.venv/bin/python scripts/restore_drive_backup.py \
+  --index recovery-index.json --asset QUARK-allfeat.lib.deflate \
+  --parts /path/to/downloaded-parts --output /path/to/healthy/quark-data --expand
+```
+
+For tar/gzip engine distributions, reassemble the archive and use the existing source-pinned installer. A copy of the original downloaded archive preserves embedded licenses and executable modes. Regenerating an experiment or an audit is distinct from recovering its original bytes; a URL cited as an input source does not mean a generated report is downloadable there.
+
+The private recovery folder groups each asset's parts together. Download the desired asset folder, extract Drive's transport ZIP, and preserve the part filenames. If a download client adds `.bin` to a part, remove that suffix before running the helper. The recovery index and restore helper are stored alongside the asset folders. This archive store is separate from the individually indexed files used by the live read-only runtime.
+
+When preparing a fresh native installation on healthy Linux storage, these verified original files can seed the existing installers under their expected names:
+
+| Recovery asset | Installer source filename |
+| --- | --- |
+| `Rosetta-3.15-OCI-manifest.json` | Rosetta source directory: `manifest.json` |
+| `Rosetta-3.15-layer.tgz` | Rosetta source directory: `rosetta-layer.tgz` |
+| `vall.jul19.2011.gz` | Rosetta source directory: same filename |
+| `psipred-4.1-aba0c2a0.tar.gz` | Rosetta source directory: `psipred.tar.gz` |
+| `hhsuite-3.3.0-AVX2-Linux.tar.gz` | Rosetta source directory: `hhsuite.tgz` |
+| `C-QUARK-1.0.tar.bz2` | QUARK `install/downloads/`: same filename |
+| `NR-2013-02-28.tar.gz` | QUARK `install/downloads/publisher-nr.tar.gz` |
+| `QUARK-{allfeat.lib,allinfomtx.lib,new_cullpdb}.deflate` | QUARK `install/downloads/abs-qe-members/`: remove the `QUARK-` prefix |
+| `QUARK-benchmark-seq-zip-span.bin` | QUARK `install/downloads/abs-qe-members/benchmark-seq-zip-span.bin` |
+
+Use `scripts/restore_rosetta.sh SOURCE_DIRECTORY` and the existing QUARK stage/provision scripts after configuring the healthy scientific root. QUARK provisioning still requests small publisher metadata and ZIP-header ranges even when complete payloads have been restored; this is not a fully offline installation recipe. Retain the recovered archives and original receipts. No native installation or managed service is switched by the backup helper.
+
+The primary-source preservation bundle contains 152 files whose bytes match their documented SHA-256 and lengths: 151 original publisher downloads or surviving original source members, plus one 166-byte audit reconstructed exactly from recorded JSON fields. All 152 archive members passed extraction and hash verification; the finished archive also matches Drive's computed SHA-256 and size. The audit's cited URL identifies its input dataset, not a downloadable copy of the audit.
+
+A real authenticated private Drive download of the QUARK `new_cullpdb` backup passed archive reassembly and native expansion with the original expanded SHA-256. Native engine readiness and experimental accuracy remain separate from successful archive preservation. Earlier dated inventory notes below describe historical observations; the current private recovery index supersedes their missing-archive status.
+
+The Hybrid recovery uses the separately verified Drive runtime index described in [Hybrid application guidance](PROTEINLAB_CASP_APP_GUIDANCE.md#restored-drive-backed-hybrid-2026-12-08). Its small input mount uses a 16 MiB data cache and leaves native storage separate. The v10 recovery preserved numerical behavior and made requested missing guidance fail explicitly; subsequent automatic preparation is documented in the guidance page. Ordinary cached folds need SciPy, but do not load the temporary TensorFlow recovery runtime.
+
 ## Read-only Google Drive runtime
 
 Verified [package index](https://drive.google.com/file/d/1zW0fhsm4P5B4YiZu5hyihWO5Rx7slZy1/view) and [SHA256SUMS](https://drive.google.com/file/d/1wXNFqMuwnr-oywKcb5J4dcAAUyLvrX1O/view) include the four original backups and the added [runtime adapter source](https://drive.google.com/file/d/1EObPe8LvJ6onSsNHLkxGJZ3BriMbG8Fo/view). Every archive and both metadata files passed anonymous download-back SHA-256 comparison.

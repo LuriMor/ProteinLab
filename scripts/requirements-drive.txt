@@ -1,2 +1,2 @@
-# Optional standalone read-only mount; no change to the running app environment.
+# Optional read-only mount adapter; managed Drive startup installs it in RAM.
 mfusepy==3.2.0 --hash=sha256:5cbcb155f8483e27b4bd2ac8d2b4b8c36b84b353847bef616ee8f447475baa6a
