@@ -85,31 +85,9 @@ For native methods, **m** is fragment length, **Fₘ** donor windows, **K** reta
 
 ## Benchmark
 
-Compare **all folding methods** below using the recorded experimental GDT-TS results (0–100; higher is better). The shared-target bars retain SA, GA, REMC, staged hybrid, Rosetta Abinitio, RosettaCM, QUARK QE and the ProteinLab-CASP configurations. Current **Hybrid v11 averages 84.13** on a separate three-domain CASP panel. Updated **8 December 2026**.
+![Algorithm bar chart with current Classical v4 and Hybrid v11 plus published AlphaFold 1 CASP13, AlphaFold 2 CASP14 and AlphaFold 3 CASP16 GDT-TS references; reported scores use different target sets and summary statistics](docs/assets/benchmark-algorithms-compact-2026-12.png)
 
-![All-algorithm bar comparison: SA, GA, REMC, staged hybrid, Rosetta Abinitio, RosettaCM, QUARK QE, CASP Classical, direct Hybrid v8 and fusion, with current Hybrid v11 shown on its separate CASP panel](docs/assets/benchmark-all-algorithms-2026-12.png)
-
-The upper group uses SUMO1 and acylphosphatase: each ProteinLab target score averages three seeds before taking the two-target median. The lower group uses three CASP domains, three seeds per target and a 512-evaluation cap. The target sets and native search budgets differ. [All-method scores and settings](docs/PROTEINLAB_CASP_GUIDE.md#median-comparison-graph) · [Recorded shared-target results](docs/benchmarks/shared-target-results-v1.json)
-
-SA, GA, REMC and the staged hybrid used a benchmark-only length override. Native engines used their own inputs and budgets; RosettaCM found no qualifying template. [Per-target scores and settings](docs/PROTEINLAB_CASP_GUIDE.md#median-comparison-graph) · [Historical run receipts](docs/benchmarks/shared-target-results-v1.json)
-
-### CASP domains: current Hybrid and earlier baselines
-
-| Target | Hybrid v11 | Classical v4 | Rosetta Abinitio | RosettaCM | QUARK QE |
-|:---|---:|---:|---:|---:|---:|
-| T1152-D1 | **78.26** | 29.89 | 33.70 | No template | 62.50 |
-| T1006-D1 | **89.94** | 28.57 | 30.84 | 92.53 | Timeout |
-| T0815-D1 | **84.20** | 16.91 | 21.93 | No template | Timeout |
-
-These are the same named domains with different preparation, hardware, selection rules and search budgets—not an equal-resource ranking. Hybrid v11 uses refreshed sequence-derived guidance and CPU scoring. The T0815 reference was remapped to the same 106-site mask; its file digest differs from the historical prepared reference. QUARK’s two timeouts produced no cluster-selected model to score. This is retrospective evaluation, not blind CASP participation. [Protocol differences](docs/PROTEINLAB_CASP_GUIDE.md#current-workspace-panel) · [Native engine outcomes](docs/CASP_BENCHMARK.md#quark-run-outcomes)
-
-### Current Hybrid v11: per-target results
-
-![Current Hybrid v11 CASP results and separate generated-guidance and classical-fallback controls](docs/assets/benchmark-workspace-v11-2026-12.png)
-
-The additional controls use the ordinary 2,048-evaluation budget and are outside the CASP mean. Engrailed scores **90.28**, while thioredoxin scores **41.90**, showing that generated guidance does not ensure the correct topology. The chart states each control’s seed count. [Scores, receipts and masks](docs/benchmarks/readme-results-2026-12-08.json) · [Methods and evidence](docs/PROTEINLAB_CASP_GUIDE.md#current-workspace-panel)
-
-Three longer guided controls at the same budget scored **64.95** (97 residues), **22.60** (125 residues) and **32.42** (128 residues), with one seed per target. The 128-residue model completed through the Fold button and rendered in Mol*. All three warm runs reproduced their cold PDBs byte for byte. [Length-boundary results](https://github.com/LuriMor/ProteinLab/blob/codex/hybrid-production/docs/PROTEINLAB_CASP_APP_GUIDANCE.md#workspace-sequence-length-boundary)
+[Sources and benchmark sets](docs/PROTEINLAB_CASP_GUIDE.md#algorithm-comparison-sources)
 
 ## Get started
 

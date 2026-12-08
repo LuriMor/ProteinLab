@@ -61,6 +61,24 @@ The interrupted ubiquitin width-10 fusion was reproduced at 80.26 raw GDT-TS and
 - [Scientific resource inventory](PROTEINLAB_CASP_RESOURCES.md)
 - [Complete accuracy and ablation history](PROTEINLAB_CASP_ACCURACY.md)
 
+## Algorithm comparison sources
+
+The compact README chart contains only method names, bars and reported GDT-TS scores. It is an overview of different benchmark sets and summary statistics, not a controlled leaderboard. Classical v4 is the currently installed Classical release; Hybrid is v11. Older Hybrid v8 and fusion variants are omitted from the compact chart. No Classical v11 is registered or assigned a score.
+
+![Compact algorithm comparison](assets/benchmark-algorithms-compact-2026-12.png)
+
+| Rows | Score summary | Target set | Source |
+| --- | --- | --- | --- |
+| SA, GA, REMC, staged hybrid, Rosetta, RosettaCM, QUARK and Classical v4 | Two-target median; ProteinLab target scores average three seeds | SUMO1 and acylphosphatase | [Scored runs and settings](benchmarks/shared-target-results-v1.json) |
+| Hybrid v11 | Three-target mean, 84.13; three seeds per target | T1152-D1, T1006-D1, T0815-D1 | [Per-seed results](benchmarks/readme-results-2026-12-08.json) |
+| AlphaFold 1 · CASP13 FM | Reported median GDT-TS, 58.90 | CASP13 free-modeling domains | [IUCr account](https://journals.iucr.org/d/issues/2021/08/00/rr5212/) |
+| AlphaFold 2 · CASP14 | Published median domain GDT-TS, 92.40 | CASP14 domains | [Jumper et al., Applying and improving AlphaFold at CASP14](https://pubmed.ncbi.nlm.nih.gov/34599769/) |
+| AlphaFold 3 · CASP16 | Published mean top-ranked domain GDT-TS, 87.10 | CASP16 AF3-server versus AlphaFold2 comparison | [Elofsson, AlphaFold3 at CASP16, section 3.1.2](https://pmc.ncbi.nlm.nih.gov/articles/PMC12750027/) |
+
+The AlphaFold 3 paper uses domains predicted by both methods for each pairwise comparison. Its 87.10 mean is not the same statistic or cohort as AlphaFold 2’s CASP14 median, so their bar lengths do not establish that AlphaFold 2 is better. None of the AlphaFold rows is a local ProteinLab run. RosettaCM’s no-model outcome is not a numeric zero. The historical native-model inputs, hardware and search budgets differ from ProteinLab’s runs.
+
+[Machine-readable chart values and source definitions](benchmarks/algorithm-comparison-2026-12.json). Regenerate with `python scripts/render_readme_benchmarks.py` using optional Matplotlib.
+
 ## Current workspace panel
 
 Updated 8 December 2026. The managed workspace’s Hybrid v11 guided panel averages **84.13 GDT-TS** across T1152-D1, T1006-D1 and T0815-D1. Nine API runs used seeds 164297–164299, eight trajectories, CPU scoring, a 512-evaluation cap and a 120-second ceiling. All passed backbone validation. Saved prediction hashes and independent score receipts were checked for this publication; no new folding experiments were run.
@@ -87,9 +105,11 @@ Guided preparation uses sequence-derived trRosetta distributions, not AI referen
 
 With optional Matplotlib installed, regenerate the README charts with `python scripts/render_readme_benchmarks.py`. It reads the current score record and the preserved historical shared-target JSON; chart packages are not application runtime dependencies.
 
+Three longer guided controls at the same budget scored **64.95** (97 residues), **22.60** (125 residues) and **32.42** (128 residues), with one seed per target. The 128-residue model completed through the Fold button and rendered in Mol*. All three warm runs reproduced their cold PDBs byte for byte. [Length-boundary results](https://github.com/LuriMor/ProteinLab/blob/codex/hybrid-production/docs/PROTEINLAB_CASP_APP_GUIDANCE.md#workspace-sequence-length-boundary)
+
 ## Median comparison graph
 
-The shared-target group of the main README comparison shows selected-model GDT-TS on SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. Every numeric bar is the median of the two target scores. Each ProteinLab target score is the mean of three seeds. Experimental model 1 and fixed Cα correspondence were used for both masks. [SUMO1 structure](https://www.rcsb.org/structure/1A5R) · [Acylphosphatase structure](https://www.rcsb.org/structure/1APS)
+The shared-target rows of the compact README comparison show selected-model GDT-TS on SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. Every numeric bar is the median of the two target scores. Each ProteinLab target score is the mean of three seeds. Experimental model 1 and fixed Cα correspondence were used for both masks. [SUMO1 structure](https://www.rcsb.org/structure/1A5R) · [Acylphosphatase structure](https://www.rcsb.org/structure/1APS)
 
 | Method | SUMO1 | Acylphosphatase | Median GDT-TS |
 | --- | ---: | ---: | ---: |
@@ -110,6 +130,6 @@ RosettaCM 3.15 ran HHsearch 3.3.0 against the pinned seven-chain `rcsb-small-dom
 
 ProteinLab prediction PDBs and result receipts were sealed before reading the experimental coordinates. All new scores used the pinned TM-score executable after checking the full sequence and Cα residue mask. Rosetta Abinitio and QUARK report single selected endpoints, and the CASP configurations include profile or learned preparation. The two-target medians compare structural agreement under these specific conditions. [Machine-readable scores and run receipts](benchmarks/shared-target-results-v1.json)
 
-![All-algorithm comparison with current Hybrid v11 in a separate CASP group](assets/benchmark-all-algorithms-2026-12.png)
+![Historical shared-target method medians](assets/benchmark-methods-2026-12.png)
 
 These scores are unchanged historical results, not measurements of current v11 on these two masks. Regenerate the current, historical and all-algorithm README charts with `python scripts/render_readme_benchmarks.py` using Matplotlib. The original `render_benchmark_medians.py` remains available for historical assets.

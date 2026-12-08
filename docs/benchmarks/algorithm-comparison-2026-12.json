@@ -1,0 +1,118 @@
+{
+  "metric": "Reported GDT-TS summaries, 0\u2013100",
+  "verified_on": "2026-12-08",
+  "rows": [
+    {
+      "id": "sa",
+      "label": "Simulated annealing (SA)",
+      "score": 13.18,
+      "group": "search",
+      "statistic": "median of two target scores; ProteinLab target scores are three-seed means",
+      "cohort": "SUMO1 1A5R A20\u201397; acylphosphatase 1APS A1\u201398",
+      "source": "shared-target-results-v1.json"
+    },
+    {
+      "id": "ga",
+      "label": "Genetic algorithm (GA)",
+      "score": 12.95,
+      "group": "search",
+      "statistic": "median of two target scores; ProteinLab target scores are three-seed means",
+      "cohort": "SUMO1 1A5R A20\u201397; acylphosphatase 1APS A1\u201398",
+      "source": "shared-target-results-v1.json"
+    },
+    {
+      "id": "remc",
+      "label": "Replica exchange (REMC)",
+      "score": 13.19,
+      "group": "search",
+      "statistic": "median of two target scores; ProteinLab target scores are three-seed means",
+      "cohort": "SUMO1 1A5R A20\u201397; acylphosphatase 1APS A1\u201398",
+      "source": "shared-target-results-v1.json"
+    },
+    {
+      "id": "hybrid",
+      "label": "Staged hybrid (GA \u2192 REMC \u2192 SA)",
+      "score": 12.93,
+      "group": "search",
+      "statistic": "median of two target scores; ProteinLab target scores are three-seed means",
+      "cohort": "SUMO1 1A5R A20\u201397; acylphosphatase 1APS A1\u201398",
+      "source": "shared-target-results-v1.json"
+    },
+    {
+      "id": "rosetta",
+      "label": "Rosetta Abinitio",
+      "score": 27.92,
+      "group": "native",
+      "statistic": "median of two target scores; ProteinLab target scores are three-seed means",
+      "cohort": "SUMO1 1A5R A20\u201397; acylphosphatase 1APS A1\u201398",
+      "source": "shared-target-results-v1.json"
+    },
+    {
+      "id": "rosetta-cm",
+      "label": "RosettaCM",
+      "score": null,
+      "group": "native",
+      "statistic": "median of two target scores; ProteinLab target scores are three-seed means",
+      "cohort": "SUMO1 1A5R A20\u201397; acylphosphatase 1APS A1\u201398",
+      "source": "shared-target-results-v1.json"
+    },
+    {
+      "id": "quark",
+      "label": "QUARK QE",
+      "score": 58.55,
+      "group": "native",
+      "statistic": "median of two target scores; ProteinLab target scores are three-seed means",
+      "cohort": "SUMO1 1A5R A20\u201397; acylphosphatase 1APS A1\u201398",
+      "source": "shared-target-results-v1.json"
+    },
+    {
+      "id": "casp-classical",
+      "label": "ProteinLab-CASP Classical v4",
+      "score": 19.6,
+      "group": "casp",
+      "statistic": "median of two target scores; ProteinLab target scores are three-seed means",
+      "cohort": "SUMO1 1A5R A20\u201397; acylphosphatase 1APS A1\u201398",
+      "source": "shared-target-results-v1.json"
+    },
+    {
+      "id": "casp-hybrid-v11",
+      "label": "ProteinLab-CASP Hybrid v11",
+      "score": 84.13,
+      "group": "casp",
+      "statistic": "mean of three target scores; three seeds per target",
+      "cohort": "T1152-D1, T1006-D1, T0815-D1",
+      "source": "readme-results-2026-12-08.json"
+    },
+    {
+      "id": "alphafold-1",
+      "label": "AlphaFold 1 \u00b7 CASP13 FM",
+      "score": 58.9,
+      "group": "published",
+      "statistic": "reported median GDT-TS for free-modeling domains",
+      "cohort": "CASP13 free-modeling assessment",
+      "source": "https://journals.iucr.org/d/issues/2021/08/00/rr5212/",
+      "official_results": "https://predictioncenter.org/casp13/results.cgi?view=tb_results&model=1&tb_group=142"
+    },
+    {
+      "id": "alphafold-2",
+      "label": "AlphaFold 2 \u00b7 CASP14",
+      "score": 92.4,
+      "group": "published",
+      "statistic": "published median domain GDT-TS",
+      "cohort": "CASP14 domains",
+      "source": "https://pubmed.ncbi.nlm.nih.gov/34599769/"
+    },
+    {
+      "id": "alphafold-3",
+      "label": "AlphaFold 3 \u00b7 CASP16",
+      "score": 87.1,
+      "group": "published",
+      "statistic": "published mean top-ranked domain GDT-TS in the AF3-server versus AlphaFold2 comparison, section 3.1.2",
+      "cohort": "CASP16 AF3-server domains evaluated against ColabFold/MassiveFold; pairwise comparisons use domains predicted by both methods",
+      "source": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12750027/"
+    }
+  ],
+  "interpretation": "Different target sets, mean/median summaries and selection protocols. This is a reference overview, not a controlled ranking. AlphaFold 3 has a CASP16 assessment and is not assigned an invented CASP13/14 score.",
+  "versions": "Enabled app releases: Classical casp-backbone-v4; Hybrid casp-backbone-v11. No Classical v11 is registered.",
+  "methods": "../PROTEINLAB_CASP_GUIDE.md#algorithm-comparison-sources"
+}

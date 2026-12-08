@@ -181,62 +181,13 @@ def render_historical(data):
     print(output)
 
 
-def render_comparison(historical, current):
-    fig = plt.figure(figsize=(13, 10), dpi=150, facecolor=BG)
-    fig.text(
-        0.05, 0.945, "ProteinLab / algorithm comparison", fontsize=24, weight="bold", color=TEXT
-    )
-    fig.text(
-        0.05,
-        0.905,
-        "Selected-model GDT-TS · 0–100 · higher is better · updated 8 December 2026",
-        fontsize=12,
-        color=MUTED,
-    )
-    fig.text(
-        0.05,
-        0.85,
-        "Shared-target comparison · SUMO1 + acylphosphatase",
-        fontsize=14,
-        weight="bold",
-        color=TEXT,
-    )
-    rows = [(m["label"], m["median_gdt_ts"], COLORS[m["group"]]) for m in historical["methods"]]
-    bars(fig, (0.425, 0.29, 0.525, 0.52), rows)
-    fig.text(
-        0.05,
-        0.205,
-        "Latest Hybrid v11 · separate three-domain CASP panel",
-        fontsize=14,
-        weight="bold",
-        color=TEXT,
-    )
-    bars(
-        fig,
-        (0.425, 0.125, 0.525, 0.045),
-        [
-            (
-                "ProteinLab-CASP Hybrid · automatic v11",
-                current["guided_mean_gdt_ts"],
-                COLORS["Learned guidance"],
-            )
-        ],
-    )
-    fig.text(
-        0.05,
-        0.055,
-        "Top: median of two target scores. Bottom: mean of three CASP domains. Cohorts differ.",
-        fontsize=11,
-        color=MUTED,
-    )
-    fig.text(
-        0.05,
-        0.03,
-        "ProteinLab: 3 seeds per target. Native inputs and budgets differ. No v11 score inferred for SUMO1/1APS.",
-        fontsize=10,
-        color=MUTED,
-    )
-    output = ROOT / "docs/assets/benchmark-all-algorithms-2026-12.png"
+def render_comparison(data):
+    fig = plt.figure(figsize=(13, 8), dpi=150, facecolor=BG)
+    rows = [
+        (row["label"], row["score"], COLORS.get(row["group"], "#b29ae0")) for row in data["rows"]
+    ]
+    bars(fig, (0.36, 0.075, 0.59, 0.90), rows)
+    output = ROOT / "docs/assets/benchmark-algorithms-compact-2026-12.png"
     fig.savefig(output, facecolor=BG)
     plt.close(fig)
     print(output)
@@ -248,7 +199,10 @@ def main():
     historical = json.loads((ROOT / "docs/benchmarks/shared-target-results-v1.json").read_text())
     render_current(current)
     render_historical(historical)
-    render_comparison(historical, current)
+    comparison = json.loads(
+        (ROOT / "docs/benchmarks/algorithm-comparison-2026-12.json").read_text()
+    )
+    render_comparison(comparison)
 
 
 if __name__ == "__main__":
