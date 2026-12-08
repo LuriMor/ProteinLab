@@ -576,3 +576,60 @@ def test_completed_hybrid_is_reused_only_for_current_guidance_release(app, monke
         newer = client.post("/v1/runs", json=request).json()["data"]
         assert newer["disposition"] in {"created", "requeued"}
         assert newer["run"]["status"] == "queued"
+
+
+def test_same_drive_release_retries_fallback_after_index_outage(app, tmp_path, monkeypatch):
+    from proteinlab.backend.models import RunResult
+    from proteinlab.engine import scientific_storage
+    from proteinlab.engine.casp import guidance_inputs
+    from proteinlab.engine.casp.pair_geometry_cache import INDEX_SCHEMA
+
+    index = tmp_path / "index.json"
+    executable = tmp_path / "empty-search"
+    executable.write_text(
+        '#!/bin/sh\nwhile [ "$1" != "-out" ]; do shift; done\n: > "$2"\n'
+    )
+    executable.chmod(0o700)
+    monkeypatch.setattr(scientific_storage, "STORAGE_OVERRIDE", str(tmp_path))
+    monkeypatch.setattr(scientific_storage, "SCIENTIFIC_MOUNT", tmp_path)
+    monkeypatch.setattr(scientific_storage, "SCIENTIFIC_READ_ROOT", None)
+    monkeypatch.setattr(guidance_inputs, "SCIENTIFIC_MOUNT", tmp_path)
+    monkeypatch.delenv("PROTEINLAB_CASP_PAIR_GEOMETRY_ROOT", raising=False)
+    monkeypatch.setenv("PROTEINLAB_CASP_PAIR_GEOMETRY_INDEX", str(index))
+    monkeypatch.setenv("PROTEINLAB_CASP_DRIVE_INDEX_SHA256", "c" * 64)
+    monkeypatch.setenv("PROTEINLAB_CASP_BLASTP", str(executable))
+    monkeypatch.setenv("PROTEINLAB_CASP_BLAST_DATABASE", str(tmp_path / "search"))
+    monkeypatch.setenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE", "index-outage-test")
+    with TestClient(app) as client:
+        request = {
+            "entry_id": str(uuid4()), "algorithm_id": HYBRID_ID, "seed": 718,
+            "budget": {"max_evaluations": 128, "max_wall_ms": 20_000},
+        }
+        submission = client.post("/v1/runs", json={
+            **request, "new_entry": {"title": "Drive index outage", "sequence": "YYDPETGTWY"},
+        })
+        assert submission.status_code == 202, submission.text
+        worker = Worker(app.state.db, app.state.runs)
+        for retryable in (True, False):
+            run_id, snapshot = worker.claim()
+            worker.execute(run_id, snapshot, Event(), lambda: None)
+            route = f"/v1/runs/{run_id}"
+            saved = client.get(route).json()["data"]
+            assert saved["status"] == "completed"
+            geometry = saved["result"]["metrics"]["guidance_inputs"]["value"]["geometry"]
+            assert geometry["alignment_search"]["status"] == "no-eligible-homologs"
+            assert geometry["retryable"] is retryable
+            assert client.get(route + "/analysis").json()["data"]["validation"]["valid"]
+            if retryable:
+                with app.state.runs.sessions.begin() as session:
+                    old_result = session.get(RunResult, run_id)
+                    old_metrics = saved["result"]["metrics"]
+                    old_metrics["guidance_inputs"]["value"]["geometry"]["retryable"] = False
+                    old_result.metrics = old_metrics
+                index.write_text(json.dumps({"schema": INDEX_SCHEMA, "records": {}}))
+            repeat = client.post("/v1/runs", json=request).json()["data"]
+            if retryable:
+                assert repeat["disposition"] in {"created", "requeued"}
+                assert repeat["run"]["status"] == "queued"
+            else:
+                assert repeat["disposition"] == "reused"

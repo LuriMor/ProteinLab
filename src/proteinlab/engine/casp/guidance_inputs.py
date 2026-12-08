@@ -157,6 +157,23 @@ def guidance_resources_revision() -> str | None:
     return sha256(json.dumps(identity).encode()).hexdigest()
 
 
+def saved_guidance_resources_current(guidance: dict) -> bool:
+    expected = guidance_resources_revision()
+    if expected is not None and guidance.get("resource_revision") != expected:
+        return False
+    # Older results could mark an index outage as a reusable no-homolog fallback.
+    geometry = guidance.get("geometry") or {}
+    indexed = geometry.get("indexed") or {}
+    return not (
+        os.getenv("PROTEINLAB_CASP_DRIVE_INDEX_SHA256")
+        and geometry.get("reason") == "No eligible sequence alignment"
+        and (
+            indexed.get("status") == "rejected"
+            or indexed.get("reason") == "Pair geometry index absent"
+        )
+    )
+
+
 def automatic_cache_root() -> Path:
     return SCIENTIFIC_MOUNT / ".local/casp-automatic-v1"
 
@@ -166,8 +183,12 @@ def prepare_automatic_guidance(
 ):
     """Reuse trusted inputs, then prepare new guidance in the writable scientific cache."""
     guide, indexed, inputs = guided_inputs(sequence, context)
+    pinned_index = bool(os.getenv("PROTEINLAB_CASP_DRIVE_INDEX_SHA256"))
+    if pinned_index and indexed.get("search_input_failure"):
+        indexed["retryable"] = True
     if guide is not None:
         return guide, indexed, inputs
+    index_needs_retry = pinned_index and indexed.get("index_status") != "no-match"
     key = sha256(sequence.encode()).hexdigest()
     cache = automatic_cache_root() / key
     index = cache / "geometry.json"
@@ -185,6 +206,8 @@ def prepare_automatic_guidance(
             )
         ):
             local_status["backup"] = backed_up
+        if index_needs_retry:
+            local_status.update(retryable=True, indexed=indexed)
         return local, {**local_status, "inference": "cached-local-trrosetta"}, local_inputs
 
     def unavailable(reason: str, *, retryable: bool = True, **details):
@@ -220,6 +243,8 @@ def prepare_automatic_guidance(
                 (work / "backup-destination").write_text(str(remote))
             except OSError:
                 log.info("Could not record the restored guidance backup location")
+            if index_needs_retry:
+                status.update(retryable=True, indexed=indexed)
             return guide, {**status, "inference": "restored-generated-guidance"}, inputs
         alignment, search = retained_alignment(sequence, context)
         if alignment is None:
@@ -229,7 +254,7 @@ def prepare_automatic_guidance(
         if alignment is None:
             return unavailable(
                 "No eligible sequence alignment",
-                retryable=search.get("status") != "no-eligible-homologs",
+                retryable=index_needs_retry or search.get("status") != "no-eligible-homologs",
                 alignment_search=search,
             )
 
@@ -301,6 +326,8 @@ def prepare_automatic_guidance(
             backed_up := backup_generated_entry(sequence, msa, cache, search, context)
         ):
             status["backup"] = backed_up
+        if index_needs_retry:
+            status.update(retryable=True, indexed=indexed)
         return guide, {**status, "inference": "local-trrosetta"}, inputs
     except (OSError, ValueError, KeyError, TypeError, ImportError) as error:
         log.warning("Automatic Hybrid preparation rejected: %s", error)

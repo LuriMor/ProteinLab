@@ -35,7 +35,7 @@ from proteinlab.backend.schemas import (
     SubmitRun,
     normalize_draft_sequence,
 )
-from proteinlab.engine.casp.guidance_inputs import guidance_resources_revision
+from proteinlab.engine.casp.guidance_inputs import saved_guidance_resources_current
 from proteinlab.engine.casp.solver import CASP_AUTOMATIC_VERSION, CASP_IDS
 from proteinlab.engine.contracts import MAX_SEED, RunSnapshot
 from proteinlab.engine.energy import MAX_SCORE_RESIDUES
@@ -52,8 +52,7 @@ def hybrid_inputs_current(run: Run, solver: InstalledSolver, guidance: dict) -> 
         or not run.snapshot["parameters"].get("use_pair_geometry", True)
     ):
         return True
-    expected = guidance_resources_revision()
-    return expected is None or guidance.get("resource_revision") == expected
+    return saved_guidance_resources_current(guidance)
 
 
 def sequence_fields(original: str) -> dict:

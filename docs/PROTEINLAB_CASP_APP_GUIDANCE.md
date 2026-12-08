@@ -48,6 +48,8 @@ After changing the managed Drive URL and pin, restart the managed mount, API and
 
 The ordinary workspace budget of 2,048 evaluations yielded the same three scores and byte-identical PDBs at seed 164299. The API reported 3.16, 4.67 and 8.36 seconds for T1152-D1, T1006-D1 and T0815-D1 respectively. [Default-budget run evidence, SHA-256 `17fa021558045b0ab12ab7adb2162199aad280721c519c100ba47c415dd2698a`](https://drive.google.com/file/d/1bW1TIY11mDZDrEhhfBI4b3vWFoYJFMr9/view)
 
+If the pinned index is unreadable or rejects a packet, Hybrid can still complete with local guidance or classical fallback. The result is retryable because the recovered index can provide better inputs at the same pin. An index that loads and has no matching record is a stable miss. An isolated workspace API and worker replayed T0815-D1 with real Swiss-Prot and the v3 pin fixed. During the missing-index run, Swiss-Prot found no eligible homologs and the worker delivered a valid classical backbone. Restoring the Drive index caused the same request to requeue and reproduce the verified guided PDB byte for byte. The following submission reused it. [Outage replay and exports, SHA-256 `fd7518ad47d97ced26b4b42901d25726c9688c317c79d896817131d8c145a1f7`](https://drive.google.com/file/d/1vWFRbCvCqqUT9Tk_H7AMWBYG3AnwnOMr/view)
+
 | T1006-D1 asset | SHA-256 | Personal Drive |
 | --- | --- | --- |
 | UniRef source archive | `f87d84e19a00b300cdffae6182fecf661d45fa1acba818f4f51f35edce7af82d` | [Source archive](https://drive.google.com/file/d/1s-nDFa9-MDfuBiEeK0WKDYFywBU5GjyH/view) |

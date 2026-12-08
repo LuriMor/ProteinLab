@@ -91,10 +91,17 @@ def guided_inputs(
         manifest = json.loads(_read(index, 1024 * 1024, writable=writable))
         if manifest["schema"] != INDEX_SCHEMA:
             raise ValueError("Unexpected learned pair geometry index schema")
-        row = manifest["records"][key]
-    except KeyError:
-        return None, {"status": "unavailable", "reason": "No exact sequence geometry receipt"}, {}
-    except (OSError, TypeError, ValueError) as error:
+        records = manifest["records"]
+        if not isinstance(records, dict):
+            raise TypeError("Pair geometry index records must be an object")
+        if key not in records:
+            return None, {
+                "status": "unavailable",
+                "reason": "No exact sequence geometry receipt",
+                "index_status": "no-match",
+            }, {}
+        row = records[key]
+    except (KeyError, OSError, TypeError, ValueError) as error:
         return None, {"status": "rejected", "reason": str(error)}, {}
     try:
         if row["sequence_sha256"] != key or row["model_sha256"] != TRROSETTA_MODEL_SHA256:
