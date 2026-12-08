@@ -1,0 +1,36 @@
+{
+  "budget": { "max_evaluations": 2048, "max_wall_ms": 120000 },
+  "seeds": [164297, 164298, 164299],
+  "constructs": {
+    "Chignolin": {
+      "sequence": "GYDPETGTWG",
+      "reference": {
+        "pdb_id": "1UAO",
+        "chain": "A",
+        "first_author_residue": 1,
+        "sha256": "e827fae677f8e96d1320688694b3db96bcc73050f81c6f842efc2e0ce9937e1e",
+        "mask": "NMR model 1, residues 1–10"
+      }
+    },
+    "CLN025": {
+      "sequence": "YYDPETGTWY",
+      "reference": {
+        "pdb_id": "2RVD",
+        "chain": "A",
+        "first_author_residue": 1,
+        "sha256": "616f6d21a4c97d9192df9ee39a07b3c8898e9f79ac17990bef4445da5a7e71a4",
+        "mask": "NMR model 1, residues 1–10"
+      }
+    },
+    "Trpzip2": {
+      "sequence": "SWTWENGKWTWK",
+      "reference": {
+        "pdb_id": "1LE1",
+        "chain": "A",
+        "first_author_residue": 1,
+        "sha256": "e111c17cb0ea6f1f11513e444ce2641e331b03d84bcc6ac6e682d14cb9a72ac5",
+        "mask": "NMR model 1, residues 1–12. Omit the noncanonical C-terminal amide cap."
+      }
+    }
+  }
+}
