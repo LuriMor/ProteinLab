@@ -398,6 +398,65 @@ def test_alignment_backup_restores_before_a_fresh_search(tmp_path, monkeypatch):
     assert (second / "alignment.json").is_file()
 
 
+@pytest.mark.parametrize("with_packet", [False, True])
+def test_pending_writeback_recovers_without_folding(tmp_path, monkeypatch, with_packet):
+    from proteinlab.engine.casp import generated_cache, guidance_backup, guidance_inputs
+
+    monkeypatch.setenv("PROTEINLAB_CASP_GUIDANCE_BACKUP_MOUNT", str(tmp_path / "mount"))
+    monkeypatch.setenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE", "test-release")
+    monkeypatch.setattr(guidance_inputs, "require_scientific_storage", lambda *paths: None)
+    monkeypatch.setattr(generated_cache, "require_scientific_storage", lambda *paths: None)
+    monkeypatch.setattr(pair_geometry_cache, "require_scientific_storage", lambda *paths: None)
+    root = tmp_path / "generated"
+    monkeypatch.setattr(guidance_inputs, "automatic_cache_root", lambda: root)
+    remote = tmp_path / "guide.zip"
+    cache = root / sha256(SEQUENCE.encode()).hexdigest()
+    cache.mkdir(parents=True)
+    payload = f">query\n{SEQUENCE}\n>relative\nV{SEQUENCE[1:]}\n"
+    search = {"database_release": "test-release"}
+    alignment = cache / "alignment.json"
+    alignment.write_text(json.dumps({
+        "sequence_sha256": cache.name, "alignment_sha256": sha256(payload.encode()).hexdigest(),
+        "a3m": payload, "search": search,
+    }))
+    if with_packet:
+        msa = cache / "alignment.a3m"
+        msa.write_text(payload)
+        packet = cache / "distributions.npz"
+        packet.write_bytes(_packet())
+        receipt = cache / "prediction.json"
+        receipt.write_text(json.dumps({
+            "sequence_sha256": cache.name, "distributions_sha256": sha256(_packet()).hexdigest(),
+            "source_msa_sha256": sha256(payload.encode()).hexdigest(),
+            "model_sha256": TRROSETTA_MODEL_SHA256, "coordinate_outputs": 0,
+        }))
+        pair_geometry_cache.register_pair_geometry(
+            SEQUENCE, packet, receipt, cache / "geometry.json", writable=True,
+            alignment=msa, alignment_search=search,
+        )
+    monkeypatch.setattr(guidance_inputs, "backup_location", lambda *args: None)
+    monkeypatch.setattr(guidance_backup, "backup_location", lambda *args: None)
+    if with_packet:
+        guidance_backup.backup_generated_entry(SEQUENCE, msa, cache, search, ExecutionContext())
+    else:
+        guidance_inputs._automatic_alignment(SEQUENCE, cache, cache, ExecutionContext(), lambda _: None, None)
+    marker = cache / guidance_backup.BACKUP_PENDING
+    assert marker.read_text() == SEQUENCE
+    guidance_inputs.retry_pending_backup()
+    assert marker.is_file()
+    monkeypatch.setattr(guidance_inputs, "backup_location", lambda *args: remote)
+    monkeypatch.setattr(guidance_backup, "backup_location", lambda *args: remote)
+    guidance_inputs.retry_pending_backup()
+    assert not marker.exists()
+    if with_packet:
+        restore = tmp_path / "restored"
+        restore.mkdir()
+        assert guidance_backup.restore_backup(remote, restore, restore / "geometry.json", SEQUENCE, ExecutionContext())
+        assert (restore / "distributions.npz").read_bytes() == packet.read_bytes()
+    else:
+        assert remote.with_suffix(".alignment.json").read_bytes() == alignment.read_bytes()
+
+
 def test_generated_cache_evicts_oldest_unleased_entry(tmp_path, monkeypatch):
     from proteinlab.engine.casp import generated_cache
 

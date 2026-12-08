@@ -97,7 +97,9 @@ def _acquire_entry(root: Path, entry: Path, context: ExecutionContext) -> int:
 
 
 @contextmanager
-def generated_cache_entry(root: Path, sequence: str, context: ExecutionContext) -> Iterator[None]:
+def generated_cache_entry(
+    root: Path, sequence: str, context: ExecutionContext, *, update_recency: bool = True
+) -> Iterator[None]:
     """Hold the query directory open through its use, including input preparation."""
     entry = root / sha256(sequence.encode()).hexdigest()
     try:
@@ -113,7 +115,8 @@ def generated_cache_entry(root: Path, sequence: str, context: ExecutionContext) 
         yield
     finally:
         try:
-            os.utime(descriptor, None)
+            if update_recency:
+                os.utime(descriptor, None)
         except OSError as error:
             log.info("Could not update Hybrid cache recency: %s", type(error).__name__)
         finally:

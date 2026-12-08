@@ -9,7 +9,7 @@ from collections.abc import Callable
 from hashlib import sha256
 from pathlib import Path
 from shutil import rmtree
-from tempfile import NamedTemporaryFile, mkdtemp
+from tempfile import NamedTemporaryFile, TemporaryDirectory, mkdtemp
 from time import monotonic
 
 from proteinlab.engine.casp.alignment_cache import MAX_ALIGNMENT_BYTES, retained_alignment
@@ -20,9 +20,12 @@ from proteinlab.engine.casp.alignment_search import (
     search_release,
     wait_for_preparation,
 )
+from proteinlab.engine.casp.generated_cache import generated_cache_entry
 from proteinlab.engine.casp.guidance_backup import (
+    BACKUP_PENDING,
     backup_generated_entry,
     backup_location,
+    defer_backup,
     download_backup,
     publish_backup_file,
     restore_backup,
@@ -33,7 +36,7 @@ from proteinlab.engine.casp.pair_geometry_cache import (
     register_pair_geometry,
 )
 from proteinlab.engine.casp.pair_inference import load_alignment
-from proteinlab.engine.contracts import ExecutionContext
+from proteinlab.engine.contracts import ExecutionContext, normalize_sequence
 from proteinlab.engine.scientific_storage import SCIENTIFIC_MOUNT, require_scientific_storage
 
 log = logging.getLogger(__name__)
@@ -365,6 +368,21 @@ def _read_automatic_alignment(
     return payload, record["search"]
 
 
+def _backup_cached_alignment(remote: Path | None, cached: Path, context: ExecutionContext) -> bool:
+    if remote is None:
+        return False
+    marker = cached.parent / "alignment-backup-destination"
+    try:
+        if marker.is_file() and marker.read_text() == str(remote):
+            return True
+        if publish_backup_file(remote, cached, context=context):
+            marker.write_text(str(remote))
+            return True
+    except OSError:
+        log.info("Could not record the saved alignment backup location")
+    return False
+
+
 def _automatic_alignment(
     sequence: str,
     work: Path,
@@ -381,16 +399,11 @@ def _automatic_alignment(
         try:
             payload, search = _read_automatic_alignment(cached, sequence, work)
             remaining = context.remaining_seconds()
-            if (
-                remote_alignment is not None
-                and (remaining is None or remaining >= 30)
-                and (not marker.is_file() or marker.read_text() != str(remote_alignment))
-                and publish_backup_file(remote_alignment, cached, context=context)
+            if not (
+                (remaining is None or remaining >= 30)
+                and _backup_cached_alignment(remote_alignment, cached, context)
             ):
-                try:
-                    marker.write_text(str(remote_alignment))
-                except OSError:
-                    log.info("Could not record the saved alignment backup location")
+                defer_backup(cache, sequence)
             return payload, {**search, "status": "cached-search-alignment"}
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             log.info("Ignoring rejected automatic alignment cache: %s", error)
@@ -434,13 +447,59 @@ def _automatic_alignment(
         )
     Path(stream.name).replace(cached)
     remaining = context.remaining_seconds()
-    if (
-        remote_alignment is not None
-        and (remaining is None or remaining >= 30)
-        and publish_backup_file(remote_alignment, cached, context=context)
+    if not (
+        (remaining is None or remaining >= 30)
+        and _backup_cached_alignment(remote_alignment, cached, context)
     ):
-        try:
-            marker.write_text(str(remote_alignment))
-        except OSError:
-            log.info("Could not record the saved alignment backup location")
+        defer_backup(cache, sequence)
     return payload, metadata
+
+
+def retry_pending_backup() -> None:
+    """Reverify and publish one retained entry without running a fold or search."""
+    root = automatic_cache_root()
+    pending = min(
+        root.glob(f"*/{BACKUP_PENDING}"), key=lambda path: path.stat().st_mtime_ns, default=None
+    )
+    if pending is None:
+        return
+    cache = pending.parent
+    require_scientific_storage(cache, pending)
+    try:
+        with pending.open("rb") as stream:
+            sequence = stream.read(129).decode("ascii")
+        if (
+            not 4 <= len(sequence) <= 128
+            or normalize_sequence(sequence) != sequence
+            or cache.name != sha256(sequence.encode()).hexdigest()
+        ):
+            raise ValueError("Invalid Hybrid backup retry receipt")
+    except ValueError:
+        pending.unlink(missing_ok=True)
+        return
+    context = ExecutionContext()
+    with generated_cache_entry(root, sequence, context, update_recency=False):
+        if not pending.is_file():
+            return
+        pending.touch()
+        remote = backup_location(sequence, None)
+        if remote is None:
+            return
+        guide, state, inputs = guided_inputs(sequence, context, local_index=cache / "geometry.json")
+        alignment = inputs.get("alignment_path")
+        search = state.get("alignment_search", {})
+        if guide is not None and alignment is not None and search_receipt_current(search):
+            backup_generated_entry(sequence, alignment, cache, search, context)
+            return
+        cached = cache / "alignment.json"
+        if not cached.is_file():
+            pending.unlink(missing_ok=True)
+            return
+        with TemporaryDirectory(dir=cache, prefix="retry-alignment-") as work:
+            try:
+                _read_automatic_alignment(cached, sequence, Path(work))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                pending.unlink(missing_ok=True)
+                return
+        if _backup_cached_alignment(remote.with_suffix(".alignment.json"), cached, context):
+            pending.unlink(missing_ok=True)

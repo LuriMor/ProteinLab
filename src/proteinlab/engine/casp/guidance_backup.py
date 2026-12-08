@@ -29,6 +29,7 @@ _MAX_BUNDLE_BYTES = sum(_LIMITS.values()) + 4096
 _FOLD_RESERVE_SECONDS = 12.0
 _READ_SECONDS = 15.0
 _PUBLISH_SECONDS = 25.0
+BACKUP_PENDING = "backup-pending"
 
 
 def _transfer_deadline(context: ExecutionContext | None, ceiling: float) -> float:
@@ -42,6 +43,14 @@ def _time_left(deadline: float, phase_limit: float) -> float:
     if remaining <= 0:
         raise TimeoutError("Hybrid backup transfer window elapsed")
     return remaining
+
+
+def defer_backup(cache: Path, sequence: str) -> None:
+    if os.getenv("PROTEINLAB_CASP_GUIDANCE_BACKUP_MOUNT"):
+        try:
+            (cache / BACKUP_PENDING).write_text(sequence, encoding="ascii")
+        except OSError:
+            log.info("Could not mark Hybrid writeback for retry")
 
 
 def backup_location(sequence: str, remaining: float | None) -> Path | None:
@@ -231,6 +240,7 @@ def backup_generated_entry(
         return None
     remote = backup_location(sequence, context.remaining_seconds())
     if remote is None:
+        defer_backup(cache, sequence)
         return None
     try:
         # Both layouts are produced by the worker: inference and restored portable bundles.
@@ -242,6 +252,7 @@ def backup_generated_entry(
             prediction = alignment.parent
         marker = prediction / "backup-destination"
         if marker.is_file() and marker.read_text() == str(remote):
+            (cache / BACKUP_PENDING).unlink(missing_ok=True)
             return "published"
         with TemporaryDirectory(dir=cache, prefix="backup-") as scratch:
             if write_backup(
@@ -254,7 +265,9 @@ def backup_generated_entry(
                 context,
             ):
                 marker.write_text(str(remote))
+                (cache / BACKUP_PENDING).unlink(missing_ok=True)
                 return "published"
     except (OSError, ValueError) as error:
         log.warning("Hybrid backup could not publish local entry: %s", type(error).__name__)
+    defer_backup(cache, sequence)
     return "unavailable"
