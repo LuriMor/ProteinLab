@@ -21,7 +21,11 @@ def load_alignment(path: Path) -> tuple[list[str], str, int]:
     limit = 16 * 1024 * 1024
     with path.open("rb") as stream:
         source = stream.read(limit + 1)
-    if len(source) > limit:
+    return condition_alignment(source)
+
+
+def condition_alignment(source: bytes) -> tuple[list[str], str, int]:
+    if len(source) > 16 * 1024 * 1024:
         raise ValueError("Expected an A3M of at most 16 MiB")
     rows: list[list[str]] = []
     for line in source.rstrip(b"\0\n").decode("ascii").splitlines():

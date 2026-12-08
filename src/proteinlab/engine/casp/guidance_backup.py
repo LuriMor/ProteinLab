@@ -11,6 +11,7 @@ from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
 
 from proteinlab.engine.casp.alignment_cache import MAX_ALIGNMENT_BYTES
+from proteinlab.engine.casp.alignment_search import search_receipt_current, search_release
 from proteinlab.engine.casp.pair_geometry import MAX_PACKET_BYTES, TRROSETTA_MODEL_SHA256
 from proteinlab.engine.casp.pair_geometry_cache import register_pair_geometry
 from proteinlab.engine.casp.pair_inference import load_alignment
@@ -40,7 +41,7 @@ def backup_location(sequence: str, remaining: float | None) -> Path | None:
     except (OSError, subprocess.SubprocessError):
         log.info("Hybrid backup mount is unavailable")
         return None
-    release = os.getenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE", "")
+    release = search_release() or ""
     key = sha256(f"{TRROSETTA_MODEL_SHA256}\n{release}\n{sequence}".encode()).hexdigest()
     return root / f"{key}.zip"
 
@@ -121,8 +122,7 @@ def restore_backup(
         search = json.loads((work / "search.json").read_bytes())
         if not isinstance(search, dict):
             raise TypeError("Invalid Hybrid backup search provenance")
-        release = search.get("database_release")
-        if release is not None and release != os.getenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE"):
+        if not search_receipt_current(search):
             raise ValueError("Hybrid backup database release differs")
         alignment = work / "alignment.a3m"
         rows, _, _ = load_alignment(alignment)
@@ -186,6 +186,8 @@ def backup_generated_entry(
     sequence: str, alignment: Path, cache: Path, search: dict, context: ExecutionContext
 ) -> str | None:
     """Retry writeback from a valid warm entry after an intermittent outage."""
+    if not search_receipt_current(search):
+        return None
     remote = backup_location(sequence, context.remaining_seconds())
     if remote is None:
         return None

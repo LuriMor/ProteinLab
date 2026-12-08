@@ -14,8 +14,10 @@ from time import monotonic
 
 from proteinlab.engine.casp.alignment_cache import MAX_ALIGNMENT_BYTES, retained_alignment
 from proteinlab.engine.casp.alignment_search import (
-    project_hits,
+    retrieve_alignment,
     search_alignment,
+    search_receipt_current,
+    search_release,
     wait_for_preparation,
 )
 from proteinlab.engine.casp.guidance_backup import (
@@ -150,7 +152,7 @@ def guidance_resources_revision() -> str | None:
     """Identify configured input releases independently of the numerical solver version."""
     identity = (
         os.getenv("PROTEINLAB_CASP_DRIVE_INDEX_SHA256"),
-        os.getenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE"),
+        search_release(),
     )
     if not any(identity):
         return None
@@ -193,12 +195,10 @@ def prepare_automatic_guidance(
     cache = automatic_cache_root() / key
     index = cache / "geometry.json"
     local, local_status, local_inputs = guided_inputs(sequence, context, local_index=index)
-    source_release = local_status.get("alignment_search", {}).get("database_release")
-    active_release = os.getenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE")
     if (
         local is not None
         and not local_status.get("search_input_failure")
-        and (source_release is None or source_release == active_release)
+        and search_receipt_current(local_status.get("alignment_search", {}))
     ):
         if (alignment := local_inputs.get("alignment_path")) and (
             backed_up := backup_generated_entry(
@@ -326,6 +326,8 @@ def prepare_automatic_guidance(
             backed_up := backup_generated_entry(sequence, msa, cache, search, context)
         ):
             status["backup"] = backed_up
+        if search.get("search_incomplete"):
+            status["retryable"] = True
         if index_needs_retry:
             status.update(retryable=True, indexed=indexed)
         return guide, {**status, "inference": "local-trrosetta"}, inputs
@@ -341,14 +343,13 @@ def _read_automatic_alignment(
     cached: Path,
     sequence: str,
     work: Path,
-    release: str,
 ) -> tuple[bytes, dict]:
     require_scientific_storage(cached)
     with cached.open("rb") as stream:
         record = json.loads(stream.read(MAX_ALIGNMENT_BYTES + 65536))
     payload = record["a3m"].encode("ascii")
     if (
-        record["search"]["database_release"] != release
+        not search_receipt_current(record["search"])
         or record["sequence_sha256"] != sha256(sequence.encode()).hexdigest()
         or record["alignment_sha256"] != sha256(payload).hexdigest()
     ):
@@ -373,12 +374,12 @@ def _automatic_alignment(
     remote: Path | None,
 ) -> tuple[bytes | None, dict]:
     cached = cache / "alignment.json"
-    release = os.getenv("PROTEINLAB_CASP_BLAST_DATABASE_RELEASE")
+    release = search_release()
     remote_alignment = remote.with_suffix(".alignment.json") if remote is not None else None
     marker = cache / "alignment-backup-destination"
     if release and cached.is_file():
         try:
-            payload, search = _read_automatic_alignment(cached, sequence, work, release)
+            payload, search = _read_automatic_alignment(cached, sequence, work)
             remaining = context.remaining_seconds()
             if (
                 remote_alignment is not None
@@ -398,7 +399,7 @@ def _automatic_alignment(
         candidate = work / "restored-alignment.json"
         try:
             download_backup(remote_alignment, candidate, MAX_ALIGNMENT_BYTES + 65536)
-            payload, search = _read_automatic_alignment(candidate, sequence, work, release)
+            payload, search = _read_automatic_alignment(candidate, sequence, work)
             candidate.chmod(0o600)
             candidate.replace(cached)
         except (
@@ -418,20 +419,9 @@ def _automatic_alignment(
             return payload, {**search, "status": "restored-search-alignment"}
         finally:
             candidate.unlink(missing_ok=True)
-    publish("casp_search_sequences")
-    report, search = search_alignment(sequence, work, context)
-    if report is None:
-        return None, search
-    publish("casp_build_alignment")
-    payload = project_hits(sequence, report.decode("ascii"))
-    if payload is None:
-        return None, {**search, "status": "no-eligible-homologs"}
-    metadata = {
-        **search,
-        "status": "searched",
-        "report_sha256": sha256(report).hexdigest(),
-        "rows": payload.count(b">"),
-    }
+    payload, metadata = retrieve_alignment(sequence, work, context, publish, search_alignment)
+    if payload is None or metadata.get("search_incomplete"):
+        return payload, metadata
     with NamedTemporaryFile(dir=work, mode="w", encoding="ascii", delete=False) as stream:
         json.dump(
             {
