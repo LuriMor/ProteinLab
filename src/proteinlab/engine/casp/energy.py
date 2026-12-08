@@ -214,6 +214,27 @@ class BatchEnergy:
             finite.all(axis=(1, 2)), -xp.log(p / self._rama_peak[category]).sum(axis=1), xp.inf
         )
 
+    def _hbond_pairs(self, oxygen, carbon, nitrogen, hydrogen, coupling):
+        xp = self._xp
+        p = self._parameters
+        distances = tuple(
+            xp.linalg.norm(a - b, axis=-1)
+            for a, b in (
+                (oxygen, nitrogen),
+                (carbon, hydrogen),
+                (oxygen, hydrogen),
+                (carbon, nitrogen),
+            )
+        )
+        singular = (
+            (distances[0] <= 0) | (distances[1] <= 0) | (distances[2] <= 0) | (distances[3] <= 0)
+        )
+        a, b, c, d = (xp.where(r > 0, r, 1) for r in distances)
+        values = xp.maximum(
+            coupling * (1 / a + 1 / b - 1 / c - 1 / d), p["hbond_floor_kcal_per_mole"]
+        )
+        return values, singular
+
     def _hbond_score(self, coordinates):
         xp = self._xp
         p = self._parameters
@@ -240,30 +261,29 @@ class BatchEnergy:
             eligible = (abs(donors[:, None] - acceptors) >= 2) & (
                 xp.linalg.norm(donor_ca - ca, axis=-1) < p["hbond_ca_cutoff_angstrom"]
             )
-            distances = tuple(
-                xp.linalg.norm(a - b, axis=-1)
-                for a, b in (
-                    (oxygen, nitrogen),
-                    (carbon, hydrogen),
-                    (oxygen, hydrogen),
-                    (carbon, nitrogen),
+            if xp is np:
+                batch, donor, acceptor = np.nonzero(eligible)
+                values, singular = self._hbond_pairs(
+                    oxygen[batch, 0, acceptor],
+                    carbon[batch, 0, acceptor],
+                    nitrogen[batch, donor, 0],
+                    hydrogen[batch, donor, 0],
+                    coupling,
                 )
-            )
-            singular = (
-                (norm[..., 0] <= 0)
-                | (distances[0] <= 0)
-                | (distances[1] <= 0)
-                | (distances[2] <= 0)
-                | (distances[3] <= 0)
-            )
-            a, b, c, d = (xp.where(r > 0, r, 1) for r in distances)
-            values = xp.maximum(
-                coupling * (1 / a + 1 / b - 1 / c - 1 / d), p["hbond_floor_kcal_per_mole"]
-            )
-            scores = xp.where(eligible & (values < p["hbond_cutoff_kcal_per_mole"]), values, 0)
+                # Match the dense path's donor-major layout and FP64 reduction order.
+                scores = np.zeros((len(donors), len(coordinates), count)).transpose(1, 0, 2)
+                scores[batch, donor, acceptor] = np.where(
+                    values < p["hbond_cutoff_kcal_per_mole"], values, 0
+                )
+                invalid = singular | (norm[batch, donor, 0, 0] <= 0)
+                total[batch[invalid]] = np.inf
+            else:
+                values, singular = self._hbond_pairs(oxygen, carbon, nitrogen, hydrogen, coupling)
+                scores = xp.where(eligible & (values < p["hbond_cutoff_kcal_per_mole"]), values, 0)
+                invalid = eligible & (singular | (norm[..., 0] <= 0))
+                total = xp.where(invalid.any(axis=(1, 2)), xp.inf, total)
             # The pinned donor cap is two. A generic partition keeps that cap configurable.
             total += xp.partition(scores, limit - 1, axis=2)[:, :, :limit].sum(axis=(1, 2))
-            total = xp.where((eligible & singular).any(axis=(1, 2)), xp.inf, total)
         return total / self._electrostatics.rt_kcal_per_mole
 
     def _restraint_inputs(self, restraints: tuple[DistanceRestraint, ...]):

@@ -75,6 +75,21 @@ def test_casp_gate_and_restraint_distances_are_row_local():
         batch.evaluate(xyz[:, :-1], centers, torsions)
 
 
+def test_hbond_singular_neighbor_is_rejected_only_inside_strict_cutoff():
+    scorer = BatchEnergy("AAAA", "cpu")
+    cutoff = scorer._parameters["hbond_ca_cutoff_angstrom"]
+    coordinates = np.zeros((4, 4, 4, 3))
+    coordinates[:, :, 1, 0] = [0, 100, cutoff, 300]
+    coordinates[:, :, 2, 2] = 1
+    coordinates[0, 2, 1, 0] = np.nextafter(cutoff, np.inf)
+    coordinates[2:, 2, 1, 0] = np.nextafter(cutoff, -np.inf)
+    # The only in-range interaction has N coincident with the acceptor O.
+    # The last row instead has a singular preceding C-O direction.
+    coordinates[3, 2, 0, 2] = 2
+    coordinates[3, 1, 2, 2] = 0
+    np.testing.assert_array_equal(scorer._hbond_score(coordinates), [0, 0, np.inf, np.inf])
+
+
 def test_casp_cuda_backend_when_available():
     try:
         cuda = BatchEnergy(SEQUENCE, "cuda")

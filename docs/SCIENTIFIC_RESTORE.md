@@ -205,3 +205,7 @@ No restricted third-party native installation or database was uploaded. The
 existing 9.3 GiB QUARK RAM recovery tree was preserved, not silently deleted or
 treated as a complete runtime. The suite, fragment closure, NR snapshot and
 end-to-end QUARK smoke still need recovery.
+
+## Hybrid v9 replay dependency, 2026-12-08
+
+The v9 integration investigation found surviving exact ubiquitin preparation copies in the research checkout at `/home/tai/.codex/worktrees/proteinlab-casp-next/proteinLab/.local/guarded-plane-roll-v1/inputs/`: `f818c27332fd-conditioned.a3m`, `b6ecf6daf1fd-query.ss2` and `92de7e640171-empirical-fragments-pre2014-v1.json`. The learned distribution packet and pinned local model remain missing. A fresh live v9 submission with the example sequence, seed and resolved controls completed with an explicit Classical fallback and did not reproduce the example. See [the integration verification](PROTEINLAB_CASP_APP_GUIDANCE.md#live-post-integration-verification-2026-12-08). No replacement molecular data was invented and no missing packet was substituted with the saved output.

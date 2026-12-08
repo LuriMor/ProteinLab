@@ -52,7 +52,7 @@ The Hybrid fusion CUDA runs used eight trajectories. Median fold times after pre
 
 CPU and CUDA performance depends on workload. The earlier matched panel showed ratios in both directions, and small scoring batches were faster on CPU on the measured host. Dense pair scoring and stored pairwise metrics have quadratic worst-case space or work in sequence length. Screening, alignment generation, fragment preparation, atomic refinement and native-engine setup contribute additional costs. [Device comparison](PROTEINLAB_CASP_BENCHMARK.md#device-comparison) · [Fragment metric costs](PROTEINLAB_CASP_ACCURACY.md#fragment-metric-costs)
 
-The interrupted ubiquitin Hybrid fusion experiment lost its saved raw assessment and intermediate files during the scientific drive failure. Its reported raw score needs a reproducible rerun before inclusion. The existing scientific evidence and large data are stored on the configured E: volume, and their availability and integrity should be checked when reproducing results.
+The interrupted ubiquitin width-10 fusion was reproduced at 80.26 raw GDT-TS and 79.93 after fixed-valence folding, below its advancement gate. A separately screened width-20 bank advanced to three fixed-valence CUDA folds at 512 calls each. Those folds averaged 89.14 GDT-TS with fusion, 65.46 with the same width-20 donor input alone and 85.86 with direct learned-distance Hybrid. The width-20 result is a prepared-input research control awaiting prospective transfer. [Recovery, source pins and independent assessment](PROTEINLAB_CASP_NEXT.md#ubiquitin-recovery-and-fixed-valence-follow-up)
 
 ## Further records
 

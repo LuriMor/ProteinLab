@@ -423,3 +423,31 @@ def test_requested_fragment_fusion_fails_without_a_verified_packet(app, tmp_path
         assert run["status"] == "failed"
         assert run["failure_code"] == "fragment_fusion_unavailable"
         assert run["result"] is None
+
+
+def test_guided_catalogue_rollback_preserves_saved_v9_and_v8_defaults(app):
+    config = Config(str(ROOT / "alembic.ini"))
+    request = {
+        "entry_id": str(uuid4()),
+        "algorithm_id": HYBRID_ID,
+        "new_entry": {"title": "Version preservation", "sequence": "AAAAGAAA"},
+        "seed": 918,
+        "budget": {"max_evaluations": 16, "max_wall_ms": 30_000},
+    }
+    with TestClient(app) as client:
+        saved = client.post("/v1/runs", json=request).json()["data"]["run"]
+        assert saved["snapshot"]["implementation_version"] == CASP_PREPARED_GUIDANCE_VERSION
+        with app.state.db.connect() as connection:
+            config.attributes["connection"] = connection
+            command.downgrade(config, "0023_expand_sequence_limits")
+        assert client.get(f"/v1/runs/{saved['id']}").json()["data"]["snapshot"] == saved["snapshot"]
+        catalogue = next(x for x in client.get("/v1/algorithms").json()["data"] if x["id"] == HYBRID_ID)
+        assert [v["version"] for v in catalogue["versions"] if v["enabled"]] == [CASP_DISTANCE_RANK_VERSION]
+        with app.state.db.connect() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, "head")
+        assert client.get(f"/v1/runs/{saved['id']}").json()["data"]["snapshot"] == saved["snapshot"]
+        catalogue = next(x for x in client.get("/v1/algorithms").json()["data"] if x["id"] == HYBRID_ID)
+        assert [v["version"] for v in catalogue["versions"] if v["enabled"]] == [CASP_PREPARED_GUIDANCE_VERSION]
+        old = installed_casp(HYBRID_ID, version=CASP_DISTANCE_RANK_VERSION).parameter_model()
+        assert old.trajectories == 16 and not old.use_pair_geometry and not old.use_distance_rank
