@@ -116,6 +116,12 @@ export function LandingBenchmarks() {
           <BenchmarkBars label="Classical fallback GDT-TS on separate experimental controls" rows={
             hybrid.classical_controls.map(({ label, gdt_ts }) => ({ label, score: gdt_ts, color: "native" }))
           } />
+          <h4 className="landing-benchmark-group">
+            <a href={hybrid.length_evidence}>Longer guided controls</a> · one seed each
+          </h4>
+          <BenchmarkBars label="Guided GDT-TS on three longer experimental controls" rows={
+            hybrid.length_controls.map(({ label, gdt_ts }) => ({ label, score: gdt_ts, color: "proteinlab" }))
+          } />
         </>
       )}
 

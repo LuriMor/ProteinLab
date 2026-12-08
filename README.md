@@ -91,6 +91,8 @@ For native methods, **m** is fragment length, **Fₘ** donor windows, **K** reta
 
 The additional controls use the ordinary 2,048-evaluation budget and are outside the CASP mean. Engrailed scores **90.28**, while thioredoxin scores **41.90**, showing that generated guidance does not ensure the correct topology. The chart states each control’s seed count. [Scores, receipts and masks](docs/benchmarks/readme-results-2026-12-08.json) · [Methods and evidence](docs/PROTEINLAB_CASP_GUIDE.md#current-workspace-panel)
 
+Three longer guided controls at the same budget scored **64.95** (97 residues), **22.60** (125 residues) and **32.42** (128 residues), with one seed per target. The 128-residue model completed through the Fold button and rendered in Mol*. All three warm runs reproduced their cold PDBs byte for byte. [Length-boundary results](https://github.com/LuriMor/ProteinLab/blob/codex/hybrid-production/docs/PROTEINLAB_CASP_APP_GUIDANCE.md#workspace-sequence-length-boundary)
+
 ### CASP domains: current Hybrid and earlier baselines
 
 | Target | Hybrid v11 | Classical v4 | Rosetta Abinitio | RosettaCM | QUARK QE |

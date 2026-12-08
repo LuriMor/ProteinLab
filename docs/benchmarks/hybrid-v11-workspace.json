@@ -11,6 +11,12 @@
     { "label": "Trpzip2 · 1LE1", "gdt_ts": 55.56 },
     { "label": "Top7 · 1QYS", "gdt_ts": 23.10 }
   ],
+  "length_controls": [
+    { "label": "S6 · 1RIS · 97 residues", "gdt_ts": 64.95 },
+    { "label": "Angiogenin · 1AGI · 125 residues", "gdt_ts": 22.60 },
+    { "label": "Dead ringer · 1C20 · 128 residues", "gdt_ts": 32.42 }
+  ],
+  "length_evidence": "https://github.com/LuriMor/ProteinLab/blob/codex/hybrid-production/docs/PROTEINLAB_CASP_APP_GUIDANCE.md#workspace-sequence-length-boundary",
   "guided_evidence": "https://drive.google.com/file/d/1ebwyIGCAqWD_qOqLg6C1zQ40AoCVKFL3/view",
   "classical_evidence": "https://github.com/LuriMor/ProteinLab/blob/codex/hybrid-production/docs/PROTEINLAB_CASP_APP_GUIDANCE.md#short-hairpin-classical-fallback-audit"
 }
