@@ -85,11 +85,11 @@ Guided preparation uses sequence-derived trRosetta distributions, not AI referen
 
 [Machine-readable scores, per-seed measurements and hashes](benchmarks/readme-results-2026-12-08.json) · [Guided run receipts and independent assessment](https://drive.google.com/file/d/1ebwyIGCAqWD_qOqLg6C1zQ40AoCVKFL3/view) · [Engrailed and Top7 evidence](https://drive.google.com/file/d/1ppAv_MbfGKz_HjbCjRsQJDr9PMPIF7rT/view) · [Thioredoxin evidence](https://drive.google.com/file/d/18Agvr2OpwU4cXvFtdfgUhsI-hMs7tpvT/view) · [Classical v4 baseline](PROTEINLAB_CASP_ACCURACY.md#compacting-local-moves-in-classical-v4) · [Native outcomes](CASP_BENCHMARK.md#quark-run-outcomes)
 
-With optional Matplotlib installed, regenerate both current README charts with `python scripts/render_readme_benchmarks.py`. It reads the current score record and the preserved historical shared-target JSON; chart packages are not application runtime dependencies.
+With optional Matplotlib installed, regenerate the README charts with `python scripts/render_readme_benchmarks.py`. It reads the current score record and the preserved historical shared-target JSON; chart packages are not application runtime dependencies.
 
 ## Median comparison graph
 
-The historical README disclosure shows selected-model GDT-TS on SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. Every numeric bar is the median of the two target scores. Each ProteinLab target score is the mean of three seeds. Experimental model 1 and fixed Cα correspondence were used for both masks. [SUMO1 structure](https://www.rcsb.org/structure/1A5R) · [Acylphosphatase structure](https://www.rcsb.org/structure/1APS)
+The shared-target group of the main README comparison shows selected-model GDT-TS on SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. Every numeric bar is the median of the two target scores. Each ProteinLab target score is the mean of three seeds. Experimental model 1 and fixed Cα correspondence were used for both masks. [SUMO1 structure](https://www.rcsb.org/structure/1A5R) · [Acylphosphatase structure](https://www.rcsb.org/structure/1APS)
 
 | Method | SUMO1 | Acylphosphatase | Median GDT-TS |
 | --- | ---: | ---: | ---: |
@@ -110,6 +110,6 @@ RosettaCM 3.15 ran HHsearch 3.3.0 against the pinned seven-chain `rcsb-small-dom
 
 ProteinLab prediction PDBs and result receipts were sealed before reading the experimental coordinates. All new scores used the pinned TM-score executable after checking the full sequence and Cα residue mask. Rosetta Abinitio and QUARK report single selected endpoints, and the CASP configurations include profile or learned preparation. The two-target medians compare structural agreement under these specific conditions. [Machine-readable scores and run receipts](benchmarks/shared-target-results-v1.json)
 
-![Historical method medians on the two native masks](assets/benchmark-methods-2026-12.png)
+![All-algorithm comparison with current Hybrid v11 in a separate CASP group](assets/benchmark-all-algorithms-2026-12.png)
 
-These scores are unchanged historical results, not measurements of current v11 on these two masks. Regenerate the current and historical README charts with `python scripts/render_readme_benchmarks.py` using Matplotlib. The original `render_benchmark_medians.py` remains available for historical assets.
+These scores are unchanged historical results, not measurements of current v11 on these two masks. Regenerate the current, historical and all-algorithm README charts with `python scripts/render_readme_benchmarks.py` using Matplotlib. The original `render_benchmark_medians.py` remains available for historical assets.
