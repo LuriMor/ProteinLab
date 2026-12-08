@@ -85,31 +85,32 @@ For native methods, **m** is fragment length, **Fₘ** donor windows, **K** reta
 
 ## Benchmark
 
-**Hybrid v11 averaged 84.13 GDT-TS** on three retrospective CASP domains with learned guidance. The same workspace API ran three seeds per target with 512 evaluations per seed. It generated each structure before scoring against its experimental reference.
+**Hybrid v11 averages 84.13 GDT-TS** across three retrospective CASP domains, using three seeds per target and a 512-evaluation cap. Scores compare saved predictions with experimental structures; GDT-TS ranges from 0 to 100, with higher values indicating closer agreement. Updated **8 December 2026**.
 
-| Workspace prediction | Mode | GDT-TS |
-|:---|:---|---:|
-| T1152-D1 | Learned guidance | 78.26 |
-| T1006-D1 | Learned guidance | 89.94 |
-| T0815-D1 | Learned guidance | 84.20 |
-| Chignolin · 1UAO | Classical fallback | 69.17 |
-| CLN025 · 2RVD | Classical fallback | 71.67 |
-| Trpzip2 · 1LE1 | Classical fallback | 55.56 |
-| Top7 · 1QYS | Classical fallback | 23.10 |
+![Current Hybrid v11 benchmarks: T1152-D1 78.26, T1006-D1 89.94 and T0815-D1 84.20, plus separate generated-guidance and classical-fallback controls](docs/assets/benchmark-workspace-v11-2026-12.png)
 
-The classical fallback controls used the standard workspace budget and are outside the guided mean. The three peptides report three-seed means. Top7 reports one seed. The earlier Hybrid v6 panel averaged 66.34, and initial v11 averaged 56.13. The current inputs, CPU backend and selection rule differ from the historical v6 configuration. [Matched panel and Mol* evidence](https://drive.google.com/file/d/1ebwyIGCAqWD_qOqLg6C1zQ40AoCVKFL3/view) · [Fallback controls and methods](https://github.com/LuriMor/ProteinLab/blob/codex/hybrid-production/docs/PROTEINLAB_CASP_APP_GUIDANCE.md)
+The additional controls use the ordinary 2,048-evaluation budget and are outside the CASP mean. Engrailed scores **90.28**, while thioredoxin scores **41.90**, showing that generated guidance does not ensure the correct topology. The chart states each control’s seed count. [Scores, receipts and masks](docs/benchmarks/readme-results-2026-12-08.json) · [Methods and evidence](docs/PROTEINLAB_CASP_GUIDE.md#current-workspace-panel)
 
-### Earlier method comparisons
+### CASP domains: current Hybrid and earlier baselines
 
-![Horizontal bars showing median GDT-TS for each method on SUMO1 and acylphosphatase](docs/assets/benchmark-medians.png)
+| Target | Hybrid v11 | Classical v4 | Rosetta Abinitio | RosettaCM | QUARK QE |
+|:---|---:|---:|---:|---:|---:|
+| T1152-D1 | **78.26** | 29.89 | 33.70 | No template | 62.50 |
+| T1006-D1 | **89.94** | 28.57 | 30.84 | 92.53 | Timeout |
+| T0815-D1 | **84.20** | 16.91 | 21.93 | No template | Timeout |
 
-The chart compares selected backbones on the same experimental residue masks, SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. GDT-TS ranges from 0 to 100. ProteinLab scores are averaged over three seeds for each target before taking the two-target median. Native engines used their own search budgets.
+These are the same named domains with different preparation, hardware, selection rules and search budgets—not an equal-resource ranking. Hybrid v11 uses refreshed sequence-derived guidance and CPU scoring. The T0815 reference was remapped to the same 106-site mask; its file digest differs from the historical prepared reference. QUARK’s two timeouts produced no cluster-selected model to score. This is retrospective evaluation, not blind CASP participation. [Protocol differences](docs/PROTEINLAB_CASP_GUIDE.md#current-workspace-panel) · [Native engine outcomes](docs/CASP_BENCHMARK.md#quark-run-outcomes)
 
-SA, GA, REMC and the staged hybrid used a benchmark-only override of the installed 64-residue limit. RosettaCM searched both targets and found no qualifying template in its installed seven-chain library.
+<details>
+<summary>Earlier shared-target method comparisons</summary>
 
-The full results include ubiquitin, villin and retrospective CASP domains. Published reference results come from separate cohorts. AlphaFold 1 placed first at CASP13, and AlphaFold 2 reported a 92.4 median GDT-TS at CASP14. [Per-target results, run settings and broader comparisons](docs/PROTEINLAB_CASP_GUIDE.md#benchmark-results) · [Published AlphaFold results](https://deepmind.google/blog/alphafold-a-solution-to-a-50-year-old-grand-challenge-in-biology/)
+![Historical method medians on SUMO1 and acylphosphatase, separately labeled from the current Hybrid v11 panel](docs/assets/benchmark-methods-2026-12.png)
 
-![Grouped GDT-TS bars comparing ProteinLab, QUARK QE, and Rosetta Abinitio across four native controls and CASP15 target T1152-D1. QUARK scored 72.86 on villin, 63.78 on SUMO1, 53.32 on acylphosphatase, and 62.50 on T1152-D1.](docs/assets/benchmark-targets.png)
+These earlier measurements use SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. Each ProteinLab target score averages three seeds before taking the two-target median. Direct Hybrid v8 scored 66.15; the prepared fusion configuration scored 65.44. No new v11 score is inferred for these two masks.
+
+SA, GA, REMC and the staged hybrid used a benchmark-only length override. Native engines used their own inputs and budgets; RosettaCM found no qualifying template. [Per-target scores and settings](docs/PROTEINLAB_CASP_GUIDE.md#median-comparison-graph) · [Historical run receipts](docs/benchmarks/shared-target-results-v1.json)
+
+</details>
 
 ## Get started
 

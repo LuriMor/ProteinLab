@@ -1,6 +1,6 @@
 # ProteinLab-CASP algorithm and benchmark guide
 
-ProteinLab-CASP is ProteinLab’s continuous 3D backbone folding engine. It provides selectable Classical and Hybrid methods through the same application workflow. The research results below use explicit prepared inputs and are identified separately from the app’s selectable defaults.
+ProteinLab-CASP is ProteinLab’s continuous 3D backbone folding engine. It provides selectable Classical and Hybrid methods through the same application workflow. The current Hybrid v11 workspace panel is recorded below alongside separately labeled historical prepared-input experiments.
 
 ## How the algorithm works
 
@@ -15,7 +15,7 @@ The approximate objective is a reduced score. A lower score describes the search
 
 A screened fragment-metric packet can provide distances, weights, independent donor counts and local handedness for an exact query. The bootstrap embeds these statistics, constructs peptide planes and fits a fixed-valence backbone before the ordinary fold continuation. This is a Python research input and requires separately prepared, screened donor banks.
 
-The experimental Hybrid fusion helper combines local donor statistics with calibrated learned nonlocal distance distributions. The learned input contains pair geometry probabilities. Its 20-mer results below used an optional conformation-dependent library for peptide-plane ranking. These prepared-input configurations are distinct from selecting the default Classical v4 or Hybrid v8 in the app. [Packet preparation](../src/proteinlab/research/quark_fragment_metric.py) · [Hybrid fusion](../src/proteinlab/research/nonlocal_fragment_fusion.py) · [Detailed methodology](PROTEINLAB_CASP_ACCURACY.md#local-donor-geometry-and-learned-nonlocal-distances)
+The experimental Hybrid fusion helper combines local donor statistics with calibrated learned nonlocal distance distributions. The learned input contains pair geometry probabilities. Its 20-mer results below used an optional conformation-dependent library for peptide-plane ranking. These historical prepared-input configurations are distinct from current automatic Hybrid v11 preparation and its classical fallback. [Packet preparation](../src/proteinlab/research/quark_fragment_metric.py) · [Hybrid fusion](../src/proteinlab/research/nonlocal_fragment_fusion.py) · [Detailed methodology](PROTEINLAB_CASP_ACCURACY.md#local-donor-geometry-and-learned-nonlocal-distances)
 
 ## Development roadmap
 
@@ -61,23 +61,35 @@ The interrupted ubiquitin width-10 fusion was reproduced at 80.26 raw GDT-TS and
 - [Scientific resource inventory](PROTEINLAB_CASP_RESOURCES.md)
 - [Complete accuracy and ablation history](PROTEINLAB_CASP_ACCURACY.md)
 
-## Benchmark overview image
+## Current workspace panel
 
-The overview combines the exact native-mask results above with the historical CASP target panel. A dash means the protocol has no selected-model measurement for that cell.
+Updated 8 December 2026. The managed workspace’s Hybrid v11 guided panel averages **84.13 GDT-TS** across T1152-D1, T1006-D1 and T0815-D1. Nine API runs used seeds 164297–164299, eight trajectories, CPU scoring, a 512-evaluation cap and a 120-second ceiling. All passed backbone validation. Saved prediction hashes and independent score receipts were checked for this publication; no new folding experiments were run.
 
-![Per-target GDT-TS on native controls and historical CASP domains, with separate published AlphaFold reference results](assets/benchmark-overview.png)
+![Current Hybrid v11 CASP panel and separate generated-guidance and classical-fallback controls](assets/benchmark-workspace-v11-2026-12.png)
 
-The Classical donor row uses decamers for ubiquitin and villin and 20-mers for SUMO1. Each cell identifies an experimental configuration rather than a single uniform predictor. The separate CASP panel uses Classical v4 selected means from the compact-move experiment and original local native-engine results. RosettaCM admitted a template on T1006, while its other two searches returned no model. QUARK has a recorded selected CASP endpoint on T1152 in this summary. [Classical v4 comparison](PROTEINLAB_CASP_ACCURACY.md#compacting-local-moves-in-classical-v4) · [Native CASP results](CASP_BENCHMARK.md)
+| Target | Mode | Cα sites | Seeds | Evaluation cap | Mean GDT-TS | Mean Cα RMSD Å |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| T1152-D1 | Learned guidance | 46 | 3 | 512 | 78.26 | 1.798 |
+| T1006-D1 | Learned guidance | 77 | 3 | 512 | 89.94 | 1.388 |
+| T0815-D1 | Learned guidance | 106 | 3 | 512 | 84.20 | 2.170 |
+| Engrailed · 1ENH | Generated guidance | 54 | 1 | 2,048 | 90.28 | 1.452 |
+| Thioredoxin · 1XOB | Generated guidance | 108 | 1 | 2,048 | 41.90 | 10.873 |
+| Chignolin · 1UAO | Classical fallback | 10 | 3 | 2,048 | 69.17 | 3.696 |
+| CLN025 · 2RVD | Classical fallback | 10 | 3 | 2,048 | 71.67 | 3.345 |
+| Trpzip2 · 1LE1 | Classical fallback | 12 | 3 | 2,048 | 55.56 | 5.344 |
+| Top7 · 1QYS | Classical fallback | 92 | 1 | 2,048 | 23.10 | 18.089 |
 
-AlphaFold 1 appears as the published CASP13 first-place A7D entry. AlphaFold 2 appears with its published CASP14 median domain GDT-TS of 92.4. These references use different target cohorts and selection protocols from the local experiments. No AlphaFold local run or relative improvement over AlphaFold is inferred from the figure. [DeepMind CASP13 and CASP14 account](https://deepmind.google/blog/alphafold-a-solution-to-a-50-year-old-grand-challenge-in-biology/) · [AlphaFold CASP14 paper](https://doi.org/10.1002/prot.26257)
+Experimental coordinates were read after the selected PDBs were exported. Independent TM-score measurements use fixed Cα correspondence. The three guided seeds returned identical PDBs within each target, so repeated seeds do not establish broad robustness. Additional controls use the 2,048-evaluation default and a 120-second ceiling; cold/warm cache replays are not counted as independent seeds. Engrailed, thioredoxin and Top7 have only one measured seed each. Peptide values average three seeds. The Trpzip2 mask excludes its noncanonical amide cap. Top7 uses the 92 observed sites, author residues 3–94 with MSE represented as methionine. Thioredoxin uses experimental NMR model 1.
 
-The landing page shows AlphaFold 1 at 58.90 GDT-TS, the median of A7D's model 1 results on 43 scored CASP13 free-modeling and FM/TBM domains. The AlphaFold 2 bar uses its published overall CASP14 median of 92.40. [CASP13 A7D model 1 scores](https://predictioncenter.org/casp13/results.cgi?view=tb_results&model=1&tb_group=142)
+Guided preparation uses sequence-derived trRosetta distributions, not AI reference coordinates. T1006-D1 uses the refreshed UniRef alignment; T0815-D1 uses the regenerated guide. The v3 manifest is pinned by SHA-256 in the machine-readable record. The T0815 scoring reference was remapped to the same 106-site mask, with a different file hash from the historical prepared reference. Historical Classical v4 and native-engine results have different input preparation, scoring devices, selection rules and search budgets. Their same-domain scores are context, not an equal-resource ranking. QUARK T1006/T0815 reached their wall limits without a cluster-selected model. The earlier v6 mean of 66.34 and initial v11 mean of 56.13 describe different input/backend configurations, not a controlled speed or algorithm comparison.
 
-Regenerate the PNG using Python with Matplotlib and NumPy installed, then run `python scripts/render_benchmark_overview.py`. The script contains the plotted data and points readers to the source tables. The optional chart packages are separate from application runtime dependencies.
+[Machine-readable scores, per-seed measurements and hashes](benchmarks/readme-results-2026-12-08.json) · [Guided run receipts and independent assessment](https://drive.google.com/file/d/1ebwyIGCAqWD_qOqLg6C1zQ40AoCVKFL3/view) · [Engrailed and Top7 evidence](https://drive.google.com/file/d/1ppAv_MbfGKz_HjbCjRsQJDr9PMPIF7rT/view) · [Thioredoxin evidence](https://drive.google.com/file/d/18Agvr2OpwU4cXvFtdfgUhsI-hMs7tpvT/view) · [Classical v4 baseline](PROTEINLAB_CASP_ACCURACY.md#compacting-local-moves-in-classical-v4) · [Native outcomes](CASP_BENCHMARK.md#quark-run-outcomes)
+
+With optional Matplotlib installed, regenerate both current README charts with `python scripts/render_readme_benchmarks.py`. It reads the current score record and the preserved historical shared-target JSON; chart packages are not application runtime dependencies.
 
 ## Median comparison graph
 
-The README chart shows selected-model GDT-TS on SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. Every numeric bar is the median of the two target scores. Each ProteinLab target score is the mean of three seeds. Experimental model 1 and fixed Cα correspondence were used for both masks. [SUMO1 structure](https://www.rcsb.org/structure/1A5R) · [Acylphosphatase structure](https://www.rcsb.org/structure/1APS)
+The historical README disclosure shows selected-model GDT-TS on SUMO1 1A5R A20–97 and acylphosphatase 1APS A1–98. Every numeric bar is the median of the two target scores. Each ProteinLab target score is the mean of three seeds. Experimental model 1 and fixed Cα correspondence were used for both masks. [SUMO1 structure](https://www.rcsb.org/structure/1A5R) · [Acylphosphatase structure](https://www.rcsb.org/structure/1APS)
 
 | Method | SUMO1 | Acylphosphatase | Median GDT-TS |
 | --- | ---: | ---: | ---: |
@@ -98,4 +110,6 @@ RosettaCM 3.15 ran HHsearch 3.3.0 against the pinned seven-chain `rcsb-small-dom
 
 ProteinLab prediction PDBs and result receipts were sealed before reading the experimental coordinates. All new scores used the pinned TM-score executable after checking the full sequence and Cα residue mask. Rosetta Abinitio and QUARK report single selected endpoints, and the CASP configurations include profile or learned preparation. The two-target medians compare structural agreement under these specific conditions. [Machine-readable scores and run receipts](benchmarks/shared-target-results-v1.json)
 
-Regenerate the horizontal chart with `python scripts/render_benchmark_medians.py` using Matplotlib.
+![Historical method medians on the two native masks](assets/benchmark-methods-2026-12.png)
+
+These scores are unchanged historical results, not measurements of current v11 on these two masks. Regenerate the current and historical README charts with `python scripts/render_readme_benchmarks.py` using Matplotlib. The original `render_benchmark_medians.py` remains available for historical assets.

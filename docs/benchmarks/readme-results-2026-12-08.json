@@ -1,0 +1,492 @@
+{
+  "as_of": "2026-12-08",
+  "metric": "Selected-backbone GDT-TS against experimental coordinates; 0\u2013100, higher is better",
+  "implementation": "casp-backbone-v11",
+  "guided_mean_gdt_ts": 84.13,
+  "rows": [
+    {
+      "target": "T1152-D1",
+      "label": "T1152-D1",
+      "mode": "Learned guidance",
+      "panel": "guided_casp",
+      "seeds": [
+        164297,
+        164298,
+        164299
+      ],
+      "seed_count": 3,
+      "max_evaluations": 512,
+      "max_wall_ms": 120000,
+      "compared_ca": 46,
+      "mean_gdt_ts": 78.26,
+      "mean_ca_rmsd_angstrom": 1.798,
+      "measurements": [
+        {
+          "target": "T1152-D1",
+          "seed": 164297,
+          "run_id": "9e0e4b9e-f5bd-4798-ac67-dce92e2d6ae5",
+          "reference_sha256": "8f7485b1ced79fcbc315998f89cc143c025386acc5da9f44a10122f10948e2af",
+          "compared_ca": 46,
+          "tm_score": 0.6576,
+          "gdt_ts": 78.26,
+          "ca_rmsd_angstrom": 1.7978512800726951,
+          "ca_lddt": 0.7558299039780522,
+          "prediction_sha256": "bd8649affc6594f23d3932f672499366f770a135036c8d75b1f54f8c95357d3e",
+          "budget_evaluations": 512,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "T1152-D1",
+          "seed": 164298,
+          "run_id": "9e0e4b9e-f5bd-4798-ac67-dce92e2d6ae5",
+          "reference_sha256": "8f7485b1ced79fcbc315998f89cc143c025386acc5da9f44a10122f10948e2af",
+          "compared_ca": 46,
+          "tm_score": 0.6576,
+          "gdt_ts": 78.26,
+          "ca_rmsd_angstrom": 1.7978512800726951,
+          "ca_lddt": 0.7558299039780522,
+          "prediction_sha256": "bd8649affc6594f23d3932f672499366f770a135036c8d75b1f54f8c95357d3e",
+          "budget_evaluations": 512,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "T1152-D1",
+          "seed": 164299,
+          "run_id": "9e0e4b9e-f5bd-4798-ac67-dce92e2d6ae5",
+          "reference_sha256": "8f7485b1ced79fcbc315998f89cc143c025386acc5da9f44a10122f10948e2af",
+          "compared_ca": 46,
+          "tm_score": 0.6576,
+          "gdt_ts": 78.26,
+          "ca_rmsd_angstrom": 1.7978512800726951,
+          "ca_lddt": 0.7558299039780522,
+          "prediction_sha256": "bd8649affc6594f23d3932f672499366f770a135036c8d75b1f54f8c95357d3e",
+          "budget_evaluations": 512,
+          "implementation_version": "casp-backbone-v11"
+        }
+      ]
+    },
+    {
+      "target": "T1006-D1",
+      "label": "T1006-D1",
+      "mode": "Learned guidance",
+      "panel": "guided_casp",
+      "seeds": [
+        164297,
+        164298,
+        164299
+      ],
+      "seed_count": 3,
+      "max_evaluations": 512,
+      "max_wall_ms": 120000,
+      "compared_ca": 77,
+      "mean_gdt_ts": 89.94,
+      "mean_ca_rmsd_angstrom": 1.388,
+      "measurements": [
+        {
+          "target": "T1006-D1",
+          "seed": 164297,
+          "run_id": "8134482c-bc12-4d3f-8fce-6227a9202407",
+          "reference_sha256": "324e46d0288109e4a693d4d5bb2feee4bfc32d69b9c65565e11c8fa7a5f270dc",
+          "compared_ca": 77,
+          "tm_score": 0.88717,
+          "gdt_ts": 89.94,
+          "ca_rmsd_angstrom": 1.387673226994324,
+          "ca_lddt": 0.8461920529801324,
+          "prediction_sha256": "6b0c5ff9482adc2dfa96f661ef37f06dedb50bb72ad15ca96ff3e1cc35fa6bbb",
+          "budget_evaluations": 512,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "T1006-D1",
+          "seed": 164298,
+          "run_id": "8134482c-bc12-4d3f-8fce-6227a9202407",
+          "reference_sha256": "324e46d0288109e4a693d4d5bb2feee4bfc32d69b9c65565e11c8fa7a5f270dc",
+          "compared_ca": 77,
+          "tm_score": 0.88717,
+          "gdt_ts": 89.94,
+          "ca_rmsd_angstrom": 1.387673226994324,
+          "ca_lddt": 0.8461920529801324,
+          "prediction_sha256": "6b0c5ff9482adc2dfa96f661ef37f06dedb50bb72ad15ca96ff3e1cc35fa6bbb",
+          "budget_evaluations": 512,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "T1006-D1",
+          "seed": 164299,
+          "run_id": "8134482c-bc12-4d3f-8fce-6227a9202407",
+          "reference_sha256": "324e46d0288109e4a693d4d5bb2feee4bfc32d69b9c65565e11c8fa7a5f270dc",
+          "compared_ca": 77,
+          "tm_score": 0.88717,
+          "gdt_ts": 89.94,
+          "ca_rmsd_angstrom": 1.387673226994324,
+          "ca_lddt": 0.8461920529801324,
+          "prediction_sha256": "6b0c5ff9482adc2dfa96f661ef37f06dedb50bb72ad15ca96ff3e1cc35fa6bbb",
+          "budget_evaluations": 512,
+          "implementation_version": "casp-backbone-v11"
+        }
+      ]
+    },
+    {
+      "target": "T0815-D1",
+      "label": "T0815-D1",
+      "mode": "Learned guidance",
+      "panel": "guided_casp",
+      "seeds": [
+        164297,
+        164298,
+        164299
+      ],
+      "seed_count": 3,
+      "max_evaluations": 512,
+      "max_wall_ms": 120000,
+      "compared_ca": 106,
+      "mean_gdt_ts": 84.2,
+      "mean_ca_rmsd_angstrom": 2.17,
+      "measurements": [
+        {
+          "target": "T0815-D1",
+          "seed": 164297,
+          "run_id": "e1c82fc1-9f5d-4005-98f6-7f62b6b7cb67",
+          "reference_sha256": "0f261518baf281ff001df0bc618591c4ed8ceddacc696c7d810cee719b1f73f9",
+          "compared_ca": 106,
+          "tm_score": 0.87564,
+          "gdt_ts": 84.2,
+          "ca_rmsd_angstrom": 2.170088567887617,
+          "ca_lddt": 0.8112941176470588,
+          "prediction_sha256": "3320f6930589697015ee36c98f0b734d43ff390fcf2e13ae196e585254ccb2de",
+          "budget_evaluations": 512,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "T0815-D1",
+          "seed": 164298,
+          "run_id": "e1c82fc1-9f5d-4005-98f6-7f62b6b7cb67",
+          "reference_sha256": "0f261518baf281ff001df0bc618591c4ed8ceddacc696c7d810cee719b1f73f9",
+          "compared_ca": 106,
+          "tm_score": 0.87564,
+          "gdt_ts": 84.2,
+          "ca_rmsd_angstrom": 2.170088567887617,
+          "ca_lddt": 0.8112941176470588,
+          "prediction_sha256": "3320f6930589697015ee36c98f0b734d43ff390fcf2e13ae196e585254ccb2de",
+          "budget_evaluations": 512,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "T0815-D1",
+          "seed": 164299,
+          "run_id": "e1c82fc1-9f5d-4005-98f6-7f62b6b7cb67",
+          "reference_sha256": "0f261518baf281ff001df0bc618591c4ed8ceddacc696c7d810cee719b1f73f9",
+          "compared_ca": 106,
+          "tm_score": 0.87564,
+          "gdt_ts": 84.2,
+          "ca_rmsd_angstrom": 2.170088567887617,
+          "ca_lddt": 0.8112941176470588,
+          "prediction_sha256": "3320f6930589697015ee36c98f0b734d43ff390fcf2e13ae196e585254ccb2de",
+          "budget_evaluations": 512,
+          "implementation_version": "casp-backbone-v11"
+        }
+      ]
+    },
+    {
+      "target": "1ENH",
+      "label": "Engrailed \u00b7 1ENH",
+      "mode": "Generated guidance",
+      "panel": "additional_control",
+      "seeds": [
+        164297
+      ],
+      "seed_count": 1,
+      "max_evaluations": 2048,
+      "max_wall_ms": 120000,
+      "compared_ca": 54,
+      "mean_gdt_ts": 90.28,
+      "mean_ca_rmsd_angstrom": 1.452,
+      "measurements": [
+        {
+          "target": "1ENH",
+          "seed": 164297,
+          "run_id": "ddea37d8-ac64-44ff-b3c8-a2d4451b7e94",
+          "reference_sha256": "9d4774cb36cefbc2b44cec83a72622d31e5e5a1a8ca0bd8cc1c6be98a5deeb0a",
+          "compared_ca": 54,
+          "tm_score": 0.83822,
+          "gdt_ts": 90.28,
+          "ca_rmsd_angstrom": 1.4520743402561331,
+          "ca_lddt": 0.8429228998849252,
+          "prediction_sha256": "5a6c7a77a648117dd3ab37a47e763f825593bdcfb7b64f8fff03a0b212022c9b",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        }
+      ]
+    },
+    {
+      "target": "1XOB",
+      "label": "Thioredoxin \u00b7 1XOB",
+      "mode": "Generated guidance",
+      "panel": "additional_control",
+      "seeds": [
+        164297
+      ],
+      "seed_count": 1,
+      "max_evaluations": 2048,
+      "max_wall_ms": 120000,
+      "compared_ca": 108,
+      "mean_gdt_ts": 41.9,
+      "mean_ca_rmsd_angstrom": 10.873,
+      "measurements": [
+        {
+          "target": "1XOB",
+          "seed": 164297,
+          "run_id": "086da3aa-9746-4489-9709-5f3c8ebcf208",
+          "reference_sha256": "0e01a56b5cce9ed1ae44ef6c28c33b49209356dfcf9e2f1eaac501015bebcf38",
+          "compared_ca": 108,
+          "tm_score": 0.41921,
+          "gdt_ts": 41.9,
+          "ca_rmsd_angstrom": 10.873182686320515,
+          "ca_lddt": 0.49825962325962325,
+          "prediction_sha256": "0b73d4481efb10d860f36f59e4fe1d69f67f946f35c17a7bab3a19df91f76762",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        }
+      ]
+    },
+    {
+      "target": "Chignolin",
+      "label": "Chignolin \u00b7 1UAO",
+      "mode": "Classical fallback",
+      "panel": "additional_control",
+      "seeds": [
+        164297,
+        164298,
+        164299
+      ],
+      "seed_count": 3,
+      "max_evaluations": 2048,
+      "max_wall_ms": 120000,
+      "compared_ca": 10,
+      "mean_gdt_ts": 69.17,
+      "mean_ca_rmsd_angstrom": 3.696,
+      "measurements": [
+        {
+          "target": "Chignolin",
+          "seed": 164297,
+          "run_id": "46ca0233-c5ec-4bc0-9eec-8efd18bf9051",
+          "reference_sha256": "e827fae677f8e96d1320688694b3db96bcc73050f81c6f842efc2e0ce9937e1e",
+          "compared_ca": 10,
+          "tm_score": 0.10582,
+          "gdt_ts": 57.5,
+          "ca_rmsd_angstrom": 3.7278200948770683,
+          "ca_lddt": 0.6055555555555555,
+          "prediction_sha256": "b001782f267c55638ff3b7aea4326c5222e1758d4d788ede9da3e42302408e66",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "Chignolin",
+          "seed": 164298,
+          "run_id": "46ca0233-c5ec-4bc0-9eec-8efd18bf9051",
+          "reference_sha256": "e827fae677f8e96d1320688694b3db96bcc73050f81c6f842efc2e0ce9937e1e",
+          "compared_ca": 10,
+          "tm_score": 0.38574,
+          "gdt_ts": 75.0,
+          "ca_rmsd_angstrom": 3.6419852735469584,
+          "ca_lddt": 0.65,
+          "prediction_sha256": "f6ff3b23b37d51e9cff7406c1d6e1a02de3d5e988855dd010dc344cc60c43f8d",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "Chignolin",
+          "seed": 164299,
+          "run_id": "46ca0233-c5ec-4bc0-9eec-8efd18bf9051",
+          "reference_sha256": "e827fae677f8e96d1320688694b3db96bcc73050f81c6f842efc2e0ce9937e1e",
+          "compared_ca": 10,
+          "tm_score": 0.25346,
+          "gdt_ts": 75.0,
+          "ca_rmsd_angstrom": 3.7193851147257075,
+          "ca_lddt": 0.7,
+          "prediction_sha256": "881e8b093b2222d8cc080b43475ab22aaf7d9625236fa50711b49f2d483e2433",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        }
+      ]
+    },
+    {
+      "target": "CLN025",
+      "label": "CLN025 \u00b7 2RVD",
+      "mode": "Classical fallback",
+      "panel": "additional_control",
+      "seeds": [
+        164297,
+        164298,
+        164299
+      ],
+      "seed_count": 3,
+      "max_evaluations": 2048,
+      "max_wall_ms": 120000,
+      "compared_ca": 10,
+      "mean_gdt_ts": 71.67,
+      "mean_ca_rmsd_angstrom": 3.345,
+      "measurements": [
+        {
+          "target": "CLN025",
+          "seed": 164297,
+          "run_id": "2b17b1a4-9233-41b6-82e2-191336273af4",
+          "reference_sha256": "616f6d21a4c97d9192df9ee39a07b3c8898e9f79ac17990bef4445da5a7e71a4",
+          "compared_ca": 10,
+          "tm_score": 0.22758,
+          "gdt_ts": 67.5,
+          "ca_rmsd_angstrom": 3.495177485295919,
+          "ca_lddt": 0.5888888888888889,
+          "prediction_sha256": "d97a0a0085de39549fb0ac86b4be8cd94bd3c0220a1b26673f55703035c6d094",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "CLN025",
+          "seed": 164298,
+          "run_id": "2b17b1a4-9233-41b6-82e2-191336273af4",
+          "reference_sha256": "616f6d21a4c97d9192df9ee39a07b3c8898e9f79ac17990bef4445da5a7e71a4",
+          "compared_ca": 10,
+          "tm_score": 0.42642,
+          "gdt_ts": 77.5,
+          "ca_rmsd_angstrom": 2.8590516617509034,
+          "ca_lddt": 0.65,
+          "prediction_sha256": "11f163f1976c920773b6ae1c603c7ae58e74167f06186889ef5897f23f48aa9a",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "CLN025",
+          "seed": 164299,
+          "run_id": "2b17b1a4-9233-41b6-82e2-191336273af4",
+          "reference_sha256": "616f6d21a4c97d9192df9ee39a07b3c8898e9f79ac17990bef4445da5a7e71a4",
+          "compared_ca": 10,
+          "tm_score": 0.28915,
+          "gdt_ts": 70.0,
+          "ca_rmsd_angstrom": 3.6808459750474207,
+          "ca_lddt": 0.5444444444444444,
+          "prediction_sha256": "2b38e99ec8b54f9da36d845ed36d1701adf61ce2ed553ca9f42a96980055f3ef",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        }
+      ]
+    },
+    {
+      "target": "Trpzip2",
+      "label": "Trpzip2 \u00b7 1LE1",
+      "mode": "Classical fallback",
+      "panel": "additional_control",
+      "seeds": [
+        164297,
+        164298,
+        164299
+      ],
+      "seed_count": 3,
+      "max_evaluations": 2048,
+      "max_wall_ms": 120000,
+      "compared_ca": 12,
+      "mean_gdt_ts": 55.56,
+      "mean_ca_rmsd_angstrom": 5.344,
+      "measurements": [
+        {
+          "target": "Trpzip2",
+          "seed": 164297,
+          "run_id": "2ba29c0b-a8ec-4fb0-8dd1-4f7d867f7968",
+          "reference_sha256": "e111c17cb0ea6f1f11513e444ce2641e331b03d84bcc6ac6e682d14cb9a72ac5",
+          "compared_ca": 12,
+          "tm_score": 0.16683,
+          "gdt_ts": 54.17,
+          "ca_rmsd_angstrom": 6.125811498101436,
+          "ca_lddt": 0.4126984126984127,
+          "prediction_sha256": "3668283257da93b42a353ba46f870066c47c3877907d421a233f3d639cf68bed",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "Trpzip2",
+          "seed": 164298,
+          "run_id": "2ba29c0b-a8ec-4fb0-8dd1-4f7d867f7968",
+          "reference_sha256": "e111c17cb0ea6f1f11513e444ce2641e331b03d84bcc6ac6e682d14cb9a72ac5",
+          "compared_ca": 12,
+          "tm_score": 0.11296,
+          "gdt_ts": 56.25,
+          "ca_rmsd_angstrom": 4.941393276192639,
+          "ca_lddt": 0.4722222222222222,
+          "prediction_sha256": "1810ed393536bdc3b7337399de33b1c9cf0d01c94ca589a9a55cb813227e2268",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        },
+        {
+          "target": "Trpzip2",
+          "seed": 164299,
+          "run_id": "2ba29c0b-a8ec-4fb0-8dd1-4f7d867f7968",
+          "reference_sha256": "e111c17cb0ea6f1f11513e444ce2641e331b03d84bcc6ac6e682d14cb9a72ac5",
+          "compared_ca": 12,
+          "tm_score": 0.08603,
+          "gdt_ts": 56.25,
+          "ca_rmsd_angstrom": 4.9646346767442076,
+          "ca_lddt": 0.4603174603174603,
+          "prediction_sha256": "a8dd1d2fc60434c10a4d8601b43c178a7dcb635acfad78332835a0b07b20585b",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        }
+      ]
+    },
+    {
+      "target": "1QYS",
+      "label": "Top7 \u00b7 1QYS",
+      "mode": "Classical fallback",
+      "panel": "additional_control",
+      "seeds": [
+        164297
+      ],
+      "seed_count": 1,
+      "max_evaluations": 2048,
+      "max_wall_ms": 120000,
+      "compared_ca": 92,
+      "mean_gdt_ts": 23.1,
+      "mean_ca_rmsd_angstrom": 18.089,
+      "measurements": [
+        {
+          "target": "1QYS",
+          "seed": 164297,
+          "run_id": "2e030e53-dcb2-4e13-86b9-dc281ad2b517",
+          "reference_sha256": "6466d13873dfddbc1d2dd0f398a90190a941fac04bdc60e8d803dd7791ee26b3",
+          "compared_ca": 92,
+          "tm_score": 0.23372,
+          "gdt_ts": 23.1,
+          "ca_rmsd_angstrom": 18.088830063949224,
+          "ca_lddt": 0.25185283218634197,
+          "prediction_sha256": "9c0101c394843eb93bd81412715ef696234c6119fe67d172832af74fe63f4606",
+          "budget_evaluations": 2048,
+          "implementation_version": "casp-backbone-v11"
+        }
+      ]
+    }
+  ],
+  "provenance": {
+    "guidance_manifest_sha256": "f4f7ea9f0947fa770994556de69598c43993ce0fef903cf8616275362d62a202",
+    "assessment": "Experimental references read after prediction export; fixed C-alpha masks; pinned TM-score executable.",
+    "tmscore_sha256": "8baf35f8d86d07808c04ce6116f2b5527355e8b9af1ff025a1aa8120084dd9c9",
+    "score_file_sha256": {
+      "guided_casp": "4f78d124d8cf9b5c9d230e3057704e75f78a525622c505036b2162b07d961a64",
+      "peptide_controls": "a087c510bf94423f1b0e0ee5da76cc80d6008710a570b6fbddf76b5f1866e28c",
+      "trpzip2": "301bf0b8daeec0d1d63ddbf2036f8100d1964b533db82a37c5526eaf2f95c171",
+      "engrailed_top7": "cd448e7e3c23d67833122c9e83689861136c200cc02af95fcdf35196418db4a1",
+      "thioredoxin": "30217fb9ccac26838fc4c65509b821e6ad3684b263c35b25202a80772970ddc8"
+    },
+    "evidence": {
+      "guided": "https://drive.google.com/file/d/1ebwyIGCAqWD_qOqLg6C1zQ40AoCVKFL3/view",
+      "cache_miss_controls": "https://drive.google.com/file/d/1ppAv_MbfGKz_HjbCjRsQJDr9PMPIF7rT/view",
+      "thioredoxin": "https://drive.google.com/file/d/18Agvr2OpwU4cXvFtdfgUhsI-hMs7tpvT/view"
+    },
+    "methods": "../PROTEINLAB_CASP_GUIDE.md#current-workspace-panel"
+  },
+  "limits": [
+    "Retrospective targets; not official blind CASP participation.",
+    "CASP guided panel uses three seeds per target; their sealed PDBs are identical within each target.",
+    "Additional controls use 2048 evaluations; 1ENH, 1XOB and Top7 have one seed each. Cold/warm replays are not counted as independent seeds.",
+    "Historical SUMO1/acylphosphatase scores remain separate; no v11 result for those masks is inferred.",
+    "Input preparation, hardware, target cohorts and native engine budgets differ."
+  ]
+}
