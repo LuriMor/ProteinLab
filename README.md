@@ -87,6 +87,8 @@ For native methods, **m** is fragment length, **Fₘ** donor windows, **K** reta
 
 ![Algorithm bar chart with current Classical v4 and Hybrid v11 plus published AlphaFold 1 CASP13, AlphaFold 2 CASP14 and AlphaFold 3 CASP16 GDT-TS references; reported scores use different target sets and summary statistics](docs/assets/benchmark-algorithms-compact-2026-12.png)
 
+**Hybrid v11 with learned guidance averaged 84.13 GDT-TS** across three retrospective CASP domains, with three seeds per target. Separate v11 classical fallback controls scored **69.17** on Chignolin and **71.67** on CLN025 against their experimental structures. The chart's Classical v4 result uses its own benchmark set. [Hybrid v11 guided and fallback results](docs/benchmarks/hybrid-v11-workspace.json)
+
 [Sources and benchmark sets](docs/PROTEINLAB_CASP_GUIDE.md#algorithm-comparison-sources)
 
 ## Get started
