@@ -96,6 +96,22 @@ Cold runs generated local trRosetta guidance and published the bundles. A direct
 
 The managed worker now runs blocking independent reference retrieval in a cancellable subprocess. On shutdown a pending reference stays queued for the next worker. In a controlled test against a stalled loopback HTTP provider, the previous synchronous reference call held worker shutdown beyond two seconds. With the fix, the worker exited about **0.21 seconds** after SIGTERM, and a restarted worker completed the same PostgreSQL queue row and saved the expected artifact bytes. The workspace and private Drive services returned to ready after deployment. The private receipt `Verification/proteinlab-reference-worker-shutdown-verification.tar.gz` has SHA-256 `84e67430faae52c010f8ec00d07772ccdabd61a61dcb7c52d133111edd670e79`.
 
+### Guided accuracy, search budget and alignment depth
+
+The experimental and exported backbones were evaluated using the same virtual Cβ coordinates and the stock broad-distance ranking residual. A separate replay held the learned packet, alignments, secondary-structure inputs and seed fixed while changing the cap from 2,048 to 8,192. All five baseline PDBs reproduced their saved workspace digests. Coordinates were opened for scoring after the replay exports were sealed. [trRosetta distance and orientation distributions](https://pmc.ncbi.nlm.nih.gov/articles/PMC6983395/)
+
+| Target | Broad RMS distance residual, experimental / saved (Å) | Selected GDT-TS, 2,048 → 8,192 | Best retained GDT-TS at 8,192 |
+| --- | ---: | ---: | ---: |
+| S6 · 1RIS | 1.10 / 1.69 | 64.95 → 64.43 | 67.78 |
+| Angiogenin · 1AGI | 3.33 / 6.85 | 22.60 → 23.20 | 25.00 |
+| Dead ringer · 1C20 | 2.36 / 3.61 | 32.42 → 35.35 | 36.91 |
+| Thioredoxin · 1XOB | 1.03 / 4.43 | 41.90 → 42.82 | 53.01 |
+| T0815-D1 | 0.97 / 1.03 | 84.20 → 82.55 | 84.20 |
+
+For 1XOB, all 123 learned sparse pairs separated by at least 24 residues fell within 12 Å in the experimental structure. The saved fold satisfied 72.4% at that threshold. In 1C20, the larger-budget fold reached 2.14 Å broad residual while scoring only 35.35 GDT-TS. Distance fit alone remains insufficient to select or certify native topology.
+
+A separate 1C20 probe submitted the public sequence to the configured UniRef service. The conditioned alignment grew from **25** to **3,044** rows. Both alignments reached the cascade's capped count of eight diverse representatives. With the same standard budget and seed, the hosted alignment raised GDT-TS from **32.42 to 45.90** and reduced Cα RMSD from **11.30 to 10.17 Å**. An isolated workspace worker loaded the verified hosted packet from its cache and reproduced the improved PDB byte for byte. Mol* rendered all 128 residues. This experiment used one target and one seed, and the automatic cascade threshold stays in place pending additional controls. The data and receipts are in private Drive at `Verification/proteinlab-guided-attribution-and-depth.tar.gz`, SHA-256 `4fbd1beab084bc28e56614131e27aadb5a0e5388b146104a4283581932b79ed9`.
+
 ### Cold guidance memory audit
 
 The pinned CPU TensorFlow runtime ran two cold subprocesses per condition on three verified alignments, from 106 to 128 residues. The largest RSS increase occurred between loading the SavedModel and returning its output tensors. Stock peak process RSS ranged from **2,219 to 2,275 MiB**, with median wall times of **19.63–22.52 s** across the three targets. The separate worker and filesystem caching costs are outside these measurements. [TensorFlow CPU profiling](https://www.tensorflow.org/guide/profiler)
